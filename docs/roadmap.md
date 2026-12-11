@@ -47,3 +47,18 @@ M8 is the first point where the app answers "where should I ski today?". M3 is t
 | --- | --- | --- | --- |
 | M9 | Wind-loading and sun layers, routes and trailheads, UAC link | Backcountry mode ships with disclaimers and no ranking anywhere | 2 to 3 weeks |
 | M10 | Status adapters, atmosphere, mobile profile, performance budget | At least one resort adapter runs and fails soft; the mobile profile holds its budget on a phone | 3 to 4 weeks |
+
+## Why this order
+
+- **Terrain before data.** Every later layer is drawn on the terrain and sampled from it, so the tile pipeline and streaming come first.
+- **The layer interface arrives with the first three layers (M4).** Slope, aspect and elevation are cheap to compute, which makes them the right test of the plug-in contract before snow, wind and runs depend on it.
+- **Runs before conditions.** The resort pipeline (M5) fixes stable run-segment ids. Scores are keyed by those ids, so they have to exist before anything is scored.
+- **Sun before score.** Sun exposure since the storm is a scoring factor, so M7 lands before M8.
+- **Resort mode before backcountry mode.** Backcountry mode reuses the same factors as layers and adds no new pipeline, so it is cheap once resort mode works.
+- **Polish last.** Status adapters are optional by design and atmosphere is visual only. Neither blocks the product, so both wait for M10.
+
+## How work lands
+
+- Every milestone is a GitHub milestone, and every task in it is one issue, one branch and one pull request, merged with a merge commit.
+- The decision records a milestone needs (see the "Needed by" column in [`adr/README.md`](adr/README.md)) merge before its code does.
+- From M1 on, code and doc changes interleave, with screenshots and benchmark numbers added to the docs as each milestone closes.
