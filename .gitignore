@@ -1,0 +1,18 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+
+# Pipeline working data (large rasters never go in git)
+data/
+*.tif
+*.vrt
+
+# Python
+__pycache__/
+.venv/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
