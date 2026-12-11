@@ -19,10 +19,30 @@ Every task is one issue, one branch and one pull request, merged with a merge co
 
 ## Checks
 
-CI runs on every pull request and on `main`. Today it checks that every relative link in the Markdown files resolves:
+CI runs on every pull request and on `main`.
+
+Docs: every relative link in the Markdown files must resolve.
 
 ```sh
 node scripts/check-links.mjs
 ```
 
-Formatting and type checks join the workflow with the first client code.
+Client: formatting, type check and production build.
+
+```sh
+cd client
+npm ci
+npm run format:check
+npm run typecheck
+npm run build
+```
+
+## Running the client
+
+```sh
+cd client
+npm ci
+npm run dev
+```
+
+The page needs a browser with WebGPU (see [ADR 001](adr/001-webgpu-only.md)). Without it, the unsupported screen is shown instead.
