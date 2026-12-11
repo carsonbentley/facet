@@ -23,3 +23,10 @@ WebGPU support as of the gpuweb [implementation status](https://github.com/gpuwe
 | Firefox | Linux, Android, Intel Macs | Nightly or behind a flag |
 
 The people most likely to open Facet are skiers on a phone or laptop and engineers on a recent desktop browser. Both groups are covered by the shipped rows above.
+
+## Options considered
+
+1. **WebGPU only.** One renderer, written against the modern API. Compute shaders and storage buffers are available everywhere the app runs. Browsers without WebGPU see a clear "not supported" screen with the list of browsers that work.
+2. **WebGPU with a WebGL 2 fallback.** Reaches every browser. Costs a second rendering path with no compute shaders, so sun exposure and atmosphere would need a different implementation or would be missing in fallback mode. Every renderer feature would be built and tested twice.
+3. **WebGL 2 only.** Reaches every browser with one code path. Gives up compute shaders and modern resource binding, and builds the project on the API that browsers are moving away from.
+4. **A library that abstracts both (three.js, Babylon.js).** Gets a fallback for free. Hides the device, pipeline and resource decisions that this project is meant to make and explain. Covered separately in ADR 002.
