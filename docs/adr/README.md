@@ -8,7 +8,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | --- | --- | --- | --- | --- |
 | [001](001-webgpu-only.md) | Browser target | WebGPU only, no WebGL fallback, clear unsupported screen | Accepted | M0 |
 | [002](002-raw-webgpu-typescript-wgsl.md) | Rendering stack | Raw WebGPU in TypeScript and WGSL; no three.js or CesiumJS | Accepted | M0 |
-| 003 | Hosting model | Static files plus scheduled jobs; no database or always-on server | Decided | M0 |
+| [003](003-static-hosting-scheduled-jobs.md) | Hosting model | Static files plus scheduled jobs; no database or always-on server | Accepted | M0 |
 | 004 | Project boundary | Standalone from the fly-fishing engine; no shared code or contracts | Decided | M0 |
 | 005 | Terrain source and pipeline | Custom offline pipeline with GDAL over 3DEP and UGRC lidar | Decided | M2 |
 | 006 | Snow model | Data-driven from SNODAS and SNOTEL, not simulated | Decided | M6 |
