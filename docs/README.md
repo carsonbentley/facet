@@ -16,3 +16,13 @@ Sections appear as they are written. A path in this table without a file behind 
 ## How changes land
 
 Every task is one issue, one branch and one pull request, merged with a merge commit. Decision records that a milestone depends on merge before its code does.
+
+## Checks
+
+CI runs on every pull request and on `main`. Today it checks that every relative link in the Markdown files resolves:
+
+```sh
+node scripts/check-links.mjs
+```
+
+Formatting and type checks join the workflow with the first client code.
