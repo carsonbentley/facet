@@ -30,3 +30,18 @@ The people most likely to open Facet are skiers on a phone or laptop and enginee
 2. **WebGPU with a WebGL 2 fallback.** Reaches every browser. Costs a second rendering path with no compute shaders, so sun exposure and atmosphere would need a different implementation or would be missing in fallback mode. Every renderer feature would be built and tested twice.
 3. **WebGL 2 only.** Reaches every browser with one code path. Gives up compute shaders and modern resource binding, and builds the project on the API that browsers are moving away from.
 4. **A library that abstracts both (three.js, Babylon.js).** Gets a fallback for free. Hides the device, pipeline and resource decisions that this project is meant to make and explain. Covered separately in ADR 002.
+
+## Decision
+
+Facet targets WebGPU only. There is no WebGL fallback. A browser without WebGPU gets an unsupported screen that names the browsers that work, and nothing else loads.
+
+Mobile is a supported target with a lower-detail profile (smaller tile cache, lower screen-space error budget), not a separate renderer.
+
+## Consequences
+
+- **Easier:** one rendering path to build, test and document. Compute shaders can be used freely, including for the sun-exposure factor that the powder score depends on.
+- **Harder:** some visitors cannot use the app today, mainly Firefox on Linux and Android, Chrome on unlisted Android GPUs, and older Safari. The unsupported screen has to be good, because for those visitors it is the whole product.
+- **Ruled out:** supporting browsers that will never ship WebGPU, and any feature design that assumes a fallback exists.
+- **Feature detection, not user-agent sniffing.** Support is decided by whether `navigator.gpu.requestAdapter()` returns an adapter, so new browsers work the day they ship.
+- **Revisit if** a milestone needs a WebGPU feature that a shipped browser lacks. The answer then is an optional feature check for that layer, not a second renderer.
+- **Reversing this** would mean adding a WebGL 2 path behind the layer interface. The cost grows with every layer written, so the decision is cheap to reverse now and expensive after M4.
