@@ -31,3 +31,19 @@ M8 is the first point where the app answers "where should I ski today?". M3 is t
 | M2 | Terrain pipeline for the whole Wasatch box, on a CDN | One command rebuilds the pyramid; manifest and tiles load from the CDN | 2 to 3 weeks |
 | M3 | Quadtree level-of-detail streaming | Fly across the whole range with no cracks or visible popping, inside a written frame-time and memory budget | 4 to 6 weeks |
 | M4 | Slope, aspect and elevation layers, plus the layer interface | Three layers toggle independently through the plug-in contract; slope bands at 30 to 35, 35 to 45 and 45+ degrees | 1 to 2 weeks |
+
+### Resort and conditions
+
+| # | Milestone | Done when | Effort |
+| --- | --- | --- | --- |
+| M5 | Resort runs and lifts draped on terrain, with picking | Every Wasatch resort's runs and lifts draw at all detail levels; clicking a run selects it | 3 to 4 weeks |
+| M6 | Conditions pipeline: snow and wind tiles, time slider | The scheduled job has published snapshots for 7 days unattended; the slider scrubs through them | 3 to 4 weeks |
+| M7 | Sun and shadow by time of day | Shadows match a reference photo for a known date and time; sun-exposure totals export for scoring | 2 to 3 weeks |
+| M8 | Powder score v1 and run detail panel | Runs are colored by score after a real storm and the panel shows every factor's contribution | 3 to 4 weeks |
+
+### Backcountry and polish
+
+| # | Milestone | Done when | Effort |
+| --- | --- | --- | --- |
+| M9 | Wind-loading and sun layers, routes and trailheads, UAC link | Backcountry mode ships with disclaimers and no ranking anywhere | 2 to 3 weeks |
+| M10 | Status adapters, atmosphere, mobile profile, performance budget | At least one resort adapter runs and fails soft; the mobile profile holds its budget on a phone | 3 to 4 weeks |
