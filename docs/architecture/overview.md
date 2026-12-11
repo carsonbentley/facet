@@ -25,3 +25,42 @@ The app has two modes over the same terrain:
 | Snow, wind and sun as data layers with a time slider | An avalanche forecast or travel advice |
 | Desktop, plus a lower-detail mobile profile | Browsers without WebGPU (they get a clear unsupported screen) |
 | Anonymous, read-only use | Accounts, payments, user-generated content |
+
+## System diagram
+
+Each row is one pipeline from source to file. The static files are the only place subsystems meet, and dashed parts are optional: the system runs without them.
+
+```mermaid
+flowchart LR
+  subgraph sources [Public sources]
+    S1[Terrain data<br/>3DEP and UGRC lidar, NAIP, NLCD]
+    S2[OpenStreetMap<br/>runs, lifts, routes]
+    S3[Snow and weather<br/>SNODAS, SNOTEL, NWS, HRRR]
+    S4[Resort websites<br/>lift and run status]
+  end
+  subgraph jobs [Scheduled jobs]
+    J1[Terrain pipeline<br/>offline, run rarely]
+    J2[Resort pipeline<br/>weekly]
+    J3[Conditions pipeline<br/>hourly in storms<br/>runs the scoring engine]
+    J4[Status adapters<br/>optional, per resort]
+  end
+  subgraph files [Static files: the contracts]
+    F1[(Terrain tiles)]
+    F2[(Run and lift files)]
+    F3[(Timed snapshots<br/>snow, wind, scores)]
+    F4[(Status files)]
+  end
+  C[WebGPU client]
+
+  S1 --> J1 --> F1
+  S2 --> J2 --> F2
+  S3 --> J3 --> F3
+  S4 -.-> J4 -.-> F4
+  F1 -- terrain stats --> J2
+  F2 -- run segments --> J3
+  F4 -. open status .-> J3
+  F1 --> C
+  F2 --> C
+  F3 --> C
+  F4 -.-> C
+```
