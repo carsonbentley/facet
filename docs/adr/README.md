@@ -2,11 +2,11 @@
 
 One file per decision, named `NNN-short-title.md`, copied from [`000-template.md`](000-template.md). A record is never edited after it is accepted; a later decision supersedes it with a new record.
 
-"Decided" means the direction is set and the record still needs writing. "Proposed" is the current leaning. "Open" needs a benchmark or more thought.
+"Accepted" means the record is written and merged. "Decided" means the direction is set and the record still needs writing. "Proposed" is the current leaning. "Open" needs a benchmark or more thought.
 
 | ADR | Decision | Position | Status | Needed by |
 | --- | --- | --- | --- | --- |
-| 001 | Browser target | WebGPU only, no WebGL fallback, clear unsupported screen | Decided | M0 |
+| [001](001-webgpu-only.md) | Browser target | WebGPU only, no WebGL fallback, clear unsupported screen | Accepted | M0 |
 | 002 | Rendering stack | Raw WebGPU in TypeScript and WGSL; no three.js or CesiumJS | Decided | M0 |
 | 003 | Hosting model | Static files plus scheduled jobs; no database or always-on server | Decided | M0 |
 | 004 | Project boundary | Standalone from the fly-fishing engine; no shared code or contracts | Decided | M0 |
