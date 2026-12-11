@@ -1,0 +1,26 @@
+# Architecture decision records
+
+One file per decision, named `NNN-short-title.md`, copied from [`000-template.md`](000-template.md). A record is never edited after it is accepted; a later decision supersedes it with a new record.
+
+"Decided" means the direction is set and the record still needs writing. "Proposed" is the current leaning. "Open" needs a benchmark or more thought.
+
+| ADR | Decision | Position | Status | Needed by |
+| --- | --- | --- | --- | --- |
+| 001 | Browser target | WebGPU only, no WebGL fallback, clear unsupported screen | Decided | M0 |
+| 002 | Rendering stack | Raw WebGPU in TypeScript and WGSL; no three.js or CesiumJS | Decided | M0 |
+| 003 | Hosting model | Static files plus scheduled jobs; no database or always-on server | Decided | M0 |
+| 004 | Project boundary | Standalone from the fly-fishing engine; no shared code or contracts | Decided | M0 |
+| 005 | Terrain source and pipeline | Custom offline pipeline with GDAL over 3DEP and UGRC lidar | Decided | M2 |
+| 006 | Snow model | Data-driven from SNODAS and SNOTEL, not simulated | Decided | M6 |
+| 007 | Lift and run status | Optional per-resort adapters; the score works without them | Decided | M10 |
+| 008 | Backcountry ranking | None; factors are shown as layers only | Decided | M9 |
+| 009 | Projection and grid | One local UTM 12N grid for all data | Proposed | M2 |
+| 010 | Tile addressing and encoding | Quadtree pyramid; heightmap encoding and tile size to be benchmarked | Open | M2 |
+| 011 | Level-of-detail scheme | CDLOD with geomorphing, selection by screen-space error | Proposed | M3 |
+| 012 | Layer plug-in contract | Each layer declares its files, GPU resources and shader chunk | Proposed | M4 |
+| 013 | Run overlay technique | Rasterize runs into per-tile textures so lines follow the terrain at any detail level | Proposed | M5 |
+| 014 | Time model | Immutable snapshots keyed by UTC time, with one index file | Proposed | M6 |
+| 015 | Shadow technique | Horizon maps per tile or cascaded shadow maps | Open | M7 |
+| 016 | Scoring model and weights | Weighted sum with hand-set, versioned weights; open status as a gate | Proposed | M8 |
+| 017 | OSM data separation | ODbL run and lift files kept apart from scores and conditions | Proposed | M5 |
+| 018 | Storage and compute host | Cloudflare Pages and R2, jobs on GitHub Actions | Proposed | M2 |
