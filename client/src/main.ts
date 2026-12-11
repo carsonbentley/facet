@@ -1,0 +1,58 @@
+import { initGpu } from "./gpu/device";
+import { createTriangleRenderer } from "./triangle";
+import { showUnsupported } from "./unsupported";
+
+/** Matches the canvas's drawing buffer to its size on screen, in device pixels. */
+function resizeToDisplay(canvas: HTMLCanvasElement, maxSize: number): boolean {
+  const scale = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.min(maxSize, Math.round(canvas.clientWidth * scale)));
+  const height = Math.max(1, Math.min(maxSize, Math.round(canvas.clientHeight * scale)));
+  if (canvas.width === width && canvas.height === height) return false;
+  canvas.width = width;
+  canvas.height = height;
+  return true;
+}
+
+async function start(): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>("#view");
+  if (!canvas) throw new Error("Missing #view canvas");
+
+  const gpu = await initGpu(canvas);
+  if (!gpu.ok) {
+    showUnsupported(gpu.reason, gpu.detail);
+    return;
+  }
+
+  const { device, context, format } = gpu;
+  const renderer = createTriangleRenderer(device, context, format);
+  const maxSize = device.limits.maxTextureDimension2D;
+
+  // Nothing animates yet, so a frame is drawn only when the size changes.
+  let frameRequested = false;
+  const requestFrame = () => {
+    if (frameRequested) return;
+    frameRequested = true;
+    requestAnimationFrame(() => {
+      frameRequested = false;
+      resizeToDisplay(canvas, maxSize);
+      renderer.render();
+    });
+  };
+
+  new ResizeObserver(requestFrame).observe(canvas);
+  requestFrame();
+
+  // A lost device (driver reset, tab backgrounded on mobile) is reported
+  // instead of leaving a frozen canvas. Recovery comes with the real renderer.
+  void device.lost.then((info) => {
+    if (info.reason === "destroyed") return;
+    showUnsupported("no-device", `The graphics device was lost: ${info.message}`);
+  });
+
+  canvas.dataset.ready = "true";
+}
+
+start().catch((error: unknown) => {
+  console.error(error);
+  showUnsupported("no-device", String(error));
+});
