@@ -64,3 +64,25 @@ flowchart LR
   F3 --> C
   F4 -.-> C
 ```
+
+## Subsystems
+
+| Subsystem | Responsibility | Runs | Reads | Publishes |
+| --- | --- | --- | --- | --- |
+| Terrain pipeline | Mosaic and reproject lidar, build the heightmap quadtree, precompute slope, aspect and horizon data per tile | Offline, rarely | USGS 3DEP 1 m, UGRC lidar, NAIP imagery, NLCD tree canopy | Terrain tile pyramid and its manifest |
+| Resort pipeline | Pull runs and lifts per resort, split runs into segments, attach terrain stats to each segment | Weekly | OpenStreetMap piste and aerialway tags, terrain tiles | Per-resort run and lift files, run overlay tiles |
+| Conditions pipeline | Ingest snow and weather, resample onto the terrain grid, write timestamped snapshots | Hourly in storms, daily otherwise | SNODAS, SNOTEL, NWS gridded forecast, HRRR | Snow and wind tiles per snapshot, snapshot index |
+| Scoring engine | Compute the powder score per run segment with its factor breakdown | With each conditions run | Resort files, conditions snapshot, status files, weights config | Per-resort score file per snapshot |
+| Status adapters | Read open lifts and runs from one resort's site, where its terms allow | Every few minutes in season, per resort, optional | Resort websites | Per-resort status file, or nothing |
+| Client | Stream and render terrain, draw layers, pick runs, show scores over time | In the browser | Every published file | Pixels |
+
+### Client modules
+
+- **Renderer core:** WebGPU device and surface, frame graph, camera, and the unsupported-browser screen.
+- **Terrain streaming:** quadtree level of detail, tile selection by screen-space error, culling, a GPU tile cache, and tile decode in workers.
+- **Layer system:** slope, aspect, elevation, snow, wind, sun, runs and scores are each a plug-in. A layer declares the files it needs, the GPU resources it owns and the shader chunk it contributes.
+- **Sun and shadow:** sun position for any date and time, shadows over terrain, and the sun-exposure total that the scoring engine also needs.
+- **Picking:** a GPU picking pass that maps a pixel to a run segment or a terrain point.
+- **App shell:** mode switch, layer controls, time slider, run detail panel with the factor breakdown, attribution and disclaimers.
+
+Data flow, file contracts and the scoring model each get their own page as they are written.
