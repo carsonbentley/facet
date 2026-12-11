@@ -15,3 +15,13 @@ The app has two modes over the same terrain:
 4. **Optional parts fail soft.** Lift and run status comes from per-resort adapters. When one breaks, runs are still scored and labelled "status unknown".
 5. **Own the renderer.** The client is written directly against WebGPU in TypeScript and WGSL, with no three.js or CesiumJS and no WebGL fallback.
 6. **Contracts are files.** Subsystems meet only at versioned file formats, so each pipeline and the client can be built, tested and replaced on its own.
+
+## Scope
+
+| In scope | Out of scope |
+| --- | --- |
+| A Wasatch box of about 100 km by 50 km at 1 m | Coverage outside the Wasatch |
+| Wasatch resorts, in-bounds runs and lifts from OpenStreetMap | Ranking backcountry terrain |
+| Snow, wind and sun as data layers with a time slider | An avalanche forecast or travel advice |
+| Desktop, plus a lower-detail mobile profile | Browsers without WebGPU (they get a clear unsupported screen) |
+| Anonymous, read-only use | Accounts, payments, user-generated content |
