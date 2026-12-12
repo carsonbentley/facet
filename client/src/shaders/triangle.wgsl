@@ -1,5 +1,12 @@
-// One triangle with a color per corner, generated from the vertex index.
-// No vertex buffers: the smallest draw that proves the pipeline works.
+// One triangle in world space (X east, Y north, Z up, meters), seen through
+// the camera. The corners are generated from the vertex index, so there are
+// still no vertex buffers. It tilts up to the north like a single slope.
+
+struct Frame {
+  view_projection: mat4x4f,
+}
+
+@group(0) @binding(0) var<uniform> frame: Frame;
 
 struct VertexOut {
   @builtin(position) position: vec4f,
@@ -8,10 +15,10 @@ struct VertexOut {
 
 @vertex
 fn vs(@builtin(vertex_index) index: u32) -> VertexOut {
-  var positions = array<vec2f, 3>(
-    vec2f(0.0, 0.6),
-    vec2f(-0.6, -0.5),
-    vec2f(0.6, -0.5),
+  var positions = array<vec3f, 3>(
+    vec3f(0.0, 700.0, 400.0),
+    vec3f(-800.0, -500.0, 0.0),
+    vec3f(800.0, -500.0, 0.0),
   );
   var colors = array<vec3f, 3>(
     vec3f(0.95, 0.97, 1.0),
@@ -20,7 +27,7 @@ fn vs(@builtin(vertex_index) index: u32) -> VertexOut {
   );
 
   var out: VertexOut;
-  out.position = vec4f(positions[index], 0.0, 1.0);
+  out.position = frame.view_projection * vec4f(positions[index], 1.0);
   out.color = colors[index];
   return out;
 }

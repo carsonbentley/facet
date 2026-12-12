@@ -16,5 +16,8 @@
     "prettier": "^3.10.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "wgpu-matrix": "^3.4.2"
   }
 }

@@ -19,6 +19,13 @@ body {
   display: block;
   width: 100%;
   height: 100%;
+  /* The camera controls handle drags and pinches, not the browser. */
+  touch-action: none;
+  cursor: grab;
+}
+
+#view:active {
+  cursor: grabbing;
 }
 
 #message {

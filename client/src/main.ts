@@ -1,3 +1,5 @@
+import { attachOrbitControls } from "./camera/controls";
+import { createOrbitCamera, viewProjection } from "./camera/orbit";
 import { initGpu } from "./gpu/device";
 import { createTriangleRenderer } from "./triangle";
 import { showUnsupported } from "./unsupported";
@@ -26,8 +28,10 @@ async function start(): Promise<void> {
   const { device, context, format } = gpu;
   const renderer = createTriangleRenderer(device, context, format);
   const maxSize = device.limits.maxTextureDimension2D;
+  const camera = createOrbitCamera();
 
-  // Nothing animates yet, so a frame is drawn only when the size changes.
+  // Nothing animates on its own, so a frame is drawn only when the size or
+  // the camera changes.
   let frameRequested = false;
   const requestFrame = () => {
     if (frameRequested) return;
@@ -35,11 +39,12 @@ async function start(): Promise<void> {
     requestAnimationFrame(() => {
       frameRequested = false;
       resizeToDisplay(canvas, maxSize);
-      renderer.render();
+      renderer.render(viewProjection(camera, canvas.width / canvas.height));
     });
   };
 
   new ResizeObserver(requestFrame).observe(canvas);
+  attachOrbitControls(canvas, camera, requestFrame);
   requestFrame();
 
   // A lost device (driver reset, tab backgrounded on mobile) is reported
