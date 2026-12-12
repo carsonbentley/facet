@@ -47,6 +47,8 @@ npm run dev
 
 The page needs a browser with WebGPU (see [ADR 001](adr/001-webgpu-only.md)). Without it, the unsupported screen is shown instead.
 
+Drag to orbit the camera around its target. Scroll or pinch to zoom.
+
 ## Deploys
 
 Every push to `main` that touches `client/` builds the client and publishes it to GitHub Pages at <https://carsonbentley.github.io/facet/>. The workflow is `.github/workflows/deploy.yml`. Hosting is revisited at M2, when terrain tiles need object storage (ADR 018).
