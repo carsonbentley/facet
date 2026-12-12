@@ -1,3 +1,4 @@
+import { attachOrbitControls } from "./camera/controls";
 import { createOrbitCamera, viewProjection } from "./camera/orbit";
 import { initGpu } from "./gpu/device";
 import { createTriangleRenderer } from "./triangle";
@@ -43,6 +44,7 @@ async function start(): Promise<void> {
   };
 
   new ResizeObserver(requestFrame).observe(canvas);
+  attachOrbitControls(canvas, camera, requestFrame);
   requestFrame();
 
   // A lost device (driver reset, tab backgrounded on mobile) is reported
