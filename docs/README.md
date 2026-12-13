@@ -27,7 +27,7 @@ Docs: every relative link in the Markdown files must resolve.
 node scripts/check-links.mjs
 ```
 
-Client: formatting, type check and production build.
+Client: formatting, type check, production build and the render test.
 
 ```sh
 cd client
@@ -35,7 +35,16 @@ npm ci
 npm run format:check
 npm run typecheck
 npm run build
+npm test
 ```
+
+### Render test
+
+`npm test` draws real frames and checks the pixels. It starts headless Chrome with a software WebGPU adapter (SwiftShader), so it needs no graphics card and behaves the same on a laptop and in CI. The real camera and renderer draw into an offscreen texture, the pixels are copied back, and the test compares them with where the camera math says the geometry should land: how much of the frame is covered, where its center is, and the colors near each corner. Any WebGPU validation error, including a shader that does not compile, also fails the test.
+
+It needs Chrome or Chromium installed. Set `CHROME_PATH` if it is not in a standard place. Each frame is saved as a PNG in `client/test/output/`, and CI uploads that folder when the job fails.
+
+The test does not cover the visible canvas itself. Headless Chrome cannot read that surface back, so presentation is checked on the deployed page.
 
 ## Running the client
 

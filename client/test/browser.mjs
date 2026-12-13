@@ -1,0 +1,81 @@
+// Starts what the render test needs: a Vite dev server for the client and a
+// headless Chrome that has WebGPU without a graphics card.
+
+import { existsSync } from "node:fs";
+import puppeteer from "puppeteer-core";
+import { createServer } from "vite";
+
+const CLIENT_ROOT = new URL("..", import.meta.url).pathname;
+
+const CHROME_CANDIDATES = [
+  "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+];
+
+// SwiftShader is Chrome's software renderer. These flags make it the WebGPU
+// adapter, so the test draws the same way on a laptop and on a CI machine.
+const CHROME_FLAGS = [
+  "--no-sandbox",
+  "--enable-unsafe-webgpu",
+  "--ignore-gpu-blocklist",
+  "--enable-features=Vulkan",
+  "--use-angle=swiftshader",
+  "--use-webgpu-adapter=swiftshader",
+];
+
+function findChrome() {
+  const fromEnv = process.env.CHROME_PATH;
+  if (fromEnv) return fromEnv;
+  const found = CHROME_CANDIDATES.find((path) => existsSync(path));
+  if (!found) {
+    throw new Error("Chrome was not found. Set CHROME_PATH to a Chrome or Chromium binary.");
+  }
+  return found;
+}
+
+/**
+ * Opens the test harness page with `test/probe.ts` reachable from it.
+ * Returns the page and a function that shuts everything down.
+ */
+export async function openHarness() {
+  const server = await createServer({
+    root: CLIENT_ROOT,
+    logLevel: "error",
+    server: { host: "127.0.0.1", port: 0 },
+  });
+  await server.listen();
+  const address = server.httpServer?.address();
+  if (!address || typeof address === "string") throw new Error("The dev server did not start");
+  const origin = `http://127.0.0.1:${address.port}`;
+
+  const browser = await puppeteer.launch({
+    executablePath: findChrome(),
+    headless: true,
+    args: CHROME_FLAGS,
+  });
+  const page = await browser.newPage();
+  await page.goto(`${origin}/test/harness.html`, { waitUntil: "load" });
+
+  const close = async () => {
+    await browser.close();
+    await server.close();
+  };
+  return { page, close };
+}
+
+/** Draws one frame in the page and returns it with the pixels as bytes. */
+export async function renderFrame(page, cameraOverrides, width, height) {
+  const frame = await page.evaluate(
+    async (overrides, w, h) => {
+      const probe = await import("/test/probe.ts");
+      return probe.renderFrame(overrides, w, h);
+    },
+    cameraOverrides,
+    width,
+    height,
+  );
+  return { ...frame, rgba: Buffer.from(frame.rgba, "base64") };
+}

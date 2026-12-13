@@ -44,3 +44,12 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Render test
+        run: npm test
+      - name: Keep the rendered frames when a check fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-test-frames
+          path: client/test/output/
+          if-no-files-found: ignore
