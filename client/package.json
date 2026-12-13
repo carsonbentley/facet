@@ -8,12 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.mjs\"",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.74",
     "prettier": "^3.10.2",
+    "puppeteer-core": "^26.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
   },
