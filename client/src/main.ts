@@ -1,7 +1,9 @@
 import { attachOrbitControls } from "./camera/controls";
 import { createOrbitCamera, viewProjection } from "./camera/orbit";
 import { initGpu } from "./gpu/device";
-import { createTriangleRenderer } from "./triangle";
+import { createCanvasTargets } from "./gpu/targets";
+import { createSyntheticHeightmap } from "./terrain/heightmap";
+import { createTerrainRenderer } from "./terrain/renderer";
 import { showUnsupported } from "./unsupported";
 
 /** Matches the canvas's drawing buffer to its size on screen, in device pixels. */
@@ -26,7 +28,8 @@ async function start(): Promise<void> {
   }
 
   const { device, context, format } = gpu;
-  const renderer = createTriangleRenderer(device, context, format);
+  const targets = createCanvasTargets(device, context);
+  const renderer = createTerrainRenderer(device, format, createSyntheticHeightmap());
   const maxSize = device.limits.maxTextureDimension2D;
   const camera = createOrbitCamera();
 
@@ -39,13 +42,19 @@ async function start(): Promise<void> {
     requestAnimationFrame(() => {
       frameRequested = false;
       resizeToDisplay(canvas, maxSize);
-      renderer.render(viewProjection(camera, canvas.width / canvas.height));
+      renderer.render(targets.current(), viewProjection(camera, canvas.width / canvas.height));
     });
   };
 
   new ResizeObserver(requestFrame).observe(canvas);
   attachOrbitControls(canvas, camera, requestFrame);
   requestFrame();
+
+  // WebGPU validation errors do not throw. Without a listener they can pass
+  // unseen, so they are sent to the console where a developer will find them.
+  device.addEventListener("uncapturederror", (event) => {
+    console.error(`WebGPU error: ${event.error.message}`);
+  });
 
   // A lost device (driver reset, tab backgrounded on mobile) is reported
   // instead of leaving a frozen canvas. Recovery comes with the real renderer.
