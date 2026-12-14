@@ -1,0 +1,43 @@
+{
+  "name": "m1-baldy",
+  "description": "Mount Baldy and its north face, above Alta in upper Little Cottonwood Canyon, Utah. Bare-earth lidar at 1 m.",
+  "size": 1025,
+  "spacing": 1.0,
+  "crs": "EPSG:26912",
+  "west": 445462.5,
+  "north": 4491784.5,
+  "layout": "Row 0 is the north edge, column 0 is the west edge. Samples are pixel centers.",
+  "units": "m",
+  "verticalDatum": "NAVD88",
+  "minHeight": 2874.632,
+  "maxHeight": 3374.208,
+  "highestSample": {
+    "column": 509,
+    "row": 803,
+    "easting": 445971.5,
+    "northing": 4490981.5
+  },
+  "heights": {
+    "file": "heights.bin",
+    "compression": "gzip",
+    "encoding": "uint16-row-delta",
+    "byteOrder": "little",
+    "base": 2874.0,
+    "step": 0.01,
+    "bytes": 1101269,
+    "sha256": "de766a36834e301178a52c24a0f28dd931674ed426d5928501692dc6a1c72e2e"
+  },
+  "source": {
+    "product": "USGS 3D Elevation Program (3DEP) 1 meter DEM",
+    "title": "USGS 1 Meter 12 x44y450 NV_USFSR4_D23",
+    "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x44y450_NV_USFSR4_D23.tif",
+    "metadata": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/metadata/USGS_1M_12_x44y450_NV_USFSR4_D23.xml",
+    "collected": [
+      "2023-07-26",
+      "2023-09-13"
+    ],
+    "published": "2026-06-24",
+    "license": "Public domain. Courtesy of the U.S. Geological Survey."
+  },
+  "generatedBy": "pipeline/m1-tile/cut_tile.py"
+}
