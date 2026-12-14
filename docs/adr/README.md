@@ -24,3 +24,4 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | 016 | Scoring model and weights | Weighted sum with hand-set, versioned weights; open status as a gate | Proposed | M8 |
 | 017 | OSM data separation | ODbL run and lift files kept apart from scores and conditions | Proposed | M5 |
 | 018 | Storage and compute host | Cloudflare Pages and R2, jobs on GitHub Actions | Proposed | M2 |
+| [019](019-station-data-source.md) | Station data source | Public sources (SNOTEL, NWS API) as the base; Synoptic optional if approved | Accepted | M6 |
