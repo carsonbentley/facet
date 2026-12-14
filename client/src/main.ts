@@ -1,9 +1,11 @@
 import { attachOrbitControls } from "./camera/controls";
-import { createOrbitCamera, viewProjection } from "./camera/orbit";
+import { viewProjection } from "./camera/orbit";
 import { initGpu } from "./gpu/device";
 import { createCanvasTargets } from "./gpu/targets";
-import { createSyntheticHeightmap } from "./terrain/heightmap";
+import { createSyntheticHeightmap, type Heightmap } from "./terrain/heightmap";
 import { createTerrainRenderer } from "./terrain/renderer";
+import { loadTile } from "./terrain/tile";
+import { defaultViewOf } from "./terrain/view";
 import { showUnsupported } from "./unsupported";
 
 /** Matches the canvas's drawing buffer to its size on screen, in device pixels. */
@@ -15,6 +17,42 @@ function resizeToDisplay(canvas: HTMLCanvasElement, maxSize: number): boolean {
   canvas.width = width;
   canvas.height = height;
   return true;
+}
+
+/** The one real tile of milestone M1. BASE_URL is "/" in dev and "/facet/" when deployed. */
+const TILE_URL = `${import.meta.env.BASE_URL}tiles/m1-baldy/`;
+
+interface Terrain {
+  heightmap: Heightmap;
+  /** Shown in the corner: what is on screen and whose data it is. */
+  caption: string;
+}
+
+/**
+ * The real tile if it loads, the stand-in hills if it does not. Terrain data
+ * is the one thing fetched at startup, and a failed download should leave a
+ * working page rather than a blank one. The caption says which of the two is
+ * on screen, so made-up hills are never mistaken for a real place.
+ */
+async function loadTerrain(): Promise<Terrain> {
+  try {
+    const { heightmap, manifest } = await loadTile(TILE_URL);
+    const { product, license } = manifest.source;
+    return { heightmap, caption: `${manifest.description} Data: ${product}. ${license}` };
+  } catch (error) {
+    console.warn("Could not load the terrain tile, showing stand-in hills instead.", error);
+    return {
+      heightmap: createSyntheticHeightmap(),
+      caption: "Stand-in hills, not a real place. The terrain tile could not be loaded.",
+    };
+  }
+}
+
+function showCaption(text: string): void {
+  const caption = document.querySelector<HTMLElement>("#caption");
+  if (!caption) return;
+  caption.textContent = text;
+  caption.hidden = false;
 }
 
 async function start(): Promise<void> {
@@ -29,9 +67,10 @@ async function start(): Promise<void> {
 
   const { device, context, format } = gpu;
   const targets = createCanvasTargets(device, context);
-  const renderer = createTerrainRenderer(device, format, createSyntheticHeightmap());
+  const { heightmap, caption } = await loadTerrain();
+  const renderer = createTerrainRenderer(device, format, heightmap);
   const maxSize = device.limits.maxTextureDimension2D;
-  const camera = createOrbitCamera();
+  const camera = defaultViewOf(heightmap);
 
   // Nothing animates on its own, so a frame is drawn only when the size or
   // the camera changes.
@@ -63,6 +102,7 @@ async function start(): Promise<void> {
     showUnsupported("no-device", `The graphics device was lost: ${info.message}`);
   });
 
+  showCaption(caption);
   canvas.dataset.ready = "true";
 }
 
