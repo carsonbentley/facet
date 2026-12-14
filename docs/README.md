@@ -44,6 +44,8 @@ npm test
 
 The main check is independent of the renderer: for a grid of pixels, the test walks a ray across the heightmap on the CPU and works out the depth the camera should see there. That has to match the GPU's depth buffer from several camera angles, including low ones where one hill hides another. A mesh in the wrong place, a missing or backwards depth test and wrong culling all fail it. Any WebGPU validation error, including a shader that does not compile, also fails the test.
 
+The same check runs on the real M1 tile, which the test page loads through the app's own loader. The heights the browser decoded must equal the ones a separate decoder in the test reads from disk, the tile must sit around the world origin, the opening camera must have the whole tile in frame, and a tile that is not there must fail with its HTTP status.
+
 It needs Chrome or Chromium installed. Set `CHROME_PATH` if it is not in a standard place. Each frame is saved as a PNG in `client/test/output/`, and CI uploads that folder when the job fails.
 
 The test does not cover the visible canvas itself. Headless Chrome with a software adapter cannot present a WebGPU canvas, so presentation is checked on the deployed page.

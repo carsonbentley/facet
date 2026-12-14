@@ -89,9 +89,21 @@ flowchart LR
 
 The client works in one world space: X is east, Y is north, Z is up, and the unit is the meter. Elevation data already comes as easting, northing and height, so terrain needs no axis swap on its way to the GPU, and slope, aspect and sun math read the same way they do in the pipeline. The camera orbits a target point and is described by a distance, a compass bearing and an angle above the horizon.
 
+World space is measured from a local origin, not from the map projection's own zero. Source data is in UTM meters, where a northing in the Wasatch is about 4,490,000. A 32-bit float, which is what the GPU works in, holds a number that large only to the nearest half meter, so terrain sent in raw map coordinates would visibly snap and shimmer. The loader subtracts an origin near the terrain (for M1, the tile's center) and keeps that origin in 64-bit numbers on the CPU, so a world position can always be turned back into a map coordinate.
+
+### How a terrain tile is loaded
+
+A tile is a folder with two files. `manifest.json` says where the tile is on the map, how many samples it has, how far apart they are, how the heights are packed and which source file they were cut from. `heights.bin` holds the packed heights. The client reads the manifest first and refuses a packing it does not know, so a format change fails loudly instead of drawing garbage.
+
+The M1 packing stores each height as whole centimeters above a base height in 16 bits, keeps only the difference from the sample to the west, and gzips the result. Neighboring samples one meter apart differ by little, so the differences are small numbers that compress well: about 1.1 MB for a tile of 1025 by 1025 samples, against 4.2 MB as raw floats. The browser unpacks the gzip with its built-in `DecompressionStream` and a running sum along each row restores the heights. This packing is the M1 one. The lasting tile format is decided in ADR 010 at M2.
+
+If the tile cannot be loaded, the page draws stand-in hills and its caption says so. The caption otherwise names the place and credits the data source.
+
 ### How a terrain tile is drawn
 
 A tile is a heightmap: a square grid of ground heights, stored as one 32-bit float per sample and laid out like the source rasters, with row 0 at the north edge. The mesh has no vertex buffer. Vertex `n` is heightmap sample `(n % size, n / size)`, so the vertex shader works out its own east and north position from its number and reads its height from the heightmap texture. Only an index buffer is uploaded, and every tile of the same size can share it.
+
+The M1 tile is drawn whole, at full detail, from every distance: about 2.1 million triangles and a 25 MB index buffer. That is fine for one tile and is the cost that level of detail removes at M3.
 
 Depth is a 32-bit float buffer used in reverse: 1 at the near plane, falling toward 0 with distance, with no far plane. Floats are most precise near 0 and perspective crowds depth values near the camera, and the two effects cancel. Precision stays even from a few meters out to the far side of the range, which a mountain scene needs.
 
