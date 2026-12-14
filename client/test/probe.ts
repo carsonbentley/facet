@@ -11,7 +11,9 @@ import {
 } from "../src/camera/orbit";
 import { DEPTH_FORMAT } from "../src/gpu/targets";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
-import { createTerrainRenderer } from "../src/terrain/renderer";
+import { createTerrainRenderer, type TerrainRenderer } from "../src/terrain/renderer";
+import { loadTile } from "../src/terrain/tile";
+import { defaultViewOf } from "../src/terrain/view";
 
 export interface ProbeFrame {
   width: number;
@@ -33,6 +35,21 @@ export interface ProbeFrame {
 /** The heightmap that was drawn, with the heights base64 encoded. */
 export interface ProbeTerrain extends Omit<Heightmap, "heights"> {
   heights: string;
+  /** For a real tile: the map coordinates of the local world origin. */
+  origin?: { easting: number; northing: number };
+}
+
+/**
+ * What to draw: "synthetic" for the made-up hills, or the name of a tile
+ * folder under public/tiles, which is loaded the way the app loads it.
+ */
+export type ProbeSource = string;
+
+interface Scene {
+  heightmap: Heightmap;
+  origin?: { easting: number; northing: number };
+  /** The camera a frame starts from before the test's changes are applied. */
+  camera: OrbitCamera;
 }
 
 const COLOR_FORMAT: GPUTextureFormat = "rgba8unorm";
@@ -40,7 +57,9 @@ const BYTES_PER_PIXEL = 4;
 /** WebGPU requires rows in a texture-to-buffer copy to be padded to this. */
 const ROW_ALIGNMENT = 256;
 
-const heightmap = createSyntheticHeightmap();
+const SYNTHETIC: ProbeSource = "synthetic";
+const scenes = new Map<ProbeSource, Promise<Scene>>();
+const renderers = new Map<ProbeSource, TerrainRenderer>();
 let devicePromise: Promise<GPUDevice> | undefined;
 
 function getDevice(): Promise<GPUDevice> {
@@ -90,18 +109,48 @@ async function readTexture(device: GPUDevice, texture: GPUTexture): Promise<Uint
   return pixels;
 }
 
-/** The terrain every probe frame draws. */
-export function terrain(): ProbeTerrain {
-  return { ...heightmap, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
+async function loadScene(source: ProbeSource): Promise<Scene> {
+  if (source === SYNTHETIC) {
+    return { heightmap: createSyntheticHeightmap(), camera: createOrbitCamera() };
+  }
+  const tile = await loadTile(`/tiles/${source}/`);
+  return { ...tile, camera: defaultViewOf(tile.heightmap) };
 }
 
-/** Draws one frame with the default camera, changed by `overrides`. */
+function getScene(source: ProbeSource): Promise<Scene> {
+  let scene = scenes.get(source);
+  if (!scene) {
+    scene = loadScene(source);
+    scenes.set(source, scene);
+  }
+  return scene;
+}
+
+/** The terrain that frames of `source` draw. */
+export async function terrain(source: ProbeSource = SYNTHETIC): Promise<ProbeTerrain> {
+  const { heightmap, origin } = await getScene(source);
+  return { ...heightmap, origin, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
+}
+
+/** The message loading a tile fails with, or null if it loads. */
+export async function tileError(baseUrl: string): Promise<string | null> {
+  try {
+    await loadTile(baseUrl);
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** Draws one frame of `source` with its starting camera, changed by `overrides`. */
 export async function renderFrame(
   overrides: Partial<OrbitCamera>,
   width: number,
   height: number,
+  source: ProbeSource = SYNTHETIC,
 ): Promise<ProbeFrame> {
   const device = await getDevice();
+  const scene = await getScene(source);
   const errors: string[] = [];
   const onUncaptured = (event: GPUUncapturedErrorEvent) => errors.push(event.error.message);
   device.addEventListener("uncapturederror", onUncaptured);
@@ -112,9 +161,15 @@ export async function renderFrame(
   const color = device.createTexture({ label: "probe color", size, format: COLOR_FORMAT, usage });
   const depth = device.createTexture({ label: "probe depth", size, format: DEPTH_FORMAT, usage });
 
-  const camera: OrbitCamera = { ...createOrbitCamera(), ...overrides };
+  const camera: OrbitCamera = { ...scene.camera, ...overrides };
   const matrix = viewProjection(camera, width / height);
-  const renderer = createTerrainRenderer(device, COLOR_FORMAT, heightmap);
+  // One renderer per terrain. The first frame of each still creates it
+  // inside the error scope above, so a creation error is reported.
+  let renderer = renderers.get(source);
+  if (!renderer) {
+    renderer = createTerrainRenderer(device, COLOR_FORMAT, scene.heightmap);
+    renderers.set(source, renderer);
+  }
   renderer.render({ color: color.createView(), depth: depth.createView() }, matrix);
 
   const colorBytes = await readTexture(device, color);

@@ -4,7 +4,7 @@ A free, WebGPU-only 3D terrain explorer for the Wasatch: backcountry avalanche t
 
 **Live demo:** <https://carsonbentley.github.io/facet/> (needs a browser with WebGPU; see [ADR 001](docs/adr/001-webgpu-only.md) for which ones have it). Drag to orbit, scroll or pinch to zoom.
 
-Status: early build. The demo draws a stand-in terrain of two hills while the pipeline for real Wasatch lidar is built. Nothing here is a forecast or travel advice.
+Status: early build. The demo draws one real tile: Mount Baldy and its north face above Alta, about one kilometer on a side, from 1 m lidar. It is shaded by height with contour lines every 50 m until lighting lands. Nothing here is a forecast or travel advice.
 
 ## Docs
 
@@ -15,5 +15,7 @@ Status: early build. The demo draws a stand-in terrain of two hills while the pi
 ## License
 
 Code and docs are released under the [MIT License](LICENSE).
+
+Elevation data is from the USGS 3D Elevation Program and is in the public domain, courtesy of the U.S. Geological Survey. Each tile's `manifest.json` names the exact source file it was cut from.
 
 Data derived from OpenStreetMap, once published, is licensed separately under the ODbL and is credited to OpenStreetMap contributors.

@@ -44,6 +44,9 @@ export async function openHarness() {
   const server = await createServer({
     root: CLIENT_ROOT,
     logLevel: "error",
+    // Answer 404 for a file that is not there, as the deployed site does,
+    // instead of falling back to index.html.
+    appType: "mpa",
     server: { host: "127.0.0.1", port: 0 },
   });
   await server.listen();
@@ -72,16 +75,20 @@ function floatsFromBase64(text) {
   return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
 }
 
-/** Draws one frame in the page and returns it with color as bytes and depth as floats. */
-export async function renderFrame(page, cameraOverrides, width, height) {
+/**
+ * Draws one frame in the page and returns it with color as bytes and depth
+ * as floats. `source` is "synthetic" or the name of a tile under public/tiles.
+ */
+export async function renderFrame(page, cameraOverrides, width, height, source = "synthetic") {
   const frame = await page.evaluate(
-    async (overrides, w, h) => {
+    async (overrides, w, h, from) => {
       const probe = await import("/test/probe.ts");
-      return probe.renderFrame(overrides, w, h);
+      return probe.renderFrame(overrides, w, h, from);
     },
     cameraOverrides,
     width,
     height,
+    source,
   );
   return {
     ...frame,
@@ -90,11 +97,19 @@ export async function renderFrame(page, cameraOverrides, width, height) {
   };
 }
 
-/** The heightmap the probe draws, with heights as floats. */
-export async function loadTerrain(page) {
-  const terrain = await page.evaluate(async () => {
+/** The heightmap the probe draws for `source`, with heights as floats. */
+export async function loadTerrain(page, source = "synthetic") {
+  const terrain = await page.evaluate(async (from) => {
     const probe = await import("/test/probe.ts");
-    return probe.terrain();
-  });
+    return probe.terrain(from);
+  }, source);
   return { ...terrain, heights: floatsFromBase64(terrain.heights) };
+}
+
+/** The message the app's tile loader fails with for a tile folder URL, or null if it loads. */
+export function tileError(page, baseUrl) {
+  return page.evaluate(async (url) => {
+    const probe = await import("/test/probe.ts");
+    return probe.tileError(url);
+  }, baseUrl);
 }

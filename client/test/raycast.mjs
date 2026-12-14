@@ -27,6 +27,31 @@ export function heightAt(terrain, x, y) {
 }
 
 /**
+ * The part of a ray, as a range of distances, that is inside the box around
+ * the heightmap: its footprint on the map, from its lowest to its highest
+ * point. The ground can only be crossed in there. Returns null if the ray
+ * misses the box.
+ */
+function insideBox(terrain, origin, direction, maxDistance) {
+  const side = (terrain.size - 1) * terrain.spacing;
+  const low = [terrain.west, terrain.north - side, terrain.minHeight];
+  const high = [terrain.west + side, terrain.north, terrain.maxHeight];
+  let enter = 0;
+  let exit = maxDistance;
+  for (let axis = 0; axis < 3; axis++) {
+    if (direction[axis] === 0) {
+      if (origin[axis] < low[axis] || origin[axis] > high[axis]) return null;
+      continue;
+    }
+    const a = (low[axis] - origin[axis]) / direction[axis];
+    const b = (high[axis] - origin[axis]) / direction[axis];
+    enter = Math.max(enter, Math.min(a, b));
+    exit = Math.min(exit, Math.max(a, b));
+  }
+  return enter <= exit ? [enter, exit] : null;
+}
+
+/**
  * The first point where a ray goes from above the ground to below it, or
  * null if it never does. Coming up through the ground from underneath does
  * not count: the renderer does not draw the underside either.
@@ -45,9 +70,17 @@ export function castRay(terrain, origin, direction, maxDistance = 30_000) {
     return ground === null ? null : z - ground;
   };
 
-  let previousT = 0;
-  let previous = clearance(0);
-  for (let t = step; t <= maxDistance; t += step) {
+  // Walking only the stretch inside the box keeps a 1 m tile affordable. The
+  // walk starts a step early and ends a step late so the box's own rounding
+  // cannot hide a crossing at its faces.
+  const range = insideBox(terrain, origin, direction, maxDistance);
+  if (!range) return null;
+  const start = Math.max(0, range[0] - step);
+  const end = Math.min(maxDistance, range[1] + step);
+
+  let previousT = start;
+  let previous = clearance(start);
+  for (let t = start + step; t <= end; t += step) {
     const current = clearance(t);
     if (previous !== null && current !== null && previous > 0 && current <= 0) {
       // The crossing is between the last two steps. Halve the gap to find it.

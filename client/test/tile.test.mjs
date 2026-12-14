@@ -4,31 +4,8 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { gunzipSync } from "node:zlib";
-
-const TILE_DIR = new URL("../public/tiles/m1-baldy/", import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL("manifest.json", TILE_DIR), "utf8"));
-const file = readFileSync(new URL(manifest.heights.file, TILE_DIR));
-
-/** Decodes "uint16-row-delta": a running sum along each row, wrapping at 65536. */
-function decodeHeights() {
-  const { size } = manifest;
-  const { base, step } = manifest.heights;
-  const bytes = gunzipSync(file);
-  assert.equal(bytes.length, size * size * 2, "unpacked size");
-  const heights = new Float32Array(size * size);
-  for (let row = 0; row < size; row++) {
-    let stored = 0;
-    for (let column = 0; column < size; column++) {
-      const index = row * size + column;
-      stored = (stored + bytes.readUInt16LE(index * 2)) & 0xffff;
-      heights[index] = base + stored * step;
-    }
-  }
-  return heights;
-}
+import { decodeHeights, file, manifest } from "./tile-file.mjs";
 
 test("the tile file is the one the manifest describes", () => {
   assert.equal(manifest.heights.compression, "gzip");
