@@ -29,8 +29,8 @@ const UP = vec3.create(0, 0, 1);
 
 export function createOrbitCamera(): OrbitCamera {
   return {
-    target: [0, 0, 150],
-    distance: 2600,
+    target: [0, 0, 200],
+    distance: 3200,
     azimuth: 200 * DEGREES,
     elevation: 30 * DEGREES,
     fovY: 45 * DEGREES,
@@ -65,14 +65,14 @@ export function cameraPosition(camera: OrbitCamera): [number, number, number] {
 
 /**
  * World space to clip space, for a surface with the given width / height.
- * Depth runs 0 at the near plane to 1 at the far plane, as WebGPU expects.
+ * Depth is reversed and has no far plane: 1 at the near plane, falling
+ * toward 0 with distance. See DEPTH_FORMAT in gpu/targets.ts for why.
  */
 export function viewProjection(camera: OrbitCamera, aspect: number, out?: Mat4): Mat4 {
-  // The planes follow the distance so both a close look and a whole-range
-  // view keep usable depth precision.
+  // The near plane follows the distance, so a close look does not clip the
+  // ground and a far look does not waste precision in front of the camera.
   const near = camera.distance * 0.01;
-  const far = camera.distance * 100;
-  const projection = mat4.perspective(camera.fovY, aspect, near, far);
+  const projection = mat4.perspectiveReverseZ(camera.fovY, aspect, near);
   const view = mat4.lookAt(cameraPosition(camera), camera.target, UP);
   return mat4.multiply(projection, view, out);
 }
