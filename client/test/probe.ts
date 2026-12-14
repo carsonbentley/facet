@@ -1,26 +1,46 @@
 // Runs inside headless Chrome for the render test. It drives the real camera
-// and renderer, but draws into a plain texture instead of the canvas so the
-// pixels can be copied back and returned to the test.
+// and renderer, but draws into plain textures instead of the canvas so the
+// color and depth of every pixel can be copied back and returned to the test.
 
-import { createOrbitCamera, viewProjection, type OrbitCamera } from "../src/camera/orbit";
-import { createTriangleRenderer } from "../src/triangle";
+import { mat4 } from "wgpu-matrix";
+import {
+  cameraPosition,
+  createOrbitCamera,
+  viewProjection,
+  type OrbitCamera,
+} from "../src/camera/orbit";
+import { DEPTH_FORMAT } from "../src/gpu/targets";
+import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
+import { createTerrainRenderer } from "../src/terrain/renderer";
 
 export interface ProbeFrame {
   width: number;
   height: number;
   /** The matrix the frame was drawn with, column-major, as the shader sees it. */
   viewProjection: number[];
-  /** The frame as RGBA bytes, top row first, base64 encoded. */
+  /** Its inverse, for turning a pixel back into a ray. */
+  inverseViewProjection: number[];
+  /** The camera position in world meters. */
+  eye: number[];
+  /** The color image as RGBA bytes, top row first, base64 encoded. */
   rgba: string;
+  /** The depth buffer as little-endian 32-bit floats, top row first, base64 encoded. */
+  depth: string;
   /** Every WebGPU error raised while creating the renderer or drawing. */
   errors: string[];
 }
 
-const FORMAT: GPUTextureFormat = "rgba8unorm";
+/** The heightmap that was drawn, with the heights base64 encoded. */
+export interface ProbeTerrain extends Omit<Heightmap, "heights"> {
+  heights: string;
+}
+
+const COLOR_FORMAT: GPUTextureFormat = "rgba8unorm";
 const BYTES_PER_PIXEL = 4;
 /** WebGPU requires rows in a texture-to-buffer copy to be padded to this. */
 const ROW_ALIGNMENT = 256;
 
+const heightmap = createSyntheticHeightmap();
 let devicePromise: Promise<GPUDevice> | undefined;
 
 function getDevice(): Promise<GPUDevice> {
@@ -42,6 +62,39 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** Copies a texture with 4 bytes per pixel back to the CPU, without row padding. */
+async function readTexture(device: GPUDevice, texture: GPUTexture): Promise<Uint8Array> {
+  const { width, height } = texture;
+  const bytesPerRow = Math.ceil((width * BYTES_PER_PIXEL) / ROW_ALIGNMENT) * ROW_ALIGNMENT;
+  const readback = device.createBuffer({
+    label: "probe readback",
+    size: bytesPerRow * height,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+  const encoder = device.createCommandEncoder({ label: "probe readback" });
+  encoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow }, [width, height]);
+  device.queue.submit([encoder.finish()]);
+
+  await readback.mapAsync(GPUMapMode.READ);
+  const padded = new Uint8Array(readback.getMappedRange());
+  const pixels = new Uint8Array(width * height * BYTES_PER_PIXEL);
+  for (let row = 0; row < height; row++) {
+    const start = row * bytesPerRow;
+    pixels.set(
+      padded.subarray(start, start + width * BYTES_PER_PIXEL),
+      row * width * BYTES_PER_PIXEL,
+    );
+  }
+  readback.unmap();
+  readback.destroy();
+  return pixels;
+}
+
+/** The terrain every probe frame draws. */
+export function terrain(): ProbeTerrain {
+  return { ...heightmap, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
+}
+
 /** Draws one frame with the default camera, changed by `overrides`. */
 export async function renderFrame(
   overrides: Partial<OrbitCamera>,
@@ -54,42 +107,33 @@ export async function renderFrame(
   device.addEventListener("uncapturederror", onUncaptured);
   device.pushErrorScope("validation");
 
-  const texture = device.createTexture({
-    label: "probe target",
-    size: [width, height],
-    format: FORMAT,
-    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-  });
+  const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
+  const size = [width, height];
+  const color = device.createTexture({ label: "probe color", size, format: COLOR_FORMAT, usage });
+  const depth = device.createTexture({ label: "probe depth", size, format: DEPTH_FORMAT, usage });
 
   const camera: OrbitCamera = { ...createOrbitCamera(), ...overrides };
   const matrix = viewProjection(camera, width / height);
-  const renderer = createTriangleRenderer(device, { getCurrentTexture: () => texture }, FORMAT);
-  renderer.render(matrix);
+  const renderer = createTerrainRenderer(device, COLOR_FORMAT, heightmap);
+  renderer.render({ color: color.createView(), depth: depth.createView() }, matrix);
 
-  const bytesPerRow = Math.ceil((width * BYTES_PER_PIXEL) / ROW_ALIGNMENT) * ROW_ALIGNMENT;
-  const readback = device.createBuffer({
-    label: "probe readback",
-    size: bytesPerRow * height,
-    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-  });
-  const encoder = device.createCommandEncoder({ label: "probe readback" });
-  encoder.copyTextureToBuffer({ texture }, { buffer: readback, bytesPerRow }, [width, height]);
-  device.queue.submit([encoder.finish()]);
+  const colorBytes = await readTexture(device, color);
+  const depthBytes = await readTexture(device, depth);
 
   const scopeError = await device.popErrorScope();
   if (scopeError) errors.push(scopeError.message);
-
-  await readback.mapAsync(GPUMapMode.READ);
-  const padded = new Uint8Array(readback.getMappedRange());
-  const rgba = new Uint8Array(width * height * BYTES_PER_PIXEL);
-  for (let row = 0; row < height; row++) {
-    const start = row * bytesPerRow;
-    rgba.set(padded.subarray(start, start + width * BYTES_PER_PIXEL), row * width * 4);
-  }
-  readback.unmap();
-  readback.destroy();
-  texture.destroy();
+  color.destroy();
+  depth.destroy();
   device.removeEventListener("uncapturederror", onUncaptured);
 
-  return { width, height, viewProjection: Array.from(matrix), rgba: toBase64(rgba), errors };
+  return {
+    width,
+    height,
+    viewProjection: Array.from(matrix),
+    inverseViewProjection: Array.from(mat4.inverse(matrix)),
+    eye: cameraPosition(camera),
+    rgba: toBase64(colorBytes),
+    depth: toBase64(depthBytes),
+    errors,
+  };
 }
