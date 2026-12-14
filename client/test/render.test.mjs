@@ -181,7 +181,7 @@ test("the tile sits around the world origin, and the origin maps back to the til
 
 test("a tile that is not there is an error, not an empty tile", async () => {
   const message = await tileError(harness.page, "/tiles/no-such-tile/");
-  assert.ok(message, "loading a missing tile should fail");
+  assert.match(String(message), /manifest\.json answered 404/);
 });
 
 /** World position of a sample of the tile. */

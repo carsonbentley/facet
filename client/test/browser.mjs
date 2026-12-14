@@ -44,6 +44,9 @@ export async function openHarness() {
   const server = await createServer({
     root: CLIENT_ROOT,
     logLevel: "error",
+    // Answer 404 for a file that is not there, as the deployed site does,
+    // instead of falling back to index.html.
+    appType: "mpa",
     server: { host: "127.0.0.1", port: 0 },
   });
   await server.listen();
