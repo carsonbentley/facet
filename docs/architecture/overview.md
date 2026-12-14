@@ -89,4 +89,10 @@ flowchart LR
 
 The client works in one world space: X is east, Y is north, Z is up, and the unit is the meter. Elevation data already comes as easting, northing and height, so terrain needs no axis swap on its way to the GPU, and slope, aspect and sun math read the same way they do in the pipeline. The camera orbits a target point and is described by a distance, a compass bearing and an angle above the horizon.
 
+### How a terrain tile is drawn
+
+A tile is a heightmap: a square grid of ground heights, stored as one 32-bit float per sample and laid out like the source rasters, with row 0 at the north edge. The mesh has no vertex buffer. Vertex `n` is heightmap sample `(n % size, n / size)`, so the vertex shader works out its own east and north position from its number and reads its height from the heightmap texture. Only an index buffer is uploaded, and every tile of the same size can share it.
+
+Depth is a 32-bit float buffer used in reverse: 1 at the near plane, falling toward 0 with distance, with no far plane. Floats are most precise near 0 and perspective crowds depth values near the camera, and the two effects cancel. Precision stays even from a few meters out to the far side of the range, which a mountain scene needs.
+
 Data flow, file contracts and the scoring model each get their own page as they are written.

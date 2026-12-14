@@ -40,11 +40,13 @@ npm test
 
 ### Render test
 
-`npm test` draws real frames and checks the pixels. It starts headless Chrome with a software WebGPU adapter (SwiftShader), so it needs no graphics card and behaves the same on a laptop and in CI. The real camera and renderer draw into an offscreen texture, the pixels are copied back, and the test compares them with where the camera math says the geometry should land: how much of the frame is covered, where its center is, and the colors near each corner. Any WebGPU validation error, including a shader that does not compile, also fails the test.
+`npm test` draws real frames and checks the pixels. It starts headless Chrome with a software WebGPU adapter (SwiftShader), so it needs no graphics card and behaves the same on a laptop and in CI. The real camera and renderer draw into offscreen color and depth textures, and both are copied back.
+
+The main check is independent of the renderer: for a grid of pixels, the test walks a ray across the heightmap on the CPU and works out the depth the camera should see there. That has to match the GPU's depth buffer from several camera angles, including low ones where one hill hides another. A mesh in the wrong place, a missing or backwards depth test and wrong culling all fail it. Any WebGPU validation error, including a shader that does not compile, also fails the test.
 
 It needs Chrome or Chromium installed. Set `CHROME_PATH` if it is not in a standard place. Each frame is saved as a PNG in `client/test/output/`, and CI uploads that folder when the job fails.
 
-The test does not cover the visible canvas itself. Headless Chrome cannot read that surface back, so presentation is checked on the deployed page.
+The test does not cover the visible canvas itself. Headless Chrome with a software adapter cannot present a WebGPU canvas, so presentation is checked on the deployed page.
 
 ## Running the client
 
