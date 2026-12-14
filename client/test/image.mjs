@@ -46,21 +46,38 @@ export function coverage(frame) {
   };
 }
 
-/**
- * Where a world point lands in the frame, in pixels from the top left.
- * The matrix is column-major, exactly as it was sent to the shader.
- */
-export function project(frame, [x, y, z]) {
-  const m = frame.viewProjection;
-  const clipX = m[0] * x + m[4] * y + m[8] * z + m[12];
-  const clipY = m[1] * x + m[5] * y + m[9] * z + m[13];
-  const clipW = m[3] * x + m[7] * y + m[11] * z + m[15];
-  return [(clipX / clipW / 2 + 0.5) * frame.width, (0.5 - clipY / clipW / 2) * frame.height];
+/** A 4x4 column-major matrix times the point (x, y, z, 1), divided by w. */
+function transformPoint(m, [x, y, z]) {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  return [
+    (m[0] * x + m[4] * y + m[8] * z + m[12]) / w,
+    (m[1] * x + m[5] * y + m[9] * z + m[13]) / w,
+    (m[2] * x + m[6] * y + m[10] * z + m[14]) / w,
+  ];
 }
 
-/** Area of a triangle given three points in pixels. */
-export function triangleArea([a, b, c]) {
-  return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+/**
+ * Where a world point lands in the frame: x and y in pixels from the top
+ * left, and the depth-buffer value it should have. The matrix is the one
+ * that was sent to the shader.
+ */
+export function project(frame, point) {
+  const [x, y, depth] = transformPoint(frame.viewProjection, point);
+  return [(x / 2 + 0.5) * frame.width, (0.5 - y / 2) * frame.height, depth];
+}
+
+/** The direction, from the camera, of the ray through a point in the frame (in pixels). */
+export function rayThrough(frame, x, y) {
+  const ndc = [(x / frame.width) * 2 - 1, 1 - (y / frame.height) * 2, 0.5];
+  const point = transformPoint(frame.inverseViewProjection, ndc);
+  const direction = [point[0] - frame.eye[0], point[1] - frame.eye[1], point[2] - frame.eye[2]];
+  const length = Math.hypot(...direction);
+  return direction.map((value) => value / length);
+}
+
+/** The depth-buffer value of the pixel at a column and row. */
+export function depthAt(frame, column, row) {
+  return frame.depth[row * frame.width + column];
 }
 
 function pngChunk(type, data) {

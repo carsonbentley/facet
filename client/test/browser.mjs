@@ -66,7 +66,13 @@ export async function openHarness() {
   return { page, close };
 }
 
-/** Draws one frame in the page and returns it with the pixels as bytes. */
+/** Reads a base64 string of little-endian 32-bit floats. */
+function floatsFromBase64(text) {
+  const bytes = Buffer.from(text, "base64");
+  return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+}
+
+/** Draws one frame in the page and returns it with color as bytes and depth as floats. */
 export async function renderFrame(page, cameraOverrides, width, height) {
   const frame = await page.evaluate(
     async (overrides, w, h) => {
@@ -77,5 +83,18 @@ export async function renderFrame(page, cameraOverrides, width, height) {
     width,
     height,
   );
-  return { ...frame, rgba: Buffer.from(frame.rgba, "base64") };
+  return {
+    ...frame,
+    rgba: Buffer.from(frame.rgba, "base64"),
+    depth: floatsFromBase64(frame.depth),
+  };
+}
+
+/** The heightmap the probe draws, with heights as floats. */
+export async function loadTerrain(page) {
+  const terrain = await page.evaluate(async () => {
+    const probe = await import("/test/probe.ts");
+    return probe.terrain();
+  });
+  return { ...terrain, heights: floatsFromBase64(terrain.heights) };
 }
