@@ -6,13 +6,22 @@ import { DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, type FrameTarget } from "../g
 import shaderSource from "../shaders/terrain.wgsl?raw";
 import type { Heightmap } from "./heightmap";
 
-export interface TerrainRenderer {
-  /** Draws one frame into the target. */
-  render(target: FrameTarget, viewProjection: Mat4): void;
+/** What changes from one frame to the next. */
+export interface FrameView {
+  viewProjection: Mat4;
+  /** Unit vector from the ground toward the sun, in world space. */
+  sunDirection: readonly [number, number, number];
 }
 
-/** Bytes in the per-frame uniform block: one mat4x4f. */
-const FRAME_UNIFORM_SIZE = 64;
+export interface TerrainRenderer {
+  /** Draws one frame into the target. */
+  render(target: FrameTarget, view: FrameView): void;
+}
+
+/** Bytes in the per-frame uniform block. See `Frame` in terrain.wgsl. */
+const FRAME_UNIFORM_SIZE = 80;
+/** Where the sun direction starts in that block, after the mat4x4f. */
+const SUN_DIRECTION_OFFSET = 64;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
 const TILE_UNIFORM_SIZE = 24;
 
@@ -54,7 +63,8 @@ export function createTerrainRenderer(
     depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: DEPTH_COMPARE },
   });
 
-  // Group 0 changes every frame (the camera). Group 1 belongs to the tile.
+  // Group 0 changes every frame (the camera and the sun). Group 1 belongs to the tile.
+  const frameData = new Float32Array(FRAME_UNIFORM_SIZE / Float32Array.BYTES_PER_ELEMENT);
   const frameUniforms = device.createBuffer({
     label: "frame uniforms",
     size: FRAME_UNIFORM_SIZE,
@@ -113,8 +123,10 @@ export function createTerrainRenderer(
   device.queue.writeBuffer(indexBuffer, 0, indices);
 
   return {
-    render(target, viewProjection) {
-      device.queue.writeBuffer(frameUniforms, 0, viewProjection);
+    render(target, view) {
+      frameData.set(view.viewProjection, 0);
+      frameData.set(view.sunDirection, SUN_DIRECTION_OFFSET / Float32Array.BYTES_PER_ELEMENT);
+      device.queue.writeBuffer(frameUniforms, 0, frameData);
 
       const encoder = device.createCommandEncoder({ label: "frame" });
       const pass = encoder.beginRenderPass({
