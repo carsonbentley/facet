@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { loadTerrain, moveSunSliders, openHarness, renderFrame, tileError } from "./browser.mjs";
 import { BACKGROUND, depthAt, pixelAt, project, rayThrough, writePng } from "./image.mjs";
-import { castRay, gradientAt } from "./raycast.mjs";
+import { blendedGradientAt, castRay, gradientAt, heightAt } from "./raycast.mjs";
 import { CONTOUR_INTERVAL, shade } from "./shade.mjs";
 import { TILE_NAME, decodeHeights, manifest } from "./tile-file.mjs";
 
@@ -427,6 +427,73 @@ test("a slope that faces the light is brighter than the one behind it", async ()
     assert.ok(
       lit > shaded + 100,
       `light from the ${side}: the ${side} flank is ${lit.toFixed(0)}, the ${opposite[side]} flank is ${shaded.toFixed(0)}`,
+    );
+  }
+});
+
+test("ground on the tile's edge is lit by its real slope", async () => {
+  // A sample on the edge has no neighbor outside the tile, so its slope has
+  // to be measured over one step, not two. On each edge of the real tile,
+  // find the sample that drops or rises most steeply into the tile and look
+  // straight down at it from 20 m.
+  const last = tile.size - 1;
+  const height = (column, row) => tile.heights[row * tile.size + column];
+  const awayFromContour = (value) =>
+    Math.abs(value / CONTOUR_INTERVAL - Math.round(value / CONTOUR_INTERVAL)) * CONTOUR_INTERVAL >
+    3;
+  const edges = {
+    north: (i) => [
+      [i, 0],
+      [i, 1],
+    ],
+    south: (i) => [
+      [i, last],
+      [i, last - 1],
+    ],
+    west: (i) => [
+      [0, i],
+      [1, i],
+    ],
+    east: (i) => [
+      [last, i],
+      [last - 1, i],
+    ],
+  };
+
+  for (const [name, samplesAt] of Object.entries(edges)) {
+    let steepest = null;
+    for (let i = 10; i < last - 10; i++) {
+      const [onEdge, inside] = samplesAt(i);
+      const step = Math.abs(height(...onEdge) - height(...inside));
+      if (awayFromContour(height(...onEdge)) && (!steepest || step > steepest.step)) {
+        steepest = { onEdge, inside, step };
+      }
+    }
+    const worldOf = ([column, row]) => [
+      tile.west + column * tile.spacing,
+      tile.north - row * tile.spacing,
+    ];
+    const edgePoint = worldOf(steepest.onEdge);
+    const insidePoint = worldOf(steepest.inside);
+    // A tenth of the way from the edge sample toward its inside neighbor.
+    const x = edgePoint[0] + (insidePoint[0] - edgePoint[0]) * 0.1;
+    const y = edgePoint[1] + (insidePoint[1] - edgePoint[1]) * 0.1;
+    const point = [x, y, heightAt(tile, x, y)];
+
+    const frame = await draw(
+      `edge-${name}`,
+      { target: point, distance: 20, elevation: 89 * DEGREES },
+      TILE_NAME,
+    );
+    const [pixelX, pixelY] = project(frame, point);
+    const drawn = pixelAt(frame, pixelX, pixelY).slice(0, 3);
+    const expected = shade(tile, point[2], blendedGradientAt(tile, x, y), frame.sunDirection);
+    if (process.env.RENDER_TEST_VERBOSE) console.log("edge", name, { drawn, expected });
+    // The model here blends slopes exactly as the renderer does, so the
+    // match is close. A slope measured over the wrong distance is 9 or more off.
+    assert.ok(
+      colorDistance(drawn, expected) <= 3,
+      `${name} edge, a step of ${steepest.step.toFixed(2)} m: drawn ${drawn}, the model says ${expected}`,
     );
   }
 });
