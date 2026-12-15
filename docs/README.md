@@ -44,7 +44,9 @@ npm test
 
 The main check is independent of the renderer: for a grid of pixels, the test walks a ray across the heightmap on the CPU and works out the depth the camera should see there. That has to match the GPU's depth buffer from several camera angles, including low ones where one hill hides another. A mesh in the wrong place, a missing or backwards depth test and wrong culling all fail it. Any WebGPU validation error, including a shader that does not compile, also fails the test.
 
-The same check runs on the real M1 tile, which the test page loads through the app's own loader. The heights the browser decoded must equal the ones a separate decoder in the test reads from disk, the tile must sit around the world origin, the opening camera must have the whole tile in frame, and a tile that is not there must fail with its HTTP status.
+Lighting is checked the same way. A small CPU copy of the shading model (`client/test/shade.mjs`) says what color each checked pixel should be, using the slope of the triangle the ray cast hit. On the smooth test hills every pixel must match within a few steps of 255, under two sun positions. Separate checks light the big hill from each compass direction and expect the flank facing the light to be the bright one, look straight down at the steepest samples on each edge of the real tile, and move the sun sliders taken from the app's own `index.html`.
+
+The same depth check runs on the real M1 tile, which the test page loads through the app's own loader. The heights the browser decoded must equal the ones a separate decoder in the test reads from disk, the tile must sit around the world origin, the opening camera must have the whole tile in frame, and a tile that is not there must fail with its HTTP status.
 
 It needs Chrome or Chromium installed. Set `CHROME_PATH` if it is not in a standard place. Each frame is saved as a PNG in `client/test/output/`, and CI uploads that folder when the job fails.
 
@@ -60,7 +62,7 @@ npm run dev
 
 The page needs a browser with WebGPU (see [ADR 001](adr/001-webgpu-only.md)). Without it, the unsupported screen is shown instead.
 
-Drag to orbit the camera around its target. Scroll or pinch to zoom.
+Drag to orbit the camera around its target. Scroll or pinch to zoom. The two sliders move the light: the compass direction it comes from and its height in the sky.
 
 ## Deploys
 
