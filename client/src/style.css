@@ -77,3 +77,33 @@ body {
 #caption[hidden] {
   display: none;
 }
+
+/* The sliders that move the sun. */
+#sun {
+  position: fixed;
+  left: 0.75rem;
+  top: 0.75rem;
+  display: grid;
+  grid-template-columns: auto minmax(6rem, 10rem) 4.5rem;
+  gap: 0.3rem 0.6rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.375rem;
+  background: rgb(11 15 20 / 70%);
+  color: #c9d1d9;
+  font-size: 0.8125rem;
+}
+
+#sun[hidden] {
+  display: none;
+}
+
+#sun input {
+  width: 100%;
+  margin: 0;
+}
+
+#sun output {
+  font-variant-numeric: tabular-nums;
+}
