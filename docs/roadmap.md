@@ -24,6 +24,8 @@ M8 is the first point where the app answers "where should I ski today?". M3 is t
 | M0 | Repo, docs skeleton, ADR template, CI, WebGPU hello-triangle | CI is green, the triangle renders on a deployed URL, ADRs 001 to 004 are merged | 1 week |
 | M1 | One Little Cottonwood tile with lighting and an orbit camera | A real 1 m tile renders lit and can be orbited; screenshot in the docs | 1 to 2 weeks |
 
+M0 and M1 are done. M0 closed on 2026-12-14 and M1 on 2026-12-15: the [live demo](https://carsonbentley.github.io/facet/) draws a real 1 m tile, lit, with an orbit camera, and the [screenshot](architecture/renderer/README.md#where-the-renderer-is-at-m1) is in the renderer docs.
+
 ### Terrain
 
 | # | Milestone | Done when | Effort |

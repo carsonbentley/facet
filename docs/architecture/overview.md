@@ -85,6 +85,8 @@ flowchart LR
 - **Picking:** a GPU picking pass that maps a pixel to a run segment or a terrain point.
 - **App shell:** mode switch, layer controls, time slider, run detail panel with the factor breakdown, attribution and disclaimers.
 
+The renderer has its own pages: [what one frame does](renderer/frame.md) and [every coordinate space](renderer/coordinates.md). The sections below are the short version.
+
 ### World coordinates
 
 The client works in one world space: X is east, Y is north, Z is up, and the unit is the meter. Elevation data already comes as easting, northing and height, so terrain needs no axis swap on its way to the GPU, and slope, aspect and sun math read the same way they do in the pipeline. The camera orbits a target point and is described by a distance, a compass bearing and an angle above the horizon.
