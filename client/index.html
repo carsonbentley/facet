@@ -10,6 +10,14 @@
   <body>
     <canvas id="view" aria-label="Facet 3D view"></canvas>
     <main id="message" hidden></main>
+    <form id="sun" hidden>
+      <label for="sun-azimuth">Light from</label>
+      <input id="sun-azimuth" type="range" min="0" max="359" step="1" />
+      <output id="sun-azimuth-text" for="sun-azimuth"></output>
+      <label for="sun-elevation">Height in sky</label>
+      <input id="sun-elevation" type="range" min="2" max="88" step="1" />
+      <output id="sun-elevation-text" for="sun-elevation"></output>
+    </form>
     <p id="caption" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>

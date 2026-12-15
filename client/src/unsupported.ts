@@ -33,6 +33,7 @@ export function showUnsupported(reason: GpuFailure, detail?: string): void {
 
   canvas?.setAttribute("hidden", "");
   document.querySelector("#caption")?.setAttribute("hidden", "");
+  document.querySelector("#sun")?.setAttribute("hidden", "");
   message.replaceChildren();
 
   const title = document.createElement("h1");

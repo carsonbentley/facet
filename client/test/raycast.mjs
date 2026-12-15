@@ -27,6 +27,86 @@ export function heightAt(terrain, x, y) {
 }
 
 /**
+ * How fast the ground rises toward the east and toward the north at a world
+ * position, in meters per meter, or null outside the heightmap. This is the
+ * slope of the one flat triangle under the point. The renderer instead
+ * blends slopes measured at the samples, so the two agree where the ground
+ * is smooth and differ where it is rough.
+ */
+export function gradientAt(terrain, x, y) {
+  const { size, spacing, west, north, heights } = terrain;
+  const column = (x - west) / spacing;
+  const row = (north - y) / spacing;
+  if (column < 0 || row < 0 || column > size - 1 || row > size - 1) return null;
+
+  const c = Math.min(size - 2, Math.floor(column));
+  const r = Math.min(size - 2, Math.floor(row));
+  const northWest = heights[r * size + c];
+  const northEast = heights[r * size + c + 1];
+  const southWest = heights[(r + 1) * size + c];
+  const southEast = heights[(r + 1) * size + c + 1];
+
+  if (column - c + (row - r) <= 1) {
+    return [(northEast - northWest) / spacing, (northWest - southWest) / spacing];
+  }
+  return [(southEast - southWest) / spacing, (northEast - southEast) / spacing];
+}
+
+/**
+ * The slope the renderer gives a sample: the height difference between the
+ * neighbors on either side, over the distance between them. On the tile's
+ * edge the sample itself stands in for the missing neighbor.
+ */
+export function sampleGradient(terrain, column, row) {
+  const { size, spacing, heights } = terrain;
+  const west = Math.max(column - 1, 0);
+  const east = Math.min(column + 1, size - 1);
+  const north = Math.max(row - 1, 0);
+  const south = Math.min(row + 1, size - 1);
+  return [
+    (heights[row * size + east] - heights[row * size + west]) / ((east - west) * spacing),
+    (heights[north * size + column] - heights[south * size + column]) / ((south - north) * spacing),
+  ];
+}
+
+/**
+ * The slope the renderer shades a point with: the slopes of the three
+ * samples at the corners of the triangle under it, blended by how close the
+ * point is to each. Returns null outside the heightmap.
+ */
+export function blendedGradientAt(terrain, x, y) {
+  const { size, spacing, west, north } = terrain;
+  const column = (x - west) / spacing;
+  const row = (north - y) / spacing;
+  if (column < 0 || row < 0 || column > size - 1 || row > size - 1) return null;
+
+  const c = Math.min(size - 2, Math.floor(column));
+  const r = Math.min(size - 2, Math.floor(row));
+  const east = column - c;
+  const south = row - r;
+  // Corner samples and their weights, for whichever triangle holds the point.
+  const corners =
+    east + south <= 1
+      ? [
+          [c, r, 1 - east - south],
+          [c + 1, r, east],
+          [c, r + 1, south],
+        ]
+      : [
+          [c + 1, r + 1, east + south - 1],
+          [c, r + 1, 1 - east],
+          [c + 1, r, 1 - south],
+        ];
+  const blended = [0, 0];
+  for (const [cornerColumn, cornerRow, weight] of corners) {
+    const gradient = sampleGradient(terrain, cornerColumn, cornerRow);
+    blended[0] += gradient[0] * weight;
+    blended[1] += gradient[1] * weight;
+  }
+  return blended;
+}
+
+/**
  * The part of a ray, as a range of distances, that is inside the box around
  * the heightmap: its footprint on the map, from its lowest to its highest
  * point. The ground can only be crossed in there. Returns null if the ray

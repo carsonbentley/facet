@@ -2,6 +2,8 @@ import { attachOrbitControls } from "./camera/controls";
 import { viewProjection } from "./camera/orbit";
 import { initGpu } from "./gpu/device";
 import { createCanvasTargets } from "./gpu/targets";
+import { attachSunControls } from "./lighting/controls";
+import { createDefaultSun, sunDirection } from "./lighting/sun";
 import { createSyntheticHeightmap, type Heightmap } from "./terrain/heightmap";
 import { createTerrainRenderer } from "./terrain/renderer";
 import { loadTile } from "./terrain/tile";
@@ -71,9 +73,10 @@ async function start(): Promise<void> {
   const renderer = createTerrainRenderer(device, format, heightmap);
   const maxSize = device.limits.maxTextureDimension2D;
   const camera = defaultViewOf(heightmap);
+  const sun = createDefaultSun();
 
-  // Nothing animates on its own, so a frame is drawn only when the size or
-  // the camera changes.
+  // Nothing animates on its own, so a frame is drawn only when the size,
+  // the camera or the sun changes.
   let frameRequested = false;
   const requestFrame = () => {
     if (frameRequested) return;
@@ -81,12 +84,17 @@ async function start(): Promise<void> {
     requestAnimationFrame(() => {
       frameRequested = false;
       resizeToDisplay(canvas, maxSize);
-      renderer.render(targets.current(), viewProjection(camera, canvas.width / canvas.height));
+      renderer.render(targets.current(), {
+        viewProjection: viewProjection(camera, canvas.width / canvas.height),
+        sunDirection: sunDirection(sun),
+      });
     });
   };
 
   new ResizeObserver(requestFrame).observe(canvas);
   attachOrbitControls(canvas, camera, requestFrame);
+  const sunPanel = document.querySelector<HTMLElement>("#sun");
+  if (sunPanel) attachSunControls(sunPanel, sun, requestFrame);
   requestFrame();
 
   // WebGPU validation errors do not throw. Without a listener they can pass

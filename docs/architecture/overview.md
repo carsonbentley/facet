@@ -105,6 +105,21 @@ A tile is a heightmap: a square grid of ground heights, stored as one 32-bit flo
 
 The M1 tile is drawn whole, at full detail, from every distance: about 2.1 million triangles and a 25 MB index buffer. That is fine for one tile and is the cost that level of detail removes at M3.
 
+### How the terrain is lit
+
+Light needs to know which way each bit of ground faces, and the heightmap already holds that. For every sample, the vertex shader reads the neighbors on either side and works out the gradient: how fast the ground rises toward the east and toward the north, in meters per meter. On the tile's edge, where a neighbor is missing, it measures over one step instead of two. The gradient is blended across each triangle, and the fragment shader turns it into a surface normal, `normalize(-rise east, -rise north, 1)`. No normals are stored or uploaded. The gradient is also the quantity the slope-angle layer needs at M4, so that layer can reuse it.
+
+The shading model is small on purpose:
+
+- Ground color runs from blue-gray `(0.42, 0.52, 0.62)` at the tile's lowest point to near white `(0.94, 0.96, 0.98)` at its highest.
+- Sunlight is `0.8 × max(normal · sun direction, 0)`: full on ground that faces the sun, none on ground that faces away.
+- Sky light is `0.2 × (0.5 + 0.5 × normal.z)`: level ground sees the whole sky, a wall sees half of it. Without it, every slope turned away from the sun would be the same flat gray.
+- The color is ground color times the sum of the two, worked out in linear light and encoded to sRGB at the end. A contour line every 50 m is drawn on top.
+
+The sun direction is a per-frame uniform next to the camera matrix. Today two sliders set it, and it starts in the north-west at 45 degrees, the convention for shaded relief on maps. At M7 the date and time set it, through the same uniform.
+
+Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And the normals follow the mesh, so when level of detail thins the mesh at M3, shading detail would thin with it unless normals move to a per-tile texture. That choice belongs to M3.
+
 Depth is a 32-bit float buffer used in reverse: 1 at the near plane, falling toward 0 with distance, with no far plane. Floats are most precise near 0 and perspective crowds depth values near the camera, and the two effects cancel. Precision stays even from a few meters out to the far side of the range, which a mountain scene needs.
 
 Data flow, file contracts and the scoring model each get their own page as they are written.
