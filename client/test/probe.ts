@@ -10,6 +10,8 @@ import {
   type OrbitCamera,
 } from "../src/camera/orbit";
 import { DEPTH_FORMAT } from "../src/gpu/targets";
+import { attachSunControls } from "../src/lighting/controls";
+import { createDefaultSun, sunDirection, type Sun } from "../src/lighting/sun";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
 import { createTerrainRenderer, type TerrainRenderer } from "../src/terrain/renderer";
 import { loadTile } from "../src/terrain/tile";
@@ -24,6 +26,8 @@ export interface ProbeFrame {
   inverseViewProjection: number[];
   /** The camera position in world meters. */
   eye: number[];
+  /** The unit vector toward the sun that the frame was lit with. */
+  sunDirection: number[];
   /** The color image as RGBA bytes, top row first, base64 encoded. */
   rgba: string;
   /** The depth buffer as little-endian 32-bit floats, top row first, base64 encoded. */
@@ -142,12 +146,63 @@ export async function tileError(baseUrl: string): Promise<string | null> {
   }
 }
 
-/** Draws one frame of `source` with its starting camera, changed by `overrides`. */
+/** What the sun sliders show and hold after both are moved. */
+export interface ProbeSunControls {
+  panelHidden: boolean;
+  azimuth: number;
+  elevation: number;
+  azimuthText: string;
+  elevationText: string;
+  changes: number;
+}
+
+/**
+ * Takes the sun panel out of the app's own index.html, attaches the app's
+ * controls to it, and moves both sliders the way a person would.
+ */
+export async function moveSunSliders(
+  azimuthDegrees: number,
+  elevationDegrees: number,
+): Promise<ProbeSunControls> {
+  const html = await (await fetch("/index.html")).text();
+  const panel = new DOMParser().parseFromString(html, "text/html").querySelector("#sun");
+  if (!(panel instanceof HTMLElement)) throw new Error("index.html has no #sun panel");
+  document.body.append(document.adoptNode(panel));
+
+  const sun = createDefaultSun();
+  let changes = 0;
+  attachSunControls(panel, sun, () => changes++);
+  const move = (id: string, value: number) => {
+    const slider = panel.querySelector<HTMLInputElement>(id);
+    if (!slider) throw new Error(`The sun panel has no ${id}`);
+    slider.value = String(value);
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  move("#sun-azimuth", azimuthDegrees);
+  move("#sun-elevation", elevationDegrees);
+
+  const text = (id: string) => panel.querySelector<HTMLOutputElement>(id)?.value ?? "";
+  const result = {
+    panelHidden: panel.hidden !== false,
+    ...sun,
+    azimuthText: text("#sun-azimuth-text"),
+    elevationText: text("#sun-elevation-text"),
+    changes,
+  };
+  panel.remove();
+  return result;
+}
+
+/**
+ * Draws one frame of `source` with its starting camera, changed by
+ * `overrides`, and the app's starting sun, changed by `sunOverrides`.
+ */
 export async function renderFrame(
   overrides: Partial<OrbitCamera>,
   width: number,
   height: number,
   source: ProbeSource = SYNTHETIC,
+  sunOverrides: Partial<Sun> = {},
 ): Promise<ProbeFrame> {
   const device = await getDevice();
   const scene = await getScene(source);
@@ -163,6 +218,7 @@ export async function renderFrame(
 
   const camera: OrbitCamera = { ...scene.camera, ...overrides };
   const matrix = viewProjection(camera, width / height);
+  const towardSun = sunDirection({ ...createDefaultSun(), ...sunOverrides });
   // One renderer per terrain. The first frame of each still creates it
   // inside the error scope above, so a creation error is reported.
   let renderer = renderers.get(source);
@@ -170,7 +226,10 @@ export async function renderFrame(
     renderer = createTerrainRenderer(device, COLOR_FORMAT, scene.heightmap);
     renderers.set(source, renderer);
   }
-  renderer.render({ color: color.createView(), depth: depth.createView() }, matrix);
+  renderer.render(
+    { color: color.createView(), depth: depth.createView() },
+    { viewProjection: matrix, sunDirection: towardSun },
+  );
 
   const colorBytes = await readTexture(device, color);
   const depthBytes = await readTexture(device, depth);
@@ -187,6 +246,7 @@ export async function renderFrame(
     viewProjection: Array.from(matrix),
     inverseViewProjection: Array.from(mat4.inverse(matrix)),
     eye: cameraPosition(camera),
+    sunDirection: Array.from(towardSun),
     rgba: toBase64(colorBytes),
     depth: toBase64(depthBytes),
     errors,

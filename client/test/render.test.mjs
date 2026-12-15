@@ -4,9 +4,10 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { loadTerrain, openHarness, renderFrame, tileError } from "./browser.mjs";
+import { loadTerrain, moveSunSliders, openHarness, renderFrame, tileError } from "./browser.mjs";
 import { BACKGROUND, depthAt, pixelAt, project, rayThrough, writePng } from "./image.mjs";
-import { castRay } from "./raycast.mjs";
+import { castRay, gradientAt } from "./raycast.mjs";
+import { CONTOUR_INTERVAL, shade } from "./shade.mjs";
 import { TILE_NAME, decodeHeights, manifest } from "./tile-file.mjs";
 
 const WIDTH = 384;
@@ -37,8 +38,8 @@ after(async () => {
 });
 
 /** Draws a frame, saves it as a PNG for inspection, and returns it. */
-async function draw(name, camera, source) {
-  const frame = await renderFrame(harness.page, camera, WIDTH, HEIGHT, source);
+async function draw(name, camera, source, sun) {
+  const frame = await renderFrame(harness.page, camera, WIDTH, HEIGHT, source, sun);
   writePng(frame, `${OUTPUT_DIR}${name}.png`);
   assert.deepEqual(frame.errors, [], "WebGPU reported errors");
   return frame;
@@ -108,6 +109,80 @@ function assertColorFollowsDepth(frame) {
   }
 }
 
+/** Largest difference between the 8-bit channels of two colors. */
+function colorDistance(a, b) {
+  return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+}
+
+/**
+ * Compares the color image with the shading model worked out on the CPU, on
+ * the same grid of pixels as the depth check. The slope comes from the ray
+ * cast's own triangle, not from the shader's arithmetic. Returns how far off
+ * each compared pixel was, and what both sides said its brightness is.
+ */
+function compareShading(frame, heightmap) {
+  const errors = [];
+  const drawnBrightness = [];
+  const expectedBrightness = [];
+  for (let row = SAMPLE_STEP / 2; row < HEIGHT; row += SAMPLE_STEP) {
+    for (let column = SAMPLE_STEP / 2; column < WIDTH; column += SAMPLE_STEP) {
+      // The pixel's center and corners, as in the depth check.
+      const points = [
+        [column + 0.5, row + 0.5],
+        [column, row],
+        [column + 1, row],
+        [column, row + 1],
+        [column + 1, row + 1],
+      ];
+      const hits = points.map(([x, y]) => castRay(heightmap, frame.eye, rayThrough(frame, x, y)));
+      if (hits.some((hit) => hit === null)) continue;
+
+      // Skip a pixel that straddles a ridge line, where the corners see
+      // ground at very different distances.
+      const depths = hits.map((hit) => project(frame, hit)[2]);
+      if (Math.max(...depths) > Math.min(...depths) * (1 + MAX_SPREAD)) continue;
+
+      // Skip a pixel a contour line may cross. The pixel spans a range of
+      // heights. A line is safely away when the nearest contour height is
+      // more than two of those ranges from every corner.
+      const heights = hits.map((hit) => hit[2]);
+      const range = Math.max(...heights) - Math.min(...heights);
+      const toContour = Math.min(
+        ...heights.map((height) => {
+          const level = height / CONTOUR_INTERVAL;
+          return Math.abs(level - Math.round(level)) * CONTOUR_INTERVAL;
+        }),
+      );
+      if (toContour < 2 * range + 0.5) continue;
+
+      const [center] = hits;
+      const gradient = gradientAt(heightmap, center[0], center[1]);
+      const expected = shade(heightmap, center[2], gradient, frame.sunDirection);
+      const drawn = pixelAt(frame, column, row).slice(0, 3);
+      errors.push({ column, row, drawn, expected, off: colorDistance(drawn, expected) });
+      drawnBrightness.push(drawn[0] + drawn[1] + drawn[2]);
+      expectedBrightness.push(expected[0] + expected[1] + expected[2]);
+    }
+  }
+  return { errors, drawnBrightness, expectedBrightness };
+}
+
+/** How closely two lists of numbers rise and fall together: 1 is exactly, 0 is not at all. */
+function correlation(a, b) {
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const meanA = mean(a);
+  const meanB = mean(b);
+  let both = 0;
+  let onlyA = 0;
+  let onlyB = 0;
+  for (let i = 0; i < a.length; i++) {
+    both += (a[i] - meanA) * (b[i] - meanB);
+    onlyA += (a[i] - meanA) ** 2;
+    onlyB += (b[i] - meanB) ** 2;
+  }
+  return both / Math.sqrt(onlyA * onlyB);
+}
+
 const VIEWS = [
   { name: "default", camera: {} },
   // Low from the north: the near ground is drawn first, so without a depth
@@ -133,7 +208,11 @@ for (const view of VIEWS) {
 }
 
 test("higher ground is drawn lighter", async () => {
-  const frame = await draw("colors", { elevation: 60 * DEGREES });
+  // The sun is straight overhead, so the slope matters least and the height
+  // coloring shows.
+  const frame = await draw("colors", { elevation: 60 * DEGREES }, undefined, {
+    elevation: 90 * DEGREES,
+  });
   let highest = 0;
   let lowest = 0;
   for (let i = 1; i < terrain.heights.length; i++) {
@@ -240,4 +319,125 @@ test("the opening view frames the whole tile", async () => {
   for (let i = 0; i < frame.depth.length; i++) if (frame.depth[i] !== 0) drawn++;
   const share = drawn / frame.depth.length;
   assert.ok(share > 0.25, `the tile fills only ${(share * 100).toFixed(0)}% of the frame`);
+});
+
+// Lighting.
+
+/** A low sun from the east-south-east, so that some slopes are lit and some are in shade. */
+const LOW_SIDE_SUN = { azimuth: 120 * DEGREES, elevation: 20 * DEGREES };
+const SUNS = [
+  { name: "starting sun", sun: {} },
+  { name: "low side sun", sun: LOW_SIDE_SUN },
+];
+
+/** How far, in 8-bit steps, a pixel on the smooth test hills may be from the model. */
+const SMOOTH_COLOR_TOLERANCE = 8;
+
+for (const view of VIEWS) {
+  test(`the hills are lit as the shading model says: ${view.name}`, async () => {
+    for (const { name, sun } of SUNS) {
+      const frame = await draw(
+        `lit-${view.name}-${name.replaceAll(" ", "-")}`,
+        view.camera,
+        undefined,
+        sun,
+      );
+      const { errors } = compareShading(frame, terrain);
+      assert.ok(errors.length >= 60, `only ${errors.length} pixels were compared (${name})`);
+      for (const { column, row, drawn, expected, off } of errors) {
+        assert.ok(
+          off <= SMOOTH_COLOR_TOLERANCE,
+          `pixel (${column}, ${row}) with the ${name}: drawn ${drawn}, the model says ${expected}`,
+        );
+      }
+    }
+  });
+}
+
+// On real ground the slope under a pixel changes from one meter to the next,
+// so single pixels can differ from the model. Most must still agree closely,
+// and light and dark must fall in the same places.
+for (const view of TILE_VIEWS) {
+  test(`the real tile is lit as the shading model says: ${view.name}`, async () => {
+    for (const { name, sun } of SUNS) {
+      const frame = await draw(
+        `lit-${view.name}-${name.replaceAll(" ", "-")}`,
+        view.camera(),
+        TILE_NAME,
+        sun,
+      );
+      const { errors, drawnBrightness, expectedBrightness } = compareShading(frame, tile);
+      assert.ok(errors.length >= 50, `only ${errors.length} pixels were compared (${name})`);
+      const offs = errors.map((error) => error.off).sort((a, b) => a - b);
+      const median = offs[Math.floor(offs.length / 2)];
+      const together = correlation(drawnBrightness, expectedBrightness);
+      if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, name, { median, together });
+      assert.ok(median <= 3, `half the pixels are more than ${median} steps off (${name})`);
+      assert.ok(
+        together >= 0.95,
+        `brightness follows the model only ${together.toFixed(3)} (${name})`,
+      );
+    }
+  });
+}
+
+/** The brightness (red + green + blue) of the 3 by 3 pixels around a world point, averaged. */
+function brightnessAround(frame, point) {
+  const [x, y] = project(frame, point);
+  let sum = 0;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const [red, green, blue] = pixelAt(frame, x + dx, y + dy);
+      sum += red + green + blue;
+    }
+  }
+  return sum / 9;
+}
+
+test("a slope that faces the light is brighter than the one behind it", async () => {
+  // The four flanks of the big hill, 300 m from its top, seen from above.
+  let top = 0;
+  for (let i = 1; i < terrain.heights.length; i++) {
+    if (terrain.heights[i] > terrain.heights[top]) top = i;
+  }
+  const column = top % terrain.size;
+  const row = Math.floor(top / terrain.size);
+  const steps = Math.round(300 / terrain.spacing);
+  const pointAt = (c, r) => [
+    terrain.west + c * terrain.spacing,
+    terrain.north - r * terrain.spacing,
+    terrain.heights[r * terrain.size + c],
+  ];
+  const flanks = {
+    north: pointAt(column, row - steps),
+    east: pointAt(column + steps, row),
+    south: pointAt(column, row + steps),
+    west: pointAt(column - steps, row),
+  };
+  const opposite = { north: "south", east: "west", south: "north", west: "east" };
+  const bearing = { north: 0, east: 90, south: 180, west: 270 };
+
+  for (const side of Object.keys(flanks)) {
+    const frame = await draw(`light-from-${side}`, { elevation: 89 * DEGREES }, undefined, {
+      azimuth: bearing[side] * DEGREES,
+      elevation: 20 * DEGREES,
+    });
+    const lit = brightnessAround(frame, flanks[side]);
+    const shaded = brightnessAround(frame, flanks[opposite[side]]);
+    assert.ok(
+      lit > shaded + 100,
+      `light from the ${side}: the ${side} flank is ${lit.toFixed(0)}, the ${opposite[side]} flank is ${shaded.toFixed(0)}`,
+    );
+  }
+});
+
+test("the sun sliders move the sun and say where it is", async () => {
+  const moved = await moveSunSliders(harness.page, 90, 30);
+  assert.equal(moved.panelHidden, false, "the panel is shown once the controls are attached");
+  assert.ok(Math.abs(moved.azimuth - 90 * DEGREES) < 1e-9, `azimuth is ${moved.azimuth}`);
+  assert.ok(Math.abs(moved.elevation - 30 * DEGREES) < 1e-9, `elevation is ${moved.elevation}`);
+  assert.equal(moved.azimuthText, "90° E");
+  assert.equal(moved.elevationText, "30°");
+  // Once when attached, then once for each slider moved.
+  assert.equal(moved.changes, 3);
 });

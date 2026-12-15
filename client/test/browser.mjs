@@ -78,17 +78,26 @@ function floatsFromBase64(text) {
 /**
  * Draws one frame in the page and returns it with color as bytes and depth
  * as floats. `source` is "synthetic" or the name of a tile under public/tiles.
+ * `sunOverrides` changes the sun's azimuth or elevation, in radians.
  */
-export async function renderFrame(page, cameraOverrides, width, height, source = "synthetic") {
+export async function renderFrame(
+  page,
+  cameraOverrides,
+  width,
+  height,
+  source = "synthetic",
+  sunOverrides = {},
+) {
   const frame = await page.evaluate(
-    async (overrides, w, h, from) => {
+    async (overrides, w, h, from, sun) => {
       const probe = await import("/test/probe.ts");
-      return probe.renderFrame(overrides, w, h, from);
+      return probe.renderFrame(overrides, w, h, from, sun);
     },
     cameraOverrides,
     width,
     height,
     source,
+    sunOverrides,
   );
   return {
     ...frame,
@@ -112,4 +121,16 @@ export function tileError(page, baseUrl) {
     const probe = await import("/test/probe.ts");
     return probe.tileError(url);
   }, baseUrl);
+}
+
+/** Moves the app's sun sliders in the page and returns what they then show and hold. */
+export function moveSunSliders(page, azimuthDegrees, elevationDegrees) {
+  return page.evaluate(
+    async (azimuth, elevation) => {
+      const probe = await import("/test/probe.ts");
+      return probe.moveSunSliders(azimuth, elevation);
+    },
+    azimuthDegrees,
+    elevationDegrees,
+  );
 }

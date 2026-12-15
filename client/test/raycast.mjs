@@ -27,6 +27,32 @@ export function heightAt(terrain, x, y) {
 }
 
 /**
+ * How fast the ground rises toward the east and toward the north at a world
+ * position, in meters per meter, or null outside the heightmap. This is the
+ * slope of the one flat triangle under the point. The renderer instead
+ * blends slopes measured at the samples, so the two agree where the ground
+ * is smooth and differ where it is rough.
+ */
+export function gradientAt(terrain, x, y) {
+  const { size, spacing, west, north, heights } = terrain;
+  const column = (x - west) / spacing;
+  const row = (north - y) / spacing;
+  if (column < 0 || row < 0 || column > size - 1 || row > size - 1) return null;
+
+  const c = Math.min(size - 2, Math.floor(column));
+  const r = Math.min(size - 2, Math.floor(row));
+  const northWest = heights[r * size + c];
+  const northEast = heights[r * size + c + 1];
+  const southWest = heights[(r + 1) * size + c];
+  const southEast = heights[(r + 1) * size + c + 1];
+
+  if (column - c + (row - r) <= 1) {
+    return [(northEast - northWest) / spacing, (northWest - southWest) / spacing];
+  }
+  return [(southEast - southWest) / spacing, (northEast - southEast) / spacing];
+}
+
+/**
  * The part of a ray, as a range of distances, that is inside the box around
  * the heightmap: its footprint on the map, from its lowest to its highest
  * point. The ground can only be crossed in there. Returns null if the ray
