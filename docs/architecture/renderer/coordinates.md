@@ -5,7 +5,7 @@ Every coordinate space a height sample passes through on its way to a pixel, in 
 | Space | Axes and units | Where it lives |
 | --- | --- | --- |
 | Map | Easting and northing in meters, UTM zone 12 north (EPSG:26912); heights in meters above NAVD88 | Source lidar and tile manifests |
-| Heightmap grid | Column and row, counted from the north-west sample | `heights.bin`, the heightmap texture |
+| Heightmap grid | Column and row, counted from the north-west sample | A decoded tile, the heightmap texture |
 | World | X east, Y north, Z up, in meters from a local origin | Everything on the CPU and in shaders |
 | Clip | X right, Y up, depth 1 at the near plane falling toward 0 | Output of the vertex shader |
 | Pixels | Column and row from the top-left corner | The canvas and the test's images |
@@ -22,7 +22,7 @@ Row 0 is the north edge and column 0 is the west edge, the same layout as the so
 
 X is east, Y is north, Z is up, and the unit is the meter. This matches the map, so terrain needs no axis swap, and slope, aspect and sun math read the same in the client as in the pipeline.
 
-The world is measured from a local origin, not from the map's zero. A 32-bit float, which is what the GPU works in, holds 4,490,000 only to the nearest half meter. Terrain sent in raw map coordinates would snap to a half-meter grid and shimmer as the camera moves. The loader (`terrain/tile.ts`) subtracts an origin near the terrain and keeps it in 64-bit numbers:
+The world is measured from a local origin, not from the map's zero. A 32-bit float, which is what the GPU works in, holds 4,490,000 only to the nearest half meter. Terrain sent in raw map coordinates would snap to a half-meter grid and shimmer as the camera moves. The loader (`terrain/pyramid.ts`) subtracts an origin near the terrain, the middle of the built area rounded to whole meters, and keeps it in 64-bit numbers:
 
 ```
 world x = easting  − origin easting
@@ -30,7 +30,7 @@ world y = northing − origin northing
 world z = height in meters, unchanged
 ```
 
-For M1 the origin is the tile's center, so the tile spans −512 m to +512 m on both axes. A grid sample lands in the world at:
+For the Alta test area the origin is easting 444,881, northing 4,495,072, and the built ground spans about −2,305 m to +2,305 m on both axes. `west` and `north` are a tile's north-west sample in world meters, worked out from its address. A grid sample lands in the world at:
 
 ```
 x = west  + column × spacing

@@ -41,6 +41,17 @@ The same 4 km square at Alta as the mosaic stage, widened to 9 by 9 level 0 tile
 - **Time.** About a minute, nearly all of it brotli at its highest setting. That is paid once per build and nothing per download.
 - **Same bytes every time.** Two runs gave identical files. The manifest has no clock time in it for that reason, and the tile hash in it (`fd9d1cf5…`) is how a later run proves it built the same thing.
 
+## The copy the page serves
+
+The client now loads the pyramid ([Streaming and level of detail](../renderer/streaming.md)). Until the storage host exists, the test area is served with the page from GitHub Pages, which cannot send `Content-Encoding: br` for a stored file. That copy is built with the fallback ADR 010 names:
+
+```sh
+.venv/bin/python pipeline/pyramid/pyramid.py --compression gzip --version alta-dev
+cp -r pipeline/pyramid/data/terrain/alta-dev/. client/public/tiles/alta-dev/
+```
+
+It is 16.8 MB, 12% more than brotli, as the benchmark predicted. The packing inside is the same, the manifest says `"contentEncoding": "gzip"`, and the build reads every tile back the same way. The client undoes gzip itself.
+
 ## How it is tested
 
 - **The arithmetic, in CI.** `test_codec.py` and `test_grid.py` run on small made-up grids: encode and decode give back the same steps, missing ground stays missing, relief too tall for 16 bits is refused instead of wrapped, neighboring tiles share their edge, every level decodes back to the mosaic within half a step, and a coarse sample equals the fine sample at the same spot.
@@ -50,6 +61,5 @@ The same 4 km square at Alta as the mosaic stage, widened to 9 by 9 level 0 tile
 ## What is not done here
 
 - **The whole box.** One run holds its whole area in memory, which is fine for tens of square kilometers and not for 5,904. The whole-box build needs to go a piece at a time and merge the coarse levels at the end. At the measured rate it is about 4 GB of tiles and four to five hours of one processor, most of it brotli, so it should run as a job and not on a laptop. It has its own issue.
-- **Publishing.** Tiles are written to a local folder. Putting them on the storage host and loading them from the client is issue #48.
-- **The client loader.** `fht1.mjs` is a test decoder. The renderer still draws the single M1 tile.
+- **Publishing.** Tiles are written to a local folder. Putting them on the storage host is issue #48.
 - **The named gap** in cell `x43y449` ([terrain sources](terrain-sources.md#named-gap)) will come through as samples marked no data.

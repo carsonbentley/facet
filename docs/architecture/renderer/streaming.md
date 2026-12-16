@@ -1,0 +1,82 @@
+# Streaming and level of detail
+
+How the client draws ground it has only part of: which tiles it fetches, which it draws, and how tiles of different detail meet. File names are under `client/src/terrain/`.
+
+This is the first slice of M3. It streams the Alta test area, 21 square kilometers, from the files served with the page. What is still to come is listed at the end.
+
+![The Alta test area drawn from eight tiles at two levels of detail](alta-streamed.png)
+
+The Alta test area from the north-north-east, drawn from eight tiles: six at 4 m between samples in front and two at 8 m behind. A frame from the render test, 1280 by 720 pixels.
+
+## The pyramid
+
+The pipeline publishes terrain as a quadtree of tiles ([ADR 010](../../adr/010-tile-addressing-and-encoding.md), [how it is built](../pipelines/terrain-pyramid.md)). Every tile has 513 by 513 samples. A level 0 tile has samples 1 m apart and covers 512 m. Each level above doubles the spacing, so one tile at level `L` covers the same ground as four tiles at level `L - 1`. The test area has 124 tiles over nine levels.
+
+`manifest.json` lists the tiles that exist. The client reads it once (`pyramid.ts`) and from then on knows every tile's address, its place in the world and its URL without asking the server anything. A manifest in a format the client does not know is refused, and the page falls back to the stand-in hills.
+
+## One tile, from bytes to heights
+
+`fht1.ts` decodes a tile in one pass: join the low and high bytes of each value, undo the sign fold, and add back the running sums along the row and down the column. A stored 65,535 becomes NaN, "no data here". The test area's coarse tiles are mostly that, because a level 8 tile is 131 km wide and only 4.6 km of it was built.
+
+**Compression depends on the host.** ADR 010 stores tiles with brotli and lets the storage host undo it with a `Content-Encoding` header, which page code cannot do. GitHub Pages cannot send that header for a stored file. The copy served with the page is therefore built with the gzip fallback the ADR names (`pyramid.py --compression gzip`, 16.8 MB against 14.9 MB), and the loader undoes gzip itself with the browser's `DecompressionStream`. It looks at the first bytes to tell which it was handed, so the same client reads both hosts.
+
+## Choosing tiles
+
+`select.ts` walks the quadtree from the coarsest tile down, once per frame. At each tile it asks one question: **how wide is one of this tile's grid cells on screen, at the tile's nearest point?**
+
+```
+cell pixels = spacing × (drawing height / (2 × tan(fovY / 2))) / distance
+```
+
+If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is drawn. If not, its four children are considered in its place. Ground near the camera ends up drawn from fine tiles and distant ground from coarse ones, and the triangle count follows the screen, not the size of the range.
+
+- **Distance** is from the camera to the nearest point of the tile's box: its footprint on the map, from its lowest to its highest ground. A loaded tile knows its own height range. A child that is not loaded yet borrows its parent's.
+- **Off-screen tiles are skipped.** A tile whose box is wholly beyond one edge of the view, or behind the camera, is neither drawn nor fetched.
+- **A tile the manifest does not list is never asked for.**
+
+## Streaming
+
+`stream.ts` keeps the loaded tiles and fetches the ones a view lacks, six at a time.
+
+**A tile is replaced by its children only when every child the view can see is loaded.** Until then the tile itself stays on screen. This one rule gives three things:
+
+- **No holes.** The view is whole from the moment the first tile arrives, and sharpens in place. Opening the page fetches levels 8, 7, 6 and so on in turn. The coarsest tiles are 2 to 10 kB each, so there is a picture almost at once.
+- **No ground drawn twice.** A tile and its children are never on screen together.
+- **Failure is soft.** A tile that fails to load is not asked for again, and its parent stays in its place. The page shows slightly coarser ground there instead of an error.
+
+Each frame replaces the list of tiles waiting to be fetched, so tiles the camera has already moved away from are dropped before they cost a download. When a tile arrives the page draws one more frame. Nothing else redraws, as before.
+
+The corner of the page says what is on screen: how many tiles, the range of sample spacings, and how many tiles are still on their way.
+
+## Drawing many tiles
+
+The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns only its heightmap texture and a 32-byte uniform block. See [Frame](frame.md) for the layout.
+
+**One color scale.** The height tint runs over the whole pyramid's height range, from the manifest, and not each tile's own. A height is the same color in every tile, so colors meet at the seams.
+
+**Missing ground.** A sample with no data is uploaded as a height far below any real one. The vertex shader flags such a vertex, and the fragment shader discards every triangle that has one at a corner. Slopes beside missing ground are measured one-sided, as they are on a tile's edge.
+
+**Seams between levels.** Two neighbors of the same level share their edge samples exactly. A coarser neighbor has only every second one, and where the fine edge bends between them, a sliver of sky shows through. Each tile therefore hangs a **skirt** from its four edges: a wall four cells deep, colored like the edge above it. From above it is hidden behind the neighbor, and where there is a sliver it fills it with ground color. The skirt's vertices need no data: they are numbered after the grid's own, and the shader places each one under its edge sample.
+
+## How it is tested
+
+`client/test/pyramid.test.mjs`, in headless Chrome through the app's own loader, selection and renderer, with real fetches of the tiles:
+
+- The app's decoder and a second one in the test give the same bits for a tile of every level, and neighbors agree along their shared edge.
+- Each drawn tile is fine enough for its distance, none is finer than needed, no two overlap, and zooming in brings finer levels down to 1 m.
+- While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
+- Frames of mixed levels match the ray cast in depth and the shading model in color, and missing ground is sky.
+- No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
+
+Each check was made to fail once by breaking the line it guards.
+
+## Not built yet
+
+These remain in M3:
+
+- **Moving the camera's target.** The camera still orbits one point, so only the middle of the area can be seen up close.
+- **A memory budget.** Loaded tiles are kept for the life of the page. That is fine for 124 tiles and not for the whole range.
+- **Smooth changes of level.** A tile is swapped for its children in one frame, which can be seen as a pop.
+- **Normals that do not thin with the mesh.** Shading detail still follows the triangles. See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
+- **Decoding off the main thread.** A tile decodes in a few milliseconds, on the page's own thread.
+- **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.

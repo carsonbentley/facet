@@ -5,15 +5,15 @@ What happens between page load and one drawn frame. File names are under `client
 ## Startup
 
 1. **Get a device** (`gpu/device.ts`). The page asks the browser for a WebGPU adapter, then a device, then a canvas context, and configures the canvas with the browser's preferred color format. Support is decided by trying, never by reading the browser's name ([ADR 001](../../adr/001-webgpu-only.md)). Each step that can fail has its own reason (`no-webgpu`, `no-adapter`, `no-device`, `no-context`), and the unsupported screen says which one happened.
-2. **Load the terrain** (`terrain/tile.ts`). The manifest and packed heights are fetched and decoded into a heightmap in world coordinates. If that fails, stand-in hills are used and the caption says so.
-3. **Create the renderer** (`terrain/renderer.ts`). The shader is compiled, the pipeline and bind groups are built, and the heightmap texture and index buffer are uploaded. This happens once.
+2. **Create the renderer** (`terrain/renderer.ts`). The shader is compiled and the pipeline is built. This happens once.
+3. **Load the terrain's manifest** (`terrain/pyramid.ts`). It lists the tiles that exist. No heights are fetched yet. If the manifest cannot be loaded, stand-in hills are used and the caption says so.
 4. **Place the camera and the sun** (`terrain/view.ts`, `lighting/sun.ts`) and attach the controls.
 
 ## When a frame is drawn
 
-Nothing on screen moves by itself, so there is no loop that redraws 60 times a second. A frame is requested when the canvas changes size, the camera moves or the sun moves. Requests are collapsed: many changes before the next display refresh draw one frame. An idle page uses no GPU time, which matters on a laptop battery and on a phone.
+Nothing on screen moves by itself, so there is no loop that redraws 60 times a second. A frame is requested when the canvas changes size, the camera moves, the sun moves or a terrain tile arrives. Requests are collapsed: many changes before the next display refresh draw one frame. An idle page uses no GPU time, which matters on a laptop battery and on a phone.
 
-Before each frame the canvas's drawing buffer is matched to its size on screen in device pixels, capped at the largest texture the device allows.
+Before each frame the canvas's drawing buffer is matched to its size on screen in device pixels, capped at the largest texture the device allows. Then the tiles for this view are chosen, and any that are missing start to download ([Streaming and level of detail](streaming.md)).
 
 ## What a frame is drawn into
 
@@ -21,7 +21,7 @@ The renderer never touches the canvas. It is handed a frame target (`gpu/targets
 
 ## The render pass
 
-One pass, one pipeline, one draw call.
+One pass, one pipeline, one draw call per tile.
 
 | Setting | Value | Why |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ One pass, one pipeline, one draw call.
 | Depth | `depth32float`, cleared to 0, compare `greater`, written | Reversed depth. See [Coordinates](coordinates.md#clip-space-and-depth) |
 | Triangles | Triangle list, counter-clockwise is the front, back faces culled | The underside of the ground is never seen |
 | Vertex buffers | None | Each vertex works out its position from its index |
-| Index buffer | 32-bit | A tile of 1,025 by 1,025 samples has more than 65,536 vertices |
+| Index buffer | 32-bit, one per tile size | A tile of 513 by 513 samples has more than 65,536 vertices. Every tile of the pyramid is that size, so they share one buffer |
 
 ## Uniforms
 
@@ -42,20 +42,21 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 0 | `view_projection` | `mat4x4f` | World space to clip space |
 | 64 | `sun_direction` | `vec3f` | Unit vector from the ground toward the sun, in world space |
 
-**Group 1, the tile.** One 24-byte buffer and one texture, written once when the tile is created.
+**Group 1, the tile.** One 32-byte buffer and one texture per tile, written once when the tile is uploaded.
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
 | 0 | `north_west` | `vec2f` | World position of the heightmap's north-west sample |
 | 8 | `spacing` | `f32` | Meters between neighboring samples |
 | 12 | `size` | `u32` | Samples along each side |
-| 16 | `height_range` | `vec2f` | Lowest and highest height in the tile, for the height tint |
+| 16 | `height_range` | `vec2f` | The heights that get the lowest and highest ground color. The same for every tile of a pyramid |
+| 24 | `skirt` | `f32` | Meters of skirt hung below the tile's edges, 0 for none |
 
-The texture is the heightmap itself: `r32float`, one height in meters per sample, read with `textureLoad` so no sampler or filtering is involved.
+The texture is the heightmap itself: `r32float`, one height in meters per sample, read with `textureLoad` so no sampler or filtering is involved. A sample with no data holds −100,000, which the shader reads as missing.
 
 ## The draw call
 
-`drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal. Vertex `n` is heightmap sample `(n % size, n / size)`. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height and the neighbors' heights from the texture, and outputs the clip position, the height and the ground's gradient. The fragment shader turns the gradient into a normal and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
+For each tile, `drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal, then the skirt's triangles. Vertex `n` is heightmap sample `(n % size, n / size)`, and the vertices after the last sample are the skirt's. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height and the neighbors' heights from the texture, and outputs the clip position, the height, the ground's gradient and whether the sample has data. The fragment shader drops triangles that touch missing ground, turns the gradient into a normal and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
 
 ## When something goes wrong
 

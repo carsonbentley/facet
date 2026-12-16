@@ -24,7 +24,7 @@ M8 is the first point where the app answers "where should I ski today?". M3 is t
 | M0 | Repo, docs skeleton, ADR template, CI, WebGPU hello-triangle | CI is green, the triangle renders on a deployed URL, ADRs 001 to 004 are merged | 1 week |
 | M1 | One Little Cottonwood tile with lighting and an orbit camera | A real 1 m tile renders lit and can be orbited; screenshot in the docs | 1 to 2 weeks |
 
-M0 and M1 are done. M0 closed on 2026-12-14 and M1 on 2026-12-15: the [live demo](https://carsonbentley.github.io/facet/) draws a real 1 m tile, lit, with an orbit camera, and the [screenshot](architecture/renderer/README.md#where-the-renderer-is-at-m1) is in the renderer docs.
+M0 and M1 are done. M0 closed on 2026-12-14 and M1 on 2026-12-15: the [live demo](https://carsonbentley.github.io/facet/) drew a real 1 m tile, lit, with an orbit camera, and the [screenshot](architecture/renderer/README.md#where-the-renderer-is-at-m1) is in the renderer docs.
 
 ### Terrain
 
@@ -33,6 +33,8 @@ M0 and M1 are done. M0 closed on 2026-12-14 and M1 on 2026-12-15: the [live demo
 | M2 | Terrain pipeline for the whole Wasatch box, on a CDN | One command rebuilds the pyramid; manifest and tiles load from the CDN | 2 to 3 weeks |
 | M3 | Quadtree level-of-detail streaming | Fly across the whole range with no cracks or visible popping, inside a written frame-time and memory budget | 4 to 6 weeks |
 | M4 | Slope, aspect and elevation layers, plus the layer interface | Three layers toggle independently through the plug-in contract; slope bands at 30 to 35, 35 to 45 and 45+ degrees | 1 to 2 weeks |
+
+M2 has built the pipeline and run it on a test area at Alta. The whole-range build and the storage host remain. The first slice of M3 was pulled forward so that the pipeline's output can be seen: the live demo [streams the test area](architecture/renderer/streaming.md) by level of detail from GitHub Pages.
 
 ### Resort and conditions
 
