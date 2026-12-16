@@ -1,0 +1,10 @@
+# For bench_encodings.py. rasterio brings its own copy of GDAL.
+numpy>=2.0
+rasterio>=1.5
+# The compressors and formats under test.
+brotli>=1.1
+zstandard>=0.23
+pillow>=11
+lerc>=4.0
+pymartini>=0.6
+quantized-mesh-encoder>=0.5
