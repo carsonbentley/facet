@@ -1,0 +1,6 @@
+# For mosaic.py and preview.py. rasterio brings its own copy of GDAL.
+numpy>=2.0
+rasterio>=1.5
+pillow>=11
+# For the tests.
+pytest>=8

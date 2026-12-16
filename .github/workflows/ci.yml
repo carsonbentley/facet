@@ -24,6 +24,19 @@ jobs:
       - name: Check relative links in Markdown
         run: node scripts/check-links.mjs
 
+  pipeline:
+    name: Pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install numpy and pytest
+        run: pip install "numpy>=2.0" "pytest>=8"
+      - name: Test the mosaic arithmetic
+        run: python -m pytest pipeline/mosaic
+
   client:
     name: Client
     runs-on: ubuntu-latest
