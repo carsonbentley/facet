@@ -12,7 +12,7 @@ Every coordinate space a height sample passes through on its way to a pixel, in 
 
 ## Map
 
-Source data is in UTM zone 12 north. A northing in the Wasatch is about 4,490,000 m. Whether this stays the project's one grid is decided in ADR 009 at M2.
+Source data is in UTM zone 12 north. A northing in the Wasatch is about 4,490,000 m. This is the project's one grid for all published data ([ADR 009](../../adr/009-projection-and-grid.md)).
 
 ## Heightmap grid
 
