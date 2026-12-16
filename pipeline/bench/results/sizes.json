@@ -1,0 +1,755 @@
+{
+  "source": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x44y450_NV_USFSR4_D23.tif",
+  "sites": {
+    "baldy": {
+      "west": 445462.5,
+      "north": 4491784.5,
+      "what": "The M1 tile: Mount Baldy's summit and north face, above Alta",
+      "minHeight": 2874.63,
+      "maxHeight": 3374.21,
+      "relief": 499.58,
+      "meanSlopeDegrees": 32.5,
+      "shareSteeperThan35": 0.404
+    },
+    "gentle": {
+      "west": 446994.5,
+      "north": 4493005.5,
+      "what": "The gentlest ground in the file: upper Little Cottonwood east of Alta",
+      "minHeight": 2720.94,
+      "maxHeight": 2975.18,
+      "relief": 254.24,
+      "meanSlopeDegrees": 16.1,
+      "shareSteeperThan35": 0.046
+    },
+    "steep": {
+      "west": 447984.5,
+      "north": 4491025.5,
+      "what": "The steepest ground in the file: the ridge south-east of Alta",
+      "minHeight": 2848.7,
+      "maxHeight": 3351.3,
+      "relief": 502.6,
+      "meanSlopeDegrees": 36.5,
+      "shareSteeperThan35": 0.539
+    },
+    "canyon": {
+      "west": 447994.5,
+      "north": 4498005.5,
+      "what": "Lower, forested ground on the Big Cottonwood side",
+      "minHeight": 2346.93,
+      "maxHeight": 2644.27,
+      "relief": 297.35,
+      "meanSlopeDegrees": 17.4,
+      "shareSteeperThan35": 0.043
+    }
+  },
+  "integerAt1cm": {
+    "baldy": {
+      "none/u16/gzip": 1918226,
+      "none/u16/brotli": 1460039,
+      "none/u16/zstd": 1681342,
+      "none/split/gzip": 1177866,
+      "none/split/brotli": 1010477,
+      "none/split/zstd": 1111663,
+      "row/u16/gzip": 1101269,
+      "row/u16/brotli": 875614,
+      "row/u16/zstd": 948447,
+      "row/split/gzip": 989726,
+      "row/split/brotli": 806464,
+      "row/split/zstd": 898229,
+      "row/zigzag/gzip": 968379,
+      "row/zigzag/brotli": 797497,
+      "row/zigzag/zstd": 888400,
+      "plane/u16/gzip": 817837,
+      "plane/u16/brotli": 678195,
+      "plane/u16/zstd": 735610,
+      "plane/split/gzip": 814410,
+      "plane/split/brotli": 769234,
+      "plane/split/zstd": 767055,
+      "plane/zigzag/gzip": 666453,
+      "plane/zigzag/brotli": 593607,
+      "plane/zigzag/zstd": 638318
+    },
+    "gentle": {
+      "none/u16/gzip": 1747856,
+      "none/u16/brotli": 1257960,
+      "none/u16/zstd": 1477613,
+      "none/split/gzip": 1113640,
+      "none/split/brotli": 953175,
+      "none/split/zstd": 1011246,
+      "row/u16/gzip": 965309,
+      "row/u16/brotli": 783112,
+      "row/u16/zstd": 846316,
+      "row/split/gzip": 883414,
+      "row/split/brotli": 749158,
+      "row/split/zstd": 817979,
+      "row/zigzag/gzip": 827455,
+      "row/zigzag/brotli": 719040,
+      "row/zigzag/zstd": 772489,
+      "plane/u16/gzip": 734474,
+      "plane/u16/brotli": 616890,
+      "plane/u16/zstd": 655199,
+      "plane/split/gzip": 757160,
+      "plane/split/brotli": 719315,
+      "plane/split/zstd": 703646,
+      "plane/zigzag/gzip": 609987,
+      "plane/zigzag/brotli": 544607,
+      "plane/zigzag/zstd": 567813
+    },
+    "steep": {
+      "none/u16/gzip": 1864080,
+      "none/u16/brotli": 1432238,
+      "none/u16/zstd": 1661592,
+      "none/split/gzip": 1202068,
+      "none/split/brotli": 1059011,
+      "none/split/zstd": 1158488,
+      "row/u16/gzip": 1168611,
+      "row/u16/brotli": 938571,
+      "row/u16/zstd": 1035405,
+      "row/split/gzip": 1042683,
+      "row/split/brotli": 874304,
+      "row/split/zstd": 973035,
+      "row/zigzag/gzip": 1002106,
+      "row/zigzag/brotli": 863151,
+      "row/zigzag/zstd": 949895,
+      "plane/u16/gzip": 927506,
+      "plane/u16/brotli": 760272,
+      "plane/u16/zstd": 830012,
+      "plane/split/gzip": 887842,
+      "plane/split/brotli": 824300,
+      "plane/split/zstd": 846235,
+      "plane/zigzag/gzip": 745422,
+      "plane/zigzag/brotli": 668639,
+      "plane/zigzag/zstd": 719241
+    },
+    "canyon": {
+      "none/u16/gzip": 1709348,
+      "none/u16/brotli": 1256923,
+      "none/u16/zstd": 1477976,
+      "none/split/gzip": 1114691,
+      "none/split/brotli": 958812,
+      "none/split/zstd": 1018671,
+      "row/u16/gzip": 970176,
+      "row/u16/brotli": 786738,
+      "row/u16/zstd": 854547,
+      "row/split/gzip": 901196,
+      "row/split/brotli": 754945,
+      "row/split/zstd": 831024,
+      "row/zigzag/gzip": 837852,
+      "row/zigzag/brotli": 756302,
+      "row/zigzag/zstd": 779291,
+      "plane/u16/gzip": 732954,
+      "plane/u16/brotli": 615887,
+      "plane/u16/zstd": 655997,
+      "plane/split/gzip": 758728,
+      "plane/split/brotli": 702539,
+      "plane/split/zstd": 734670,
+      "plane/zigzag/gzip": 609535,
+      "plane/zigzag/brotli": 545292,
+      "plane/zigzag/zstd": 601933
+    }
+  },
+  "bySteps": {
+    "0.01": {
+      "baldy": {
+        "row/u16/gzip": 1101269,
+        "plane/zigzag/gzip": 666453,
+        "plane/zigzag/brotli": 593607,
+        "plane/zigzag/zstd": 638318
+      },
+      "gentle": {
+        "row/u16/gzip": 965309,
+        "plane/zigzag/gzip": 609987,
+        "plane/zigzag/brotli": 544607,
+        "plane/zigzag/zstd": 567813
+      },
+      "steep": {
+        "row/u16/gzip": 1168611,
+        "plane/zigzag/gzip": 745422,
+        "plane/zigzag/brotli": 668639,
+        "plane/zigzag/zstd": 719241
+      },
+      "canyon": {
+        "row/u16/gzip": 970176,
+        "plane/zigzag/gzip": 609535,
+        "plane/zigzag/brotli": 545292,
+        "plane/zigzag/zstd": 601933
+      }
+    },
+    "0.02": {
+      "baldy": {
+        "row/u16/gzip": 906240,
+        "plane/zigzag/gzip": 539706,
+        "plane/zigzag/brotli": 472190,
+        "plane/zigzag/zstd": 517070
+      },
+      "gentle": {
+        "row/u16/gzip": 773062,
+        "plane/zigzag/gzip": 484654,
+        "plane/zigzag/brotli": 426635,
+        "plane/zigzag/zstd": 467778
+      },
+      "steep": {
+        "row/u16/gzip": 983299,
+        "plane/zigzag/gzip": 616639,
+        "plane/zigzag/brotli": 542340,
+        "plane/zigzag/zstd": 582912
+      },
+      "canyon": {
+        "row/u16/gzip": 775545,
+        "plane/zigzag/gzip": 484092,
+        "plane/zigzag/brotli": 426199,
+        "plane/zigzag/zstd": 462380
+      }
+    },
+    "0.05": {
+      "baldy": {
+        "row/u16/gzip": 653035,
+        "plane/zigzag/gzip": 393303,
+        "plane/zigzag/brotli": 333972,
+        "plane/zigzag/zstd": 362600
+      },
+      "gentle": {
+        "row/u16/gzip": 541234,
+        "plane/zigzag/gzip": 344075,
+        "plane/zigzag/brotli": 295502,
+        "plane/zigzag/zstd": 318276
+      },
+      "steep": {
+        "row/u16/gzip": 734903,
+        "plane/zigzag/gzip": 461590,
+        "plane/zigzag/brotli": 394118,
+        "plane/zigzag/zstd": 432944
+      },
+      "canyon": {
+        "row/u16/gzip": 537186,
+        "plane/zigzag/gzip": 339577,
+        "plane/zigzag/brotli": 291670,
+        "plane/zigzag/zstd": 317195
+      }
+    },
+    "0.1": {
+      "baldy": {
+        "row/u16/gzip": 489103,
+        "plane/zigzag/gzip": 305040,
+        "plane/zigzag/brotli": 262027,
+        "plane/zigzag/zstd": 276117
+      },
+      "gentle": {
+        "row/u16/gzip": 399181,
+        "plane/zigzag/gzip": 264723,
+        "plane/zigzag/brotli": 233135,
+        "plane/zigzag/zstd": 240575
+      },
+      "steep": {
+        "row/u16/gzip": 565429,
+        "plane/zigzag/gzip": 365402,
+        "plane/zigzag/brotli": 309989,
+        "plane/zigzag/zstd": 331223
+      },
+      "canyon": {
+        "row/u16/gzip": 392012,
+        "plane/zigzag/gzip": 258758,
+        "plane/zigzag/brotli": 229876,
+        "plane/zigzag/zstd": 234344
+      }
+    }
+  },
+  "stepErrors": {
+    "0.01": {
+      "baldy": {
+        "largestHeightError": 0.005,
+        "rmsSlopeError": 0.084,
+        "largestSlopeError": 0.53
+      },
+      "gentle": {
+        "largestHeightError": 0.005,
+        "rmsSlopeError": 0.106,
+        "largestSlopeError": 0.56
+      },
+      "steep": {
+        "largestHeightError": 0.005,
+        "rmsSlopeError": 0.078,
+        "largestSlopeError": 0.51
+      },
+      "canyon": {
+        "largestHeightError": 0.005,
+        "rmsSlopeError": 0.105,
+        "largestSlopeError": 0.54
+      }
+    },
+    "0.02": {
+      "baldy": {
+        "largestHeightError": 0.01,
+        "rmsSlopeError": 0.168,
+        "largestSlopeError": 1.16
+      },
+      "gentle": {
+        "largestHeightError": 0.01,
+        "rmsSlopeError": 0.213,
+        "largestSlopeError": 1.14
+      },
+      "steep": {
+        "largestHeightError": 0.01,
+        "rmsSlopeError": 0.156,
+        "largestSlopeError": 1.0
+      },
+      "canyon": {
+        "largestHeightError": 0.01,
+        "rmsSlopeError": 0.21,
+        "largestSlopeError": 1.15
+      }
+    },
+    "0.05": {
+      "baldy": {
+        "largestHeightError": 0.025,
+        "rmsSlopeError": 0.421,
+        "largestSlopeError": 2.49
+      },
+      "gentle": {
+        "largestHeightError": 0.025,
+        "rmsSlopeError": 0.533,
+        "largestSlopeError": 2.81
+      },
+      "steep": {
+        "largestHeightError": 0.025,
+        "rmsSlopeError": 0.391,
+        "largestSlopeError": 2.66
+      },
+      "canyon": {
+        "largestHeightError": 0.025,
+        "rmsSlopeError": 0.525,
+        "largestSlopeError": 2.66
+      }
+    },
+    "0.1": {
+      "baldy": {
+        "largestHeightError": 0.05,
+        "rmsSlopeError": 0.841,
+        "largestSlopeError": 5.19
+      },
+      "gentle": {
+        "largestHeightError": 0.05,
+        "rmsSlopeError": 1.069,
+        "largestSlopeError": 5.64
+      },
+      "steep": {
+        "largestHeightError": 0.05,
+        "rmsSlopeError": 0.78,
+        "largestSlopeError": 5.62
+      },
+      "canyon": {
+        "largestHeightError": 0.05,
+        "rmsSlopeError": 1.053,
+        "largestSlopeError": 5.38
+      }
+    }
+  },
+  "otherFormats": {
+    "baldy": {
+      "float32/gzip": 3201916,
+      "float32-shuffled/gzip": 1932346,
+      "float32/brotli": 2231578,
+      "float32-shuffled/brotli": 1736361,
+      "float32/zstd": 2791733,
+      "float32-shuffled/zstd": 1738459,
+      "png-gray16/1cm": 1156943,
+      "png-terrain-rgb/1cm": 1221908,
+      "png-terrain-rgb/10cm-mapbox": 496209,
+      "lerc/0.5cm": 1378315,
+      "lerc/2.5cm": 1071005,
+      "lerc/5cm": 940735,
+      "quantized-mesh/0.25m": {
+        "bytes": 3515228,
+        "gzipBytes": 930032,
+        "vertices": 58697,
+        "triangles": 77983
+      },
+      "quantized-mesh/0.5m": {
+        "bytes": 957812,
+        "gzipBytes": 393384,
+        "vertices": 26660,
+        "triangles": 35374
+      },
+      "quantized-mesh/1m": {
+        "bytes": 403992,
+        "gzipBytes": 169480,
+        "vertices": 11255,
+        "triangles": 14898
+      },
+      "quantized-mesh/2m": {
+        "bytes": 153902,
+        "gzipBytes": 67802,
+        "vertices": 4292,
+        "triangles": 5661
+      }
+    },
+    "gentle": {
+      "float32/gzip": 2985695,
+      "float32-shuffled/gzip": 1784488,
+      "float32/brotli": 2101859,
+      "float32-shuffled/brotli": 1619887,
+      "float32/zstd": 2459414,
+      "float32-shuffled/zstd": 1634208,
+      "png-gray16/1cm": 962557,
+      "png-terrain-rgb/1cm": 1033851,
+      "png-terrain-rgb/10cm-mapbox": 422456,
+      "lerc/0.5cm": 1205118,
+      "lerc/2.5cm": 902321,
+      "lerc/5cm": 773637,
+      "quantized-mesh/0.25m": {
+        "bytes": 2082184,
+        "gzipBytes": 556103,
+        "vertices": 34796,
+        "triangles": 46157
+      },
+      "quantized-mesh/0.5m": {
+        "bytes": 455960,
+        "gzipBytes": 188374,
+        "vertices": 12711,
+        "triangles": 16802
+      },
+      "quantized-mesh/1m": {
+        "bytes": 154462,
+        "gzipBytes": 66819,
+        "vertices": 4313,
+        "triangles": 5673
+      },
+      "quantized-mesh/2m": {
+        "bytes": 44782,
+        "gzipBytes": 20460,
+        "vertices": 1255,
+        "triangles": 1629
+      }
+    },
+    "steep": {
+      "float32/gzip": 3085244,
+      "float32-shuffled/gzip": 1981877,
+      "float32/brotli": 2227115,
+      "float32-shuffled/brotli": 1797378,
+      "float32/zstd": 2764773,
+      "float32-shuffled/zstd": 1801294,
+      "png-gray16/1cm": 1263945,
+      "png-terrain-rgb/1cm": 1339142,
+      "png-terrain-rgb/10cm-mapbox": 605883,
+      "lerc/0.5cm": 1411736,
+      "lerc/2.5cm": 1103840,
+      "lerc/5cm": 973603,
+      "quantized-mesh/0.25m": {
+        "bytes": 5876252,
+        "gzipBytes": 1532673,
+        "vertices": 98085,
+        "triangles": 130405
+      },
+      "quantized-mesh/0.5m": {
+        "bytes": 3218764,
+        "gzipBytes": 859591,
+        "vertices": 53743,
+        "triangles": 71409
+      },
+      "quantized-mesh/1m": {
+        "bytes": 950404,
+        "gzipBytes": 390905,
+        "vertices": 26449,
+        "triangles": 35109
+      },
+      "quantized-mesh/2m": {
+        "bytes": 413784,
+        "gzipBytes": 174129,
+        "vertices": 11524,
+        "triangles": 15265
+      }
+    },
+    "canyon": {
+      "float32/gzip": 2930914,
+      "float32-shuffled/gzip": 1789064,
+      "float32/brotli": 2086953,
+      "float32-shuffled/brotli": 1629470,
+      "float32/zstd": 2473661,
+      "float32-shuffled/zstd": 1634966,
+      "png-gray16/1cm": 980984,
+      "png-terrain-rgb/1cm": 1049779,
+      "png-terrain-rgb/10cm-mapbox": 420280,
+      "lerc/0.5cm": 1221674,
+      "lerc/2.5cm": 919301,
+      "lerc/5cm": 790021,
+      "quantized-mesh/0.25m": {
+        "bytes": 1081020,
+        "gzipBytes": 436932,
+        "vertices": 30095,
+        "triangles": 39917
+      },
+      "quantized-mesh/0.5m": {
+        "bytes": 374778,
+        "gzipBytes": 155393,
+        "vertices": 10444,
+        "triangles": 13814
+      },
+      "quantized-mesh/1m": {
+        "bytes": 119228,
+        "gzipBytes": 51519,
+        "vertices": 3331,
+        "triangles": 4374
+      },
+      "quantized-mesh/2m": {
+        "bytes": 32588,
+        "gzipBytes": 15082,
+        "vertices": 914,
+        "triangles": 1182
+      }
+    }
+  },
+  "tileSizes": {
+    "257": {
+      "tiles": 64,
+      "largestRelief": 258.4,
+      "totalBytes": {
+        "row/u16/gzip": 4150436,
+        "plane/zigzag/gzip": 2610582,
+        "plane/zigzag/brotli": 2314975,
+        "plane/zigzag/zstd": 2422901
+      },
+      "meanBytesPerTile": {
+        "row/u16/gzip": 64851,
+        "plane/zigzag/gzip": 40790,
+        "plane/zigzag/brotli": 36171,
+        "plane/zigzag/zstd": 37858
+      },
+      "bitsPerSample": {
+        "row/u16/gzip": 7.85,
+        "plane/zigzag/gzip": 4.94,
+        "plane/zigzag/brotli": 4.38,
+        "plane/zigzag/zstd": 4.59
+      }
+    },
+    "513": {
+      "tiles": 16,
+      "largestRelief": 371.9,
+      "totalBytes": {
+        "row/u16/gzip": 4177252,
+        "plane/zigzag/gzip": 2568300,
+        "plane/zigzag/brotli": 2290858,
+        "plane/zigzag/zstd": 2414149
+      },
+      "meanBytesPerTile": {
+        "row/u16/gzip": 261078,
+        "plane/zigzag/gzip": 160519,
+        "plane/zigzag/brotli": 143179,
+        "plane/zigzag/zstd": 150884
+      },
+      "bitsPerSample": {
+        "row/u16/gzip": 7.94,
+        "plane/zigzag/gzip": 4.88,
+        "plane/zigzag/brotli": 4.35,
+        "plane/zigzag/zstd": 4.59
+      }
+    },
+    "1025": {
+      "tiles": 4,
+      "largestRelief": 499.6,
+      "totalBytes": {
+        "row/u16/gzip": 4248642,
+        "plane/zigzag/gzip": 2555363,
+        "plane/zigzag/brotli": 2278541,
+        "plane/zigzag/zstd": 2441182
+      },
+      "meanBytesPerTile": {
+        "row/u16/gzip": 1062160,
+        "plane/zigzag/gzip": 638841,
+        "plane/zigzag/brotli": 569635,
+        "plane/zigzag/zstd": 610296
+      },
+      "bitsPerSample": {
+        "row/u16/gzip": 8.09,
+        "plane/zigzag/gzip": 4.86,
+        "plane/zigzag/brotli": 4.34,
+        "plane/zigzag/zstd": 4.65
+      }
+    }
+  },
+  "levels": {
+    "1": {
+      "0.01": {
+        "tiles": 64,
+        "largestRelief": 258.4,
+        "totalBytes": {
+          "row/u16/gzip": 4150436,
+          "plane/zigzag/gzip": 2610582,
+          "plane/zigzag/brotli": 2314975,
+          "plane/zigzag/zstd": 2422901
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 64851,
+          "plane/zigzag/gzip": 40790,
+          "plane/zigzag/brotli": 36171,
+          "plane/zigzag/zstd": 37858
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 7.85,
+          "plane/zigzag/gzip": 4.94,
+          "plane/zigzag/brotli": 4.38,
+          "plane/zigzag/zstd": 4.59
+        }
+      },
+      "0.05": {
+        "tiles": 64,
+        "largestRelief": 258.4,
+        "totalBytes": {
+          "row/u16/gzip": 2422451,
+          "plane/zigzag/gzip": 1544503,
+          "plane/zigzag/brotli": 1282935,
+          "plane/zigzag/zstd": 1344817
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 37851,
+          "plane/zigzag/gzip": 24133,
+          "plane/zigzag/brotli": 20046,
+          "plane/zigzag/zstd": 21013
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 4.58,
+          "plane/zigzag/gzip": 2.92,
+          "plane/zigzag/brotli": 2.43,
+          "plane/zigzag/zstd": 2.55
+        }
+      }
+    },
+    "2": {
+      "0.01": {
+        "tiles": 16,
+        "largestRelief": 371.9,
+        "totalBytes": {
+          "row/u16/gzip": 1286690,
+          "plane/zigzag/gzip": 837244,
+          "plane/zigzag/brotli": 793866,
+          "plane/zigzag/zstd": 820936
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 80418,
+          "plane/zigzag/gzip": 52328,
+          "plane/zigzag/brotli": 49617,
+          "plane/zigzag/zstd": 51308
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 9.74,
+          "plane/zigzag/gzip": 6.34,
+          "plane/zigzag/brotli": 6.01,
+          "plane/zigzag/zstd": 6.21
+        }
+      },
+      "0.05": {
+        "tiles": 16,
+        "largestRelief": 371.9,
+        "totalBytes": {
+          "row/u16/gzip": 870395,
+          "plane/zigzag/gzip": 578311,
+          "plane/zigzag/brotli": 495642,
+          "plane/zigzag/zstd": 515447
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 54400,
+          "plane/zigzag/gzip": 36144,
+          "plane/zigzag/brotli": 30978,
+          "plane/zigzag/zstd": 32215
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 6.59,
+          "plane/zigzag/gzip": 4.38,
+          "plane/zigzag/brotli": 3.75,
+          "plane/zigzag/zstd": 3.9
+        }
+      }
+    },
+    "4": {
+      "0.01": {
+        "tiles": 4,
+        "largestRelief": 499.4,
+        "totalBytes": {
+          "row/u16/gzip": 372062,
+          "plane/zigzag/gzip": 249946,
+          "plane/zigzag/brotli": 244576,
+          "plane/zigzag/zstd": 249560
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 93016,
+          "plane/zigzag/gzip": 62486,
+          "plane/zigzag/brotli": 61144,
+          "plane/zigzag/zstd": 62390
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 11.27,
+          "plane/zigzag/gzip": 7.57,
+          "plane/zigzag/brotli": 7.41,
+          "plane/zigzag/zstd": 7.56
+        }
+      },
+      "0.05": {
+        "tiles": 4,
+        "largestRelief": 499.4,
+        "totalBytes": {
+          "row/u16/gzip": 277929,
+          "plane/zigzag/gzip": 183643,
+          "plane/zigzag/brotli": 165933,
+          "plane/zigzag/zstd": 172448
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 69482,
+          "plane/zigzag/gzip": 45911,
+          "plane/zigzag/brotli": 41483,
+          "plane/zigzag/zstd": 43112
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 8.42,
+          "plane/zigzag/gzip": 5.56,
+          "plane/zigzag/brotli": 5.02,
+          "plane/zigzag/zstd": 5.22
+        }
+      }
+    },
+    "8": {
+      "0.01": {
+        "tiles": 1,
+        "largestRelief": 643.6,
+        "totalBytes": {
+          "row/u16/gzip": 101569,
+          "plane/zigzag/gzip": 73352,
+          "plane/zigzag/brotli": 72100,
+          "plane/zigzag/zstd": 73250
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 101569,
+          "plane/zigzag/gzip": 73352,
+          "plane/zigzag/brotli": 72100,
+          "plane/zigzag/zstd": 73250
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 12.3,
+          "plane/zigzag/gzip": 8.88,
+          "plane/zigzag/brotli": 8.73,
+          "plane/zigzag/zstd": 8.87
+        }
+      },
+      "0.05": {
+        "tiles": 1,
+        "largestRelief": 643.6,
+        "totalBytes": {
+          "row/u16/gzip": 82479,
+          "plane/zigzag/gzip": 54009,
+          "plane/zigzag/brotli": 51735,
+          "plane/zigzag/zstd": 53336
+        },
+        "meanBytesPerTile": {
+          "row/u16/gzip": 82479,
+          "plane/zigzag/gzip": 54009,
+          "plane/zigzag/brotli": 51735,
+          "plane/zigzag/zstd": 53336
+        },
+        "bitsPerSample": {
+          "row/u16/gzip": 9.99,
+          "plane/zigzag/gzip": 6.54,
+          "plane/zigzag/brotli": 6.27,
+          "plane/zigzag/zstd": 6.46
+        }
+      }
+    }
+  }
+}

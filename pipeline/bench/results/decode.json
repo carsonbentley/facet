@@ -1,0 +1,76 @@
+{
+  "browser": "Chrome/158.0.8127.88",
+  "processor": "Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores",
+  "runs": 25,
+  "tiles": [
+    {
+      "size": 257,
+      "transport": {
+        "none": 1.5,
+        "gzip": 1.7,
+        "brotli": 2.2,
+        "zstd": 1.5
+      },
+      "stream": {
+        "gzip": 0.7
+      },
+      "unpack": {
+        "row-u16": 0.1,
+        "row-split": 0.2,
+        "row-zigzag": 0.3,
+        "plane-u16": 0.2,
+        "plane-split": 0.3,
+        "plane-zigzag": 0.3
+      },
+      "png": {
+        "terrain-rgb": 1.3
+      }
+    },
+    {
+      "size": 513,
+      "transport": {
+        "none": 2.7,
+        "gzip": 3.3,
+        "brotli": 5,
+        "zstd": 2.6
+      },
+      "stream": {
+        "gzip": 2
+      },
+      "unpack": {
+        "row-u16": 0.6,
+        "row-split": 0.9,
+        "row-zigzag": 1.1,
+        "plane-u16": 0.8,
+        "plane-split": 1,
+        "plane-zigzag": 1.3
+      },
+      "png": {
+        "terrain-rgb": 5
+      }
+    },
+    {
+      "size": 1025,
+      "transport": {
+        "none": 8.3,
+        "gzip": 11.3,
+        "brotli": 16.3,
+        "zstd": 8.3
+      },
+      "stream": {
+        "gzip": 7.1
+      },
+      "unpack": {
+        "row-u16": 2.4,
+        "row-split": 3.4,
+        "row-zigzag": 4.6,
+        "plane-u16": 3.2,
+        "plane-split": 4,
+        "plane-zigzag": 5.1
+      },
+      "png": {
+        "terrain-rgb": 19.4
+      }
+    }
+  ]
+}
