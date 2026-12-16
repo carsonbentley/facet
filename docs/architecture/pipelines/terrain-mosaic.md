@@ -3,6 +3,7 @@
 The first stage of the terrain pipeline ([ADR 005](../../adr/005-terrain-source-and-pipeline.md)). It turns the [source list](terrain-sources.md), fifteen overlapping lidar projects, into one elevation grid for any rectangle of the Wasatch box, and measures what it built.
 
 - **Code:** [`pipeline/mosaic/`](../../../pipeline/mosaic/README.md)
+- **Next stage:** [terrain pyramid](terrain-pyramid.md)
 - **Test area report:** [`pipeline/mosaic/results/alta-seam.json`](../../../pipeline/mosaic/results/alta-seam.json), measured on 2026-12-16
 
 ## What it does
@@ -66,7 +67,7 @@ Snow under the 2020 flight would show as the 2020 survey sitting higher by decim
 
 ## What is not done here
 
-- **The whole box.** This stage builds any rectangle and was run on a few kilometers, as the issue asked. Building all 5,904 square kilometers is the next stage's job (issue #47), a cell at a time, cutting tiles as it goes so the full mosaic never has to sit on one disk.
+- **The whole box.** This stage builds any rectangle and was run on a few kilometers, as the issue asked. Building all 5,904 square kilometers happens a piece at a time, cutting tiles as it goes so the full mosaic never has to sit on one disk. The [pyramid stage](terrain-pyramid.md) cuts the tiles, and the whole-box run is its own issue.
 - **Smoothing seams.** ADR 005 says seams are measured first and smoothed only if they show. They are measured. They do not show here.
 - **The named gap** in cell `x43y449` ([terrain sources](terrain-sources.md#named-gap)). An area that includes it will report uncovered samples. Filling it is a source decision.
 - **Vertical datum differences** between projects were not corrected. The overlaps put them at a few centimeters, below the 13 cm seam and at the level of the 2 cm height step of [ADR 010](../../adr/010-tile-addressing-and-encoding.md).
