@@ -13,7 +13,19 @@ import { DEPTH_FORMAT } from "../src/gpu/targets";
 import { attachSunControls } from "../src/lighting/controls";
 import { createDefaultSun, sunDirection, type Sun } from "../src/lighting/sun";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
-import { createTerrainRenderer, type TerrainRenderer } from "../src/terrain/renderer";
+import {
+  createTerrainRenderer,
+  type TerrainRenderer,
+  type TerrainTile,
+} from "../src/terrain/renderer";
+import {
+  loadPyramid,
+  loadPyramidTile,
+  tileKey,
+  type Pyramid,
+  type TileId,
+} from "../src/terrain/pyramid";
+import { createStreamedTerrain, type StreamedTerrain } from "../src/terrain/stream";
 import { loadTile } from "../src/terrain/tile";
 import { defaultViewOf } from "../src/terrain/view";
 
@@ -63,7 +75,8 @@ const ROW_ALIGNMENT = 256;
 
 const SYNTHETIC: ProbeSource = "synthetic";
 const scenes = new Map<ProbeSource, Promise<Scene>>();
-const renderers = new Map<ProbeSource, TerrainRenderer>();
+const tiles = new Map<ProbeSource, TerrainTile>();
+let rendererPromise: Promise<TerrainRenderer> | undefined;
 let devicePromise: Promise<GPUDevice> | undefined;
 
 function getDevice(): Promise<GPUDevice> {
@@ -74,6 +87,11 @@ function getDevice(): Promise<GPUDevice> {
     return adapter.requestDevice();
   })();
   return devicePromise;
+}
+
+function getRenderer(device: GPUDevice): Promise<TerrainRenderer> {
+  rendererPromise ??= Promise.resolve(createTerrainRenderer(device, COLOR_FORMAT));
+  return rendererPromise;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -193,19 +211,25 @@ export async function moveSunSliders(
   return result;
 }
 
+/** What a frame is drawn with. */
+interface Shot {
+  camera: OrbitCamera;
+  sun: Sun;
+  width: number;
+  height: number;
+}
+
 /**
- * Draws one frame of `source` with its starting camera, changed by
- * `overrides`, and the app's starting sun, changed by `sunOverrides`.
+ * Draws one frame into offscreen textures and copies it back. `pick` is
+ * called inside the error scope, so an error while creating or uploading a
+ * tile is reported with the frame.
  */
-export async function renderFrame(
-  overrides: Partial<OrbitCamera>,
-  width: number,
-  height: number,
-  source: ProbeSource = SYNTHETIC,
-  sunOverrides: Partial<Sun> = {},
+async function capture(
+  shot: Shot,
+  pick: (renderer: TerrainRenderer, matrix: Float32Array) => Promise<TerrainTile[]>,
 ): Promise<ProbeFrame> {
+  const { camera, width, height } = shot;
   const device = await getDevice();
-  const scene = await getScene(source);
   const errors: string[] = [];
   const onUncaptured = (event: GPUUncapturedErrorEvent) => errors.push(event.error.message);
   device.addEventListener("uncapturederror", onUncaptured);
@@ -216,19 +240,13 @@ export async function renderFrame(
   const color = device.createTexture({ label: "probe color", size, format: COLOR_FORMAT, usage });
   const depth = device.createTexture({ label: "probe depth", size, format: DEPTH_FORMAT, usage });
 
-  const camera: OrbitCamera = { ...scene.camera, ...overrides };
   const matrix = viewProjection(camera, width / height);
-  const towardSun = sunDirection({ ...createDefaultSun(), ...sunOverrides });
-  // One renderer per terrain. The first frame of each still creates it
-  // inside the error scope above, so a creation error is reported.
-  let renderer = renderers.get(source);
-  if (!renderer) {
-    renderer = createTerrainRenderer(device, COLOR_FORMAT, scene.heightmap);
-    renderers.set(source, renderer);
-  }
+  const towardSun = sunDirection(shot.sun);
+  const renderer = await getRenderer(device);
   renderer.render(
     { color: color.createView(), depth: depth.createView() },
     { viewProjection: matrix, sunDirection: towardSun },
+    await pick(renderer, matrix),
   );
 
   const colorBytes = await readTexture(device, color);
@@ -251,4 +269,160 @@ export async function renderFrame(
     depth: toBase64(depthBytes),
     errors,
   };
+}
+
+/**
+ * Draws one frame of `source` with its starting camera, changed by
+ * `overrides`, and the app's starting sun, changed by `sunOverrides`.
+ */
+export async function renderFrame(
+  overrides: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+  source: ProbeSource = SYNTHETIC,
+  sunOverrides: Partial<Sun> = {},
+): Promise<ProbeFrame> {
+  const scene = await getScene(source);
+  const shot = {
+    camera: { ...scene.camera, ...overrides },
+    sun: { ...createDefaultSun(), ...sunOverrides },
+    width,
+    height,
+  };
+  // One uploaded tile per terrain, made on its first frame.
+  return capture(shot, async (renderer) => {
+    let tile = tiles.get(source);
+    if (!tile) {
+      tile = renderer.createTile(scene.heightmap);
+      tiles.set(source, tile);
+    }
+    return [tile];
+  });
+}
+
+// The tile pyramid. Frames of it go through the app's own manifest loader,
+// tile decoder, level selection and streaming, with real fetches from the
+// dev server.
+
+const pyramids = new Map<string, Promise<Pyramid>>();
+
+function getPyramid(name: string): Promise<Pyramid> {
+  let pyramid = pyramids.get(name);
+  if (!pyramid) {
+    pyramid = loadPyramid(`/tiles/${name}/`);
+    pyramids.set(name, pyramid);
+  }
+  return pyramid;
+}
+
+/** What the app worked out from a pyramid's manifest. */
+export async function pyramidInfo(name: string) {
+  const pyramid = await getPyramid(name);
+  const { worldOrigin, extent, roots, manifest } = pyramid;
+  const all = manifest.levels.flatMap(({ level, tiles: list }) =>
+    list.map(([column, row]) => ({ level, column, row })),
+  );
+  return {
+    worldOrigin,
+    extent,
+    roots: roots.map(tileKey),
+    camera: defaultViewOf(extent),
+    footprints: Object.fromEntries(all.map((id) => [tileKey(id), pyramid.footprint(id)])),
+    urls: Object.fromEntries(all.map((id) => [tileKey(id), pyramid.url(id)])),
+  };
+}
+
+/** The message loading a pyramid's manifest fails with, or null if it loads. */
+export async function pyramidError(baseUrl: string): Promise<string | null> {
+  try {
+    await loadPyramid(baseUrl);
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** One tile as the app's loader decodes it, placed in the world. */
+export async function pyramidTile(name: string, id: TileId): Promise<ProbeTerrain> {
+  const heightmap = await loadPyramidTile(await getPyramid(name), id);
+  return { ...heightmap, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
+}
+
+export interface PyramidShotOptions {
+  /** Skirt depth in cells. The app's own when left out. */
+  skirtCells?: number;
+  /** Tiles finer than this level fail to load, as if the network dropped them. */
+  finestLevel?: number;
+  /** Stop after this many rounds of fetching, to see a view before it is final. */
+  rounds?: number;
+  /** Frames with the same session share loaded tiles. A new name starts with none. */
+  session?: string;
+  sun?: Partial<Sun>;
+}
+
+export interface PyramidFrame extends ProbeFrame {
+  /** The tiles that were drawn, as "level/column/row". */
+  drawn: string[];
+  /** Tiles the view still waited for when it was drawn. */
+  waiting: number;
+  /** How many times new tiles were fetched before the frame was drawn. */
+  rounds: number;
+  failures: string[];
+}
+
+const streams = new Map<string, StreamedTerrain>();
+
+/**
+ * Draws one frame of a pyramid from its opening camera, changed by
+ * `overrides`. Tiles are fetched round by round, as they would be on the
+ * page while the camera rests, until the view wants nothing more.
+ */
+export async function renderPyramid(
+  name: string,
+  overrides: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+  options: PyramidShotOptions = {},
+): Promise<PyramidFrame> {
+  const pyramid = await getPyramid(name);
+  const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+  const shot = { camera, sun: { ...createDefaultSun(), ...options.sun }, width, height };
+  let drawn: string[] = [];
+  let waiting = 0;
+  let rounds = 0;
+  let failures: string[] = [];
+
+  const frame = await capture(shot, async (renderer, matrix) => {
+    // Streams are kept between frames, as the page keeps its tiles.
+    const { skirtCells, finestLevel = 0 } = options;
+    const streamKey = `${name} ${skirtCells} ${finestLevel} ${options.session}`;
+    let stream = streams.get(streamKey);
+    if (!stream) {
+      stream = createStreamedTerrain(pyramid, renderer, () => {}, {
+        skirtCells,
+        load: (from, id) =>
+          id.level < finestLevel
+            ? Promise.reject(new Error("dropped by the test"))
+            : loadPyramidTile(from, id),
+      });
+      streams.set(streamKey, stream);
+    }
+    const view = {
+      eye: cameraPosition(camera),
+      viewProjection: matrix,
+      pixelsPerRadian: height / (2 * Math.tan(camera.fovY / 2)),
+    };
+    let picked = stream.frame(view);
+    while (picked.waiting > 0 && rounds < (options.rounds ?? Infinity)) {
+      await stream.idle();
+      rounds++;
+      if (rounds > 40) throw new Error("The view kept asking for tiles and never settled");
+      picked = stream.frame(view);
+    }
+    drawn = picked.ids.map(tileKey);
+    waiting = picked.waiting;
+    failures = stream.failures();
+    return picked.tiles;
+  });
+  return { ...frame, drawn, waiting, rounds, failures };
 }

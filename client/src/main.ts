@@ -1,12 +1,14 @@
 import { attachOrbitControls } from "./camera/controls";
-import { viewProjection } from "./camera/orbit";
+import { cameraPosition, viewProjection, type OrbitCamera } from "./camera/orbit";
 import { initGpu } from "./gpu/device";
 import { createCanvasTargets } from "./gpu/targets";
 import { attachSunControls } from "./lighting/controls";
 import { createDefaultSun, sunDirection } from "./lighting/sun";
-import { createSyntheticHeightmap, type Heightmap } from "./terrain/heightmap";
-import { createTerrainRenderer } from "./terrain/renderer";
-import { loadTile } from "./terrain/tile";
+import { createSyntheticHeightmap } from "./terrain/heightmap";
+import { loadPyramid } from "./terrain/pyramid";
+import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
+import type { SelectionView } from "./terrain/select";
+import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
 import { defaultViewOf } from "./terrain/view";
 import { showUnsupported } from "./unsupported";
 
@@ -21,40 +23,70 @@ function resizeToDisplay(canvas: HTMLCanvasElement, maxSize: number): boolean {
   return true;
 }
 
-/** The one real tile of milestone M1. BASE_URL is "/" in dev and "/facet/" when deployed. */
-const TILE_URL = `${import.meta.env.BASE_URL}tiles/m1-baldy/`;
+/**
+ * The terrain pyramid served with the page: the Alta test area, built by
+ * pipeline/pyramid. BASE_URL is "/" in dev and "/facet/" when deployed.
+ */
+const PYRAMID_URL = `${import.meta.env.BASE_URL}tiles/alta-dev/`;
 
 interface Terrain {
-  heightmap: Heightmap;
+  /** The square of ground the opening view frames. */
+  extent: Parameters<typeof defaultViewOf>[0];
+  /** The tiles to draw for a view, and a line on what is being drawn. */
+  frame(view: SelectionView): { tiles: TerrainTile[]; status: string };
   /** Shown in the corner: what is on screen and whose data it is. */
   caption: string;
 }
 
+/** "12 tiles, 1 m to 8 m between samples, 3 more loading". */
+function describe({ drawnByLevel, tiles, waiting }: StreamedFrame): string {
+  if (tiles.length === 0) return waiting > 0 ? "Loading terrain" : "No terrain could be loaded";
+  const levels = drawnByLevel.flatMap((count, level) => (count > 0 ? [level] : []));
+  const finest = 2 ** Math.min(...levels);
+  const coarsest = 2 ** Math.max(...levels);
+  const spacing = finest === coarsest ? `${finest} m` : `${finest} m to ${coarsest} m`;
+  const count = tiles.length === 1 ? "1 tile" : `${tiles.length} tiles`;
+  const loading = waiting > 0 ? `, ${waiting} more loading` : "";
+  return `${count}, ${spacing} between samples${loading}`;
+}
+
 /**
- * The real tile if it loads, the stand-in hills if it does not. Terrain data
- * is the one thing fetched at startup, and a failed download should leave a
- * working page rather than a blank one. The caption says which of the two is
- * on screen, so made-up hills are never mistaken for a real place.
+ * The real terrain if its manifest loads, the stand-in hills if it does
+ * not. A failed download should leave a working page rather than a blank
+ * one. The caption says which of the two is on screen, so made-up hills
+ * are never mistaken for a real place.
  */
-async function loadTerrain(): Promise<Terrain> {
+async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Promise<Terrain> {
   try {
-    const { heightmap, manifest } = await loadTile(TILE_URL);
-    const { product, license } = manifest.source;
-    return { heightmap, caption: `${manifest.description} Data: ${product}. ${license}` };
-  } catch (error) {
-    console.warn("Could not load the terrain tile, showing stand-in hills instead.", error);
+    const pyramid = await loadPyramid(PYRAMID_URL);
+    const streamed = createStreamedTerrain(pyramid, renderer, onChange);
+    const { built, license } = pyramid.manifest;
     return {
-      heightmap: createSyntheticHeightmap(),
-      caption: "Stand-in hills, not a real place. The terrain tile could not be loaded.",
+      extent: pyramid.extent,
+      frame(view) {
+        const frame = streamed.frame(view);
+        return { tiles: frame.tiles, status: describe(frame) };
+      },
+      caption: `${built.title ?? "Terrain"}. Bare-earth lidar from the USGS 3D Elevation Program. ${license}`,
+    };
+  } catch (error) {
+    console.warn("Could not load the terrain manifest, showing stand-in hills instead.", error);
+    const heightmap = createSyntheticHeightmap();
+    const tiles = [renderer.createTile(heightmap)];
+    return {
+      extent: heightmap,
+      frame: () => ({ tiles, status: "" }),
+      caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
     };
   }
 }
 
-function showCaption(text: string): void {
-  const caption = document.querySelector<HTMLElement>("#caption");
-  if (!caption) return;
-  caption.textContent = text;
-  caption.hidden = false;
+/** Puts text in one of the page's corner notes, or hides the note if there is none. */
+function showNote(selector: string, text: string): void {
+  const note = document.querySelector<HTMLElement>(selector);
+  if (!note || note.textContent === text) return;
+  note.textContent = text;
+  note.hidden = text === "";
 }
 
 async function start(): Promise<void> {
@@ -69,27 +101,39 @@ async function start(): Promise<void> {
 
   const { device, context, format } = gpu;
   const targets = createCanvasTargets(device, context);
-  const { heightmap, caption } = await loadTerrain();
-  const renderer = createTerrainRenderer(device, format, heightmap);
+  const renderer = createTerrainRenderer(device, format);
   const maxSize = device.limits.maxTextureDimension2D;
-  const camera = defaultViewOf(heightmap);
   const sun = createDefaultSun();
+  let terrain: Terrain | undefined;
+  let camera: OrbitCamera | undefined;
 
   // Nothing animates on its own, so a frame is drawn only when the size,
-  // the camera or the sun changes.
+  // the camera or the sun changes, or a tile arrives.
   let frameRequested = false;
   const requestFrame = () => {
-    if (frameRequested) return;
+    if (frameRequested || !terrain || !camera) return;
     frameRequested = true;
     requestAnimationFrame(() => {
       frameRequested = false;
+      if (!terrain || !camera) return;
       resizeToDisplay(canvas, maxSize);
-      renderer.render(targets.current(), {
-        viewProjection: viewProjection(camera, canvas.width / canvas.height),
-        sunDirection: sunDirection(sun),
+      const matrix = viewProjection(camera, canvas.width / canvas.height);
+      const { tiles, status } = terrain.frame({
+        eye: cameraPosition(camera),
+        viewProjection: matrix,
+        pixelsPerRadian: canvas.height / (2 * Math.tan(camera.fovY / 2)),
       });
+      renderer.render(
+        targets.current(),
+        { viewProjection: matrix, sunDirection: sunDirection(sun) },
+        tiles,
+      );
+      showNote("#status", status);
     });
   };
+
+  terrain = await loadTerrain(renderer, requestFrame);
+  camera = defaultViewOf(terrain.extent);
 
   new ResizeObserver(requestFrame).observe(canvas);
   attachOrbitControls(canvas, camera, requestFrame);
@@ -110,7 +154,7 @@ async function start(): Promise<void> {
     showUnsupported("no-device", `The graphics device was lost: ${info.message}`);
   });
 
-  showCaption(caption);
+  showNote("#caption", terrain.caption);
   canvas.dataset.ready = "true";
 }
 

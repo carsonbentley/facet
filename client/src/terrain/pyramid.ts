@@ -1,0 +1,171 @@
+// The terrain pyramid of ADR 010 as the client sees it: a manifest that
+// lists which tiles exist at each level of detail, and where each tile sits
+// in the world. Level 0 is the finest. Each level above doubles the spacing.
+
+import { decodeTile, unwrapTile } from "./fht1";
+import type { Heightmap } from "./heightmap";
+
+/** The parts of a pyramid's manifest.json that the client reads. */
+export interface PyramidManifest {
+  format: string;
+  crs: string;
+  /** Map coordinates of the pyramid's north-west sample. Columns count east, rows south. */
+  origin: { easting: number; northing: number };
+  /** Samples along each side of every tile. Neighbors share their edge samples. */
+  tileSamples: number;
+  /** A tile's file under the manifest's folder, with {level}, {column} and {row} to fill in. */
+  tilePath: string;
+  encoding: string;
+  /** The rectangle that was built, in map coordinates. Coarse tiles reach beyond it. */
+  built: { title?: string; west: number; east: number; north: number; south: number };
+  /** Lowest and highest ground anywhere in the pyramid, in meters. */
+  minHeight: number;
+  maxHeight: number;
+  license: string;
+  levels: {
+    level: number;
+    /** Meters between samples. */
+    spacing: number;
+    /** The tiles that exist at this level, as [column, row]. */
+    tiles: [number, number][];
+  }[];
+}
+
+/** A tile's address: its level, and its column and row counted in that level's tiles. */
+export interface TileId {
+  level: number;
+  column: number;
+  row: number;
+}
+
+/** Where a tile is in the world: its north-west sample, and how far it reaches east and south. */
+export interface TileFootprint {
+  west: number;
+  north: number;
+  /** Meters between samples. */
+  spacing: number;
+  /** Meters along each side. */
+  side: number;
+}
+
+export interface Pyramid {
+  manifest: PyramidManifest;
+  /**
+   * The map coordinates of the local world origin, the middle of the built
+   * area. Map northings are in the millions of meters, more than a 32-bit
+   * float on the GPU holds to the meter, so the world is measured from here.
+   */
+  worldOrigin: { easting: number; northing: number };
+  /** The built area in world coordinates, as a square that holds all of it. */
+  extent: Pick<Heightmap, "size" | "spacing" | "west" | "north" | "minHeight" | "maxHeight">;
+  /** The tiles of the coarsest level, where selection starts. */
+  roots: TileId[];
+  /** Whether the manifest lists a tile. A tile with no ground in it was never written. */
+  has(id: TileId): boolean;
+  footprint(id: TileId): TileFootprint;
+  url(id: TileId): string;
+}
+
+const FORMAT = "facet-terrain/1";
+const ENCODING = "FHT1";
+
+/** A tile's address as text, for use as a map key. */
+export function tileKey(id: TileId): string {
+  return `${id.level}/${id.column}/${id.row}`;
+}
+
+/** The four tiles one level finer that cover the same ground. Some may not exist. */
+export function childrenOf(id: TileId): TileId[] {
+  const level = id.level - 1;
+  const column = id.column * 2;
+  const row = id.row * 2;
+  return [
+    { level, column, row },
+    { level, column: column + 1, row },
+    { level, column, row: row + 1 },
+    { level, column: column + 1, row: row + 1 },
+  ];
+}
+
+/** Builds the pyramid's lookups from its manifest. `baseUrl` ends with a slash. */
+export function createPyramid(manifest: PyramidManifest, baseUrl: string): Pyramid {
+  if (manifest.format !== FORMAT || manifest.encoding !== ENCODING) {
+    throw new Error(`Unknown terrain format: ${manifest.format}, ${manifest.encoding}`);
+  }
+  const { origin, built, tileSamples, levels } = manifest;
+  const cells = tileSamples - 1;
+  const existing = new Set<string>();
+  for (const { level, tiles } of levels) {
+    for (const [column, row] of tiles) existing.add(tileKey({ level, column, row }));
+  }
+  const top = levels.reduce((a, b) => (b.level > a.level ? b : a));
+
+  // Whole meters, so world coordinates of samples stay exact in 32 bits.
+  const worldOrigin = {
+    easting: Math.round((built.west + built.east) / 2),
+    northing: Math.round((built.south + built.north) / 2),
+  };
+  const side = Math.max(built.east - built.west, built.north - built.south);
+
+  return {
+    manifest,
+    worldOrigin,
+    extent: {
+      size: side + 1,
+      spacing: 1,
+      west: built.west - worldOrigin.easting,
+      north: built.north - worldOrigin.northing,
+      minHeight: manifest.minHeight,
+      maxHeight: manifest.maxHeight,
+    },
+    roots: top.tiles.map(([column, row]) => ({ level: top.level, column, row })),
+    has: (id) => existing.has(tileKey(id)),
+    footprint({ level, column, row }) {
+      const spacing = 2 ** level;
+      const tileSide = cells * spacing;
+      return {
+        west: origin.easting + column * tileSide - worldOrigin.easting,
+        north: origin.northing - row * tileSide - worldOrigin.northing,
+        spacing,
+        side: tileSide,
+      };
+    },
+    url: ({ level, column, row }) =>
+      baseUrl +
+      manifest.tilePath
+        .replace("{level}", String(level))
+        .replace("{column}", String(column))
+        .replace("{row}", String(row)),
+  };
+}
+
+async function fetchOk(url: string): Promise<Response> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response;
+}
+
+/** Fetches the manifest in the folder at `baseUrl` (which ends with a slash). */
+export async function loadPyramid(baseUrl: string): Promise<Pyramid> {
+  const manifest = (await (await fetchOk(`${baseUrl}manifest.json`)).json()) as PyramidManifest;
+  return createPyramid(manifest, baseUrl);
+}
+
+/** Fetches and decodes one tile into a heightmap in world coordinates. */
+export async function loadPyramidTile(pyramid: Pyramid, id: TileId): Promise<Heightmap> {
+  const packed = await (await fetchOk(pyramid.url(id))).arrayBuffer();
+  const tile = decodeTile(await unwrapTile(packed));
+  if (tile.size !== pyramid.manifest.tileSamples) {
+    throw new Error(`Tile ${tileKey(id)} has ${tile.size} samples a side`);
+  }
+  const { west, north, spacing } = pyramid.footprint(id);
+  return {
+    size: tile.size,
+    spacing,
+    west,
+    north,
+    heights: tile.heights,
+    minHeight: tile.minHeight,
+    maxHeight: tile.maxHeight,
+  };
+}
