@@ -1,0 +1,254 @@
+{
+  "format": "facet-terrain/1",
+  "version": "dev",
+  "description": "Facet terrain pyramid. Tile addressing and encoding are in ADR 010 (docs/adr/010-tile-addressing-and-encoding.md).",
+  "crs": "EPSG:26912",
+  "units": "m",
+  "verticalDatum": "NAVD88",
+  "origin": {
+    "easting": 418000.5,
+    "northing": 4587999.5,
+    "what": "The center of the north-west sample. Columns count east, rows count south."
+  },
+  "tileSamples": 513,
+  "tilePath": "{level}/{column}/{row}.bin",
+  "encoding": "FHT1",
+  "contentEncoding": "br",
+  "coarserLevels": "Every second sample of the level below is kept. Nothing is filtered.",
+  "built": {
+    "name": "alta-seam",
+    "west": 442576,
+    "east": 447185,
+    "north": 4497376,
+    "south": 4492767
+  },
+  "minHeight": 2447.41,
+  "maxHeight": 3393.09,
+  "sources": [
+    {
+      "project": "NV_USFSR4_D23",
+      "flown": [
+        "2023-07-26",
+        "2023-09-13"
+      ],
+      "suppliesShare": 0.2864
+    },
+    {
+      "project": "UT_StatewideNCentral_2020_A20",
+      "flown": [
+        "2020-04-27",
+        "2020-08-04"
+      ],
+      "suppliesShare": 0.7136
+    }
+  ],
+  "license": "Public domain. Courtesy of the U.S. Geological Survey.",
+  "tilesSha256": "fd9d1cf5b5ea7ff886829e7ce68221462983320f544075b5412c7a47ba598bce",
+  "levels": [
+    {
+      "level": 0,
+      "spacing": 1,
+      "step": 0.02,
+      "tileCount": 81,
+      "bytes": 10088745,
+      "tiles": [
+        [48, 177],
+        [49, 177],
+        [50, 177],
+        [51, 177],
+        [52, 177],
+        [53, 177],
+        [54, 177],
+        [55, 177],
+        [56, 177],
+        [48, 178],
+        [49, 178],
+        [50, 178],
+        [51, 178],
+        [52, 178],
+        [53, 178],
+        [54, 178],
+        [55, 178],
+        [56, 178],
+        [48, 179],
+        [49, 179],
+        [50, 179],
+        [51, 179],
+        [52, 179],
+        [53, 179],
+        [54, 179],
+        [55, 179],
+        [56, 179],
+        [48, 180],
+        [49, 180],
+        [50, 180],
+        [51, 180],
+        [52, 180],
+        [53, 180],
+        [54, 180],
+        [55, 180],
+        [56, 180],
+        [48, 181],
+        [49, 181],
+        [50, 181],
+        [51, 181],
+        [52, 181],
+        [53, 181],
+        [54, 181],
+        [55, 181],
+        [56, 181],
+        [48, 182],
+        [49, 182],
+        [50, 182],
+        [51, 182],
+        [52, 182],
+        [53, 182],
+        [54, 182],
+        [55, 182],
+        [56, 182],
+        [48, 183],
+        [49, 183],
+        [50, 183],
+        [51, 183],
+        [52, 183],
+        [53, 183],
+        [54, 183],
+        [55, 183],
+        [56, 183],
+        [48, 184],
+        [49, 184],
+        [50, 184],
+        [51, 184],
+        [52, 184],
+        [53, 184],
+        [54, 184],
+        [55, 184],
+        [56, 184],
+        [48, 185],
+        [49, 185],
+        [50, 185],
+        [51, 185],
+        [52, 185],
+        [53, 185],
+        [54, 185],
+        [55, 185],
+        [56, 185]
+      ]
+    },
+    {
+      "level": 1,
+      "spacing": 2,
+      "step": 0.02,
+      "tileCount": 25,
+      "bytes": 3567081,
+      "tiles": [
+        [24, 88],
+        [25, 88],
+        [26, 88],
+        [27, 88],
+        [28, 88],
+        [24, 89],
+        [25, 89],
+        [26, 89],
+        [27, 89],
+        [28, 89],
+        [24, 90],
+        [25, 90],
+        [26, 90],
+        [27, 90],
+        [28, 90],
+        [24, 91],
+        [25, 91],
+        [26, 91],
+        [27, 91],
+        [28, 91],
+        [24, 92],
+        [25, 92],
+        [26, 92],
+        [27, 92],
+        [28, 92]
+      ]
+    },
+    {
+      "level": 2,
+      "spacing": 4,
+      "step": 0.05,
+      "tileCount": 9,
+      "bytes": 888495,
+      "tiles": [
+        [12, 44],
+        [13, 44],
+        [14, 44],
+        [12, 45],
+        [13, 45],
+        [14, 45],
+        [12, 46],
+        [13, 46],
+        [14, 46]
+      ]
+    },
+    {
+      "level": 3,
+      "spacing": 8,
+      "step": 0.05,
+      "tileCount": 4,
+      "bytes": 274455,
+      "tiles": [
+        [6, 22],
+        [7, 22],
+        [6, 23],
+        [7, 23]
+      ]
+    },
+    {
+      "level": 4,
+      "spacing": 16,
+      "step": 0.05,
+      "tileCount": 1,
+      "bytes": 82835,
+      "tiles": [
+        [3, 11]
+      ]
+    },
+    {
+      "level": 5,
+      "spacing": 32,
+      "step": 0.05,
+      "tileCount": 1,
+      "bytes": 25071,
+      "tiles": [
+        [1, 5]
+      ]
+    },
+    {
+      "level": 6,
+      "spacing": 64,
+      "step": 0.05,
+      "tileCount": 1,
+      "bytes": 7437,
+      "tiles": [
+        [0, 2]
+      ]
+    },
+    {
+      "level": 7,
+      "spacing": 128,
+      "step": 0.05,
+      "tileCount": 1,
+      "bytes": 2411,
+      "tiles": [
+        [0, 1]
+      ]
+    },
+    {
+      "level": 8,
+      "spacing": 256,
+      "step": 0.05,
+      "tileCount": 1,
+      "bytes": 804,
+      "tiles": [
+        [0, 0]
+      ]
+    }
+  ]
+}
