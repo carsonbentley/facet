@@ -5,8 +5,14 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { loadTerrain, moveSunSliders, openHarness, renderFrame, tileError } from "./browser.mjs";
-import { BACKGROUND, depthAt, pixelAt, project, rayThrough, writePng } from "./image.mjs";
-import { blendedGradientAt, castRay, gradientAt, heightAt } from "./raycast.mjs";
+import {
+  assertDepthMatchesRayCast,
+  colorDistance,
+  compareShading,
+  correlation,
+} from "./checks.mjs";
+import { BACKGROUND, depthAt, pixelAt, project, writePng } from "./image.mjs";
+import { blendedGradientAt, heightAt } from "./raycast.mjs";
 import { CONTOUR_INTERVAL, shade } from "./shade.mjs";
 import { TILE_NAME, decodeHeights, manifest } from "./tile-file.mjs";
 
@@ -14,13 +20,6 @@ const WIDTH = 384;
 const HEIGHT = 256;
 const OUTPUT_DIR = new URL("./output/", import.meta.url).pathname;
 const DEGREES = Math.PI / 180;
-
-/** Pixels between the rays that are checked against the depth buffer. */
-const SAMPLE_STEP = 16;
-/** How closely the GPU and the CPU must agree on depth, as a share of the value. */
-const DEPTH_TOLERANCE = 0.005;
-/** A pixel whose corners differ in depth by more than this share is on an edge. */
-const MAX_SPREAD = 0.05;
 
 let harness;
 /** The made-up hills, and the real tile as the app's loader decoded it in the browser. */
@@ -45,57 +44,6 @@ async function draw(name, camera, source, sun) {
   return frame;
 }
 
-/** The depth-buffer value the CPU expects along a ray through (x, y), or 0 for sky. */
-function expectedDepthOf(ground, frame, x, y) {
-  const hit = castRay(ground, frame.eye, rayThrough(frame, x, y));
-  return hit ? project(frame, hit)[2] : 0;
-}
-
-/**
- * Compares the depth buffer with a CPU ray cast on a grid of pixels.
- * Returns how many pixels showed ground and how many showed sky.
- */
-function assertDepthMatchesRayCast(frame, heightmap) {
-  const expectedDepth = (x, y) => expectedDepthOf(heightmap, frame, x, y);
-  let ground = 0;
-  let sky = 0;
-  for (let row = SAMPLE_STEP / 2; row < HEIGHT; row += SAMPLE_STEP) {
-    for (let column = SAMPLE_STEP / 2; column < WIDTH; column += SAMPLE_STEP) {
-      const expected = expectedDepth(column + 0.5, row + 0.5);
-
-      // The pixel's corners bracket what its center can show. On a ridge
-      // line or the tile's edge the corners see something much nearer or
-      // farther than each other. Those pixels are skipped: which side the
-      // GPU picks there is a rounding question, not a bug.
-      const around = [
-        expected,
-        expectedDepth(column, row),
-        expectedDepth(column + 1, row),
-        expectedDepth(column, row + 1),
-        expectedDepth(column + 1, row + 1),
-      ];
-      const nearest = Math.max(...around);
-      const farthest = Math.min(...around);
-      const mixed = farthest === 0 && nearest !== 0;
-      if (mixed || nearest > farthest * (1 + MAX_SPREAD)) continue;
-
-      const drawn = depthAt(frame, column, row);
-      const where = `pixel (${column}, ${row})`;
-      if (nearest === 0) {
-        assert.equal(drawn, 0, `${where} should be sky but has depth ${drawn}`);
-        sky++;
-      } else {
-        assert.ok(
-          drawn >= farthest * (1 - DEPTH_TOLERANCE) && drawn <= nearest * (1 + DEPTH_TOLERANCE),
-          `${where}: depth buffer has ${drawn}, ray cast expects ${farthest} to ${nearest}`,
-        );
-        ground++;
-      }
-    }
-  }
-  return { ground, sky };
-}
-
 /** Every pixel with something drawn has a color, and every empty pixel is background. */
 function assertColorFollowsDepth(frame) {
   for (let row = 0; row < HEIGHT; row++) {
@@ -107,80 +55,6 @@ function assertColorFollowsDepth(frame) {
       assert.equal(isBackground, isEmpty, `color and depth disagree at (${column}, ${row})`);
     }
   }
-}
-
-/** Largest difference between the 8-bit channels of two colors. */
-function colorDistance(a, b) {
-  return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
-}
-
-/**
- * Compares the color image with the shading model worked out on the CPU, on
- * the same grid of pixels as the depth check. The slope comes from the ray
- * cast's own triangle, not from the shader's arithmetic. Returns how far off
- * each compared pixel was, and what both sides said its brightness is.
- */
-function compareShading(frame, heightmap) {
-  const errors = [];
-  const drawnBrightness = [];
-  const expectedBrightness = [];
-  for (let row = SAMPLE_STEP / 2; row < HEIGHT; row += SAMPLE_STEP) {
-    for (let column = SAMPLE_STEP / 2; column < WIDTH; column += SAMPLE_STEP) {
-      // The pixel's center and corners, as in the depth check.
-      const points = [
-        [column + 0.5, row + 0.5],
-        [column, row],
-        [column + 1, row],
-        [column, row + 1],
-        [column + 1, row + 1],
-      ];
-      const hits = points.map(([x, y]) => castRay(heightmap, frame.eye, rayThrough(frame, x, y)));
-      if (hits.some((hit) => hit === null)) continue;
-
-      // Skip a pixel that straddles a ridge line, where the corners see
-      // ground at very different distances.
-      const depths = hits.map((hit) => project(frame, hit)[2]);
-      if (Math.max(...depths) > Math.min(...depths) * (1 + MAX_SPREAD)) continue;
-
-      // Skip a pixel a contour line may cross. The pixel spans a range of
-      // heights. A line is safely away when the nearest contour height is
-      // more than two of those ranges from every corner.
-      const heights = hits.map((hit) => hit[2]);
-      const range = Math.max(...heights) - Math.min(...heights);
-      const toContour = Math.min(
-        ...heights.map((height) => {
-          const level = height / CONTOUR_INTERVAL;
-          return Math.abs(level - Math.round(level)) * CONTOUR_INTERVAL;
-        }),
-      );
-      if (toContour < 2 * range + 0.5) continue;
-
-      const [center] = hits;
-      const gradient = gradientAt(heightmap, center[0], center[1]);
-      const expected = shade(heightmap, center[2], gradient, frame.sunDirection);
-      const drawn = pixelAt(frame, column, row).slice(0, 3);
-      errors.push({ column, row, drawn, expected, off: colorDistance(drawn, expected) });
-      drawnBrightness.push(drawn[0] + drawn[1] + drawn[2]);
-      expectedBrightness.push(expected[0] + expected[1] + expected[2]);
-    }
-  }
-  return { errors, drawnBrightness, expectedBrightness };
-}
-
-/** How closely two lists of numbers rise and fall together: 1 is exactly, 0 is not at all. */
-function correlation(a, b) {
-  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-  const meanA = mean(a);
-  const meanB = mean(b);
-  let both = 0;
-  let onlyA = 0;
-  let onlyB = 0;
-  for (let i = 0; i < a.length; i++) {
-    both += (a[i] - meanA) * (b[i] - meanB);
-    onlyA += (a[i] - meanA) ** 2;
-    onlyB += (b[i] - meanB) ** 2;
-  }
-  return both / Math.sqrt(onlyA * onlyB);
 }
 
 const VIEWS = [
@@ -200,7 +74,7 @@ const VIEWS = [
 for (const view of VIEWS) {
   test(`the ground is where a ray cast says it is: ${view.name}`, async () => {
     const frame = await draw(view.name, view.camera);
-    const counted = assertDepthMatchesRayCast(frame, terrain);
+    const counted = assertDepthMatchesRayCast(frame, [terrain]);
     if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, counted);
     assert.ok(counted.ground >= 60, `only ${counted.ground} ground pixels were checked`);
     assertColorFollowsDepth(frame);
@@ -292,7 +166,7 @@ const TILE_VIEWS = [
 for (const view of TILE_VIEWS) {
   test(`the real tile is where a ray cast says it is: ${view.name}`, async () => {
     const frame = await draw(view.name, view.camera(), TILE_NAME);
-    const counted = assertDepthMatchesRayCast(frame, tile);
+    const counted = assertDepthMatchesRayCast(frame, [tile]);
     if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, counted);
     assert.ok(counted.ground >= 60, `only ${counted.ground} ground pixels were checked`);
     assertColorFollowsDepth(frame);
@@ -342,7 +216,7 @@ for (const view of VIEWS) {
         undefined,
         sun,
       );
-      const { errors } = compareShading(frame, terrain);
+      const { errors } = compareShading(frame, [terrain]);
       assert.ok(errors.length >= 60, `only ${errors.length} pixels were compared (${name})`);
       for (const { column, row, drawn, expected, off } of errors) {
         assert.ok(
@@ -366,7 +240,7 @@ for (const view of TILE_VIEWS) {
         TILE_NAME,
         sun,
       );
-      const { errors, drawnBrightness, expectedBrightness } = compareShading(frame, tile);
+      const { errors, drawnBrightness, expectedBrightness } = compareShading(frame, [tile]);
       assert.ok(errors.length >= 50, `only ${errors.length} pixels were compared (${name})`);
       const offs = errors.map((error) => error.off).sort((a, b) => a - b);
       const median = offs[Math.floor(offs.length / 2)];

@@ -1,5 +1,6 @@
-// Draws one heightmap tile as a grid mesh. The grid is flat in memory: each
+// Draws heightmap tiles as grid meshes. A grid is flat in memory: each
 // vertex finds its own position and height from its index, in the shader.
+// One frame draws any number of tiles, each with its own heightmap texture.
 
 import type { Mat4 } from "wgpu-matrix";
 import { DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, type FrameTarget } from "../gpu/targets";
@@ -13,9 +14,34 @@ export interface FrameView {
   sunDirection: readonly [number, number, number];
 }
 
+/** How one tile is drawn, beyond its heights. */
+export interface TileOptions {
+  /**
+   * The heights that get the lowest and highest ground color. Tiles drawn
+   * together are given the same range, so their colors meet at the seams.
+   * Left out, it is the tile's own lowest and highest height.
+   */
+  colorRange?: readonly [number, number];
+  /**
+   * Meters of skirt hung below the tile's four edges. A neighbor drawn at
+   * another level of detail does not share every edge vertex, which leaves
+   * slivers of sky between the two. The skirt fills them. 0 for none.
+   */
+  skirt?: number;
+}
+
+/** A tile's heights on the GPU, ready to draw. */
+export interface TerrainTile {
+  readonly heightmap: Heightmap;
+  /** Frees the tile's texture and buffer. It must not be drawn again. */
+  destroy(): void;
+}
+
 export interface TerrainRenderer {
-  /** Draws one frame into the target. */
-  render(target: FrameTarget, view: FrameView): void;
+  /** Uploads a heightmap. Nothing is drawn until the tile is passed to `render`. */
+  createTile(heightmap: Heightmap, options?: TileOptions): TerrainTile;
+  /** Draws one frame of the given tiles into the target. */
+  render(target: FrameTarget, view: FrameView, tiles: readonly TerrainTile[]): void;
 }
 
 /** Bytes in the per-frame uniform block. See `Frame` in terrain.wgsl. */
@@ -23,15 +49,30 @@ const FRAME_UNIFORM_SIZE = 80;
 /** Where the sun direction starts in that block, after the mat4x4f. */
 const SUN_DIRECTION_OFFSET = 64;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
-const TILE_UNIFORM_SIZE = 24;
+const TILE_UNIFORM_SIZE = 32;
+/**
+ * The height uploaded for a sample with no data. The shader reads anything
+ * below its NO_DATA_LIMIT as missing. A real number is used and not NaN,
+ * because shader compilers are free to assume a value is never NaN.
+ */
+const NO_DATA_HEIGHT = -100_000;
 
 /**
- * Two triangles per grid cell, counter-clockwise when seen from above.
- * Vertex numbers are heightmap sample numbers: `row * size + column`.
+ * The index buffer for a tile of `size` samples a side.
+ *
+ * First the ground: two triangles per grid cell, counter-clockwise when seen
+ * from above, with vertex numbers that are heightmap sample numbers,
+ * `row * size + column`.
+ *
+ * Then the skirt: a wall hanging from each of the four edges. Its lower
+ * vertices are numbered after the samples, in four runs of `size`: north,
+ * east, south, west (the shader's `sample_of` places them). Each wall faces
+ * outward, so the tile's own back-face culling keeps it when it is seen
+ * from outside the tile.
  */
 export function buildGridIndices(size: number): Uint32Array {
   const cells = size - 1;
-  const indices = new Uint32Array(cells * cells * 6);
+  const indices = new Uint32Array(cells * cells * 6 + 4 * cells * 6);
   let next = 0;
   for (let row = 0; row < cells; row++) {
     for (let column = 0; column < cells; column++) {
@@ -43,13 +84,34 @@ export function buildGridIndices(size: number): Uint32Array {
       next += 6;
     }
   }
+
+  const skirtStart = size * size;
+  // The sample each edge's k-th vertex stands on, matching `sample_of`.
+  const edges: ((k: number) => number)[] = [
+    (k) => k, // north, west to east
+    (k) => k * size + cells, // east, north to south
+    (k) => cells * size + k, // south, west to east
+    (k) => k * size, // west, north to south
+  ];
+  edges.forEach((top, edge) => {
+    const bottom = (k: number) => skirtStart + edge * size + k;
+    // Walking the tile's rim clockwise (seen from above) keeps the outside
+    // on the left. North and east already run that way. South and west run
+    // against it, so their pairs are taken in the other order.
+    const clockwise = edge < 2;
+    for (let k = 0; k < cells; k++) {
+      const a = clockwise ? k : k + 1;
+      const b = clockwise ? k + 1 : k;
+      indices.set([top(a), top(b), bottom(b), top(a), bottom(b), bottom(a)], next);
+      next += 6;
+    }
+  });
   return indices;
 }
 
 export function createTerrainRenderer(
   device: GPUDevice,
   format: GPUTextureFormat,
-  heightmap: Heightmap,
 ): TerrainRenderer {
   const module = device.createShaderModule({ label: "terrain", code: shaderSource });
 
@@ -63,7 +125,7 @@ export function createTerrainRenderer(
     depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: DEPTH_COMPARE },
   });
 
-  // Group 0 changes every frame (the camera and the sun). Group 1 belongs to the tile.
+  // Group 0 changes every frame (the camera and the sun). Group 1 belongs to a tile.
   const frameData = new Float32Array(FRAME_UNIFORM_SIZE / Float32Array.BYTES_PER_ELEMENT);
   const frameUniforms = device.createBuffer({
     label: "frame uniforms",
@@ -75,55 +137,94 @@ export function createTerrainRenderer(
     layout: pipeline.getBindGroupLayout(0),
     entries: [{ binding: 0, resource: { buffer: frameUniforms } }],
   });
+  const tileLayout = pipeline.getBindGroupLayout(1);
 
-  const { size } = heightmap;
-  const heightTexture = device.createTexture({
-    label: "heightmap",
-    size: [size, size],
-    // One 32-bit float per sample: heights in meters, with no packing to undo.
-    format: "r32float",
-    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-  });
-  device.queue.writeTexture(
-    { texture: heightTexture },
-    heightmap.heights,
-    { bytesPerRow: size * Float32Array.BYTES_PER_ELEMENT },
-    [size, size],
-  );
+  // Every tile of one size has the same triangles, so they share one index
+  // buffer. A pyramid's tiles are all one size.
+  interface Grid {
+    buffer: GPUBuffer;
+    count: number;
+  }
+  const grids = new Map<number, Grid>();
+  const gridFor = (size: number): Grid => {
+    let grid = grids.get(size);
+    if (!grid) {
+      const indices = buildGridIndices(size);
+      const buffer = device.createBuffer({
+        label: `grid indices ${size}`,
+        size: indices.byteLength,
+        usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
+      });
+      device.queue.writeBuffer(buffer, 0, indices);
+      grid = { buffer, count: indices.length };
+      grids.set(size, grid);
+    }
+    return grid;
+  };
 
-  const tileData = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
-  tileData.setFloat32(0, heightmap.west, true);
-  tileData.setFloat32(4, heightmap.north, true);
-  tileData.setFloat32(8, heightmap.spacing, true);
-  tileData.setUint32(12, size, true);
-  tileData.setFloat32(16, heightmap.minHeight, true);
-  tileData.setFloat32(20, heightmap.maxHeight, true);
-  const tileUniforms = device.createBuffer({
-    label: "tile uniforms",
-    size: TILE_UNIFORM_SIZE,
-    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-  });
-  device.queue.writeBuffer(tileUniforms, 0, tileData);
-
-  const tileBindGroup = device.createBindGroup({
-    label: "tile",
-    layout: pipeline.getBindGroupLayout(1),
-    entries: [
-      { binding: 0, resource: { buffer: tileUniforms } },
-      { binding: 1, resource: heightTexture.createView() },
-    ],
-  });
-
-  const indices = buildGridIndices(size);
-  const indexBuffer = device.createBuffer({
-    label: "grid indices",
-    size: indices.byteLength,
-    usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
-  });
-  device.queue.writeBuffer(indexBuffer, 0, indices);
+  interface DrawnTile extends TerrainTile {
+    bindGroup: GPUBindGroup;
+    grid: Grid;
+  }
 
   return {
-    render(target, view) {
+    createTile(heightmap, options = {}) {
+      const { size } = heightmap;
+      const texture = device.createTexture({
+        label: "heightmap",
+        size: [size, size],
+        // One 32-bit float per sample: heights in meters, with no packing to undo.
+        format: "r32float",
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      // Missing samples are NaN on the CPU and a far-off height on the GPU.
+      let heights = heightmap.heights;
+      if (heights.some(Number.isNaN)) {
+        heights = heights.map((height) => (Number.isNaN(height) ? NO_DATA_HEIGHT : height));
+      }
+      device.queue.writeTexture(
+        { texture },
+        heights,
+        { bytesPerRow: size * Float32Array.BYTES_PER_ELEMENT },
+        [size, size],
+      );
+
+      const [low, high] = options.colorRange ?? [heightmap.minHeight, heightmap.maxHeight];
+      const data = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
+      data.setFloat32(0, heightmap.west, true);
+      data.setFloat32(4, heightmap.north, true);
+      data.setFloat32(8, heightmap.spacing, true);
+      data.setUint32(12, size, true);
+      data.setFloat32(16, low, true);
+      data.setFloat32(20, high, true);
+      data.setFloat32(24, options.skirt ?? 0, true);
+      const uniforms = device.createBuffer({
+        label: "tile uniforms",
+        size: TILE_UNIFORM_SIZE,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+      });
+      device.queue.writeBuffer(uniforms, 0, data);
+
+      const tile: DrawnTile = {
+        heightmap,
+        grid: gridFor(size),
+        bindGroup: device.createBindGroup({
+          label: "tile",
+          layout: tileLayout,
+          entries: [
+            { binding: 0, resource: { buffer: uniforms } },
+            { binding: 1, resource: texture.createView() },
+          ],
+        }),
+        destroy() {
+          texture.destroy();
+          uniforms.destroy();
+        },
+      };
+      return tile;
+    },
+
+    render(target, view, tiles) {
       frameData.set(view.viewProjection, 0);
       frameData.set(view.sunDirection, SUN_DIRECTION_OFFSET / Float32Array.BYTES_PER_ELEMENT);
       device.queue.writeBuffer(frameUniforms, 0, frameData);
@@ -148,9 +249,15 @@ export function createTerrainRenderer(
       });
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, frameBindGroup);
-      pass.setBindGroup(1, tileBindGroup);
-      pass.setIndexBuffer(indexBuffer, "uint32");
-      pass.drawIndexed(indices.length);
+      let bound: Grid | undefined;
+      for (const tile of tiles as readonly DrawnTile[]) {
+        if (tile.grid !== bound) {
+          pass.setIndexBuffer(tile.grid.buffer, "uint32");
+          bound = tile.grid;
+        }
+        pass.setBindGroup(1, tile.bindGroup);
+        pass.drawIndexed(tile.grid.count);
+      }
       pass.end();
       device.queue.submit([encoder.finish()]);
     },
