@@ -29,7 +29,6 @@ import {
   type TileId,
 } from "../src/terrain/pyramid";
 import { createStreamedTerrain, type StreamedTerrain } from "../src/terrain/stream";
-import { loadTile } from "../src/terrain/tile";
 import { defaultViewOf } from "../src/terrain/view";
 
 export interface ProbeFrame {
@@ -54,19 +53,17 @@ export interface ProbeFrame {
 /** The heightmap that was drawn, with the heights base64 encoded. */
 export interface ProbeTerrain extends Omit<Heightmap, "heights"> {
   heights: string;
-  /** For a real tile: the map coordinates of the local world origin. */
-  origin?: { easting: number; northing: number };
 }
 
 /**
- * What to draw: "synthetic" for the made-up hills, or the name of a tile
- * folder under public/tiles, which is loaded the way the app loads it.
+ * What to draw: "synthetic" for the made-up hills, or one tile of a pyramid
+ * under public/tiles as "name/level/column/row", which is fetched and
+ * decoded the way the app does it and then drawn on its own.
  */
 export type ProbeSource = string;
 
 interface Scene {
   heightmap: Heightmap;
-  origin?: { easting: number; northing: number };
   /** The camera a frame starts from before the test's changes are applied. */
   camera: OrbitCamera;
 }
@@ -138,8 +135,12 @@ async function loadScene(source: ProbeSource): Promise<Scene> {
   if (source === SYNTHETIC) {
     return { heightmap: createSyntheticHeightmap(), camera: createOrbitCamera() };
   }
-  const tile = await loadTile(`/tiles/${source}/`);
-  return { ...tile, camera: defaultViewOf(tile.heightmap) };
+  const [name = "", level, column, row] = source.split("/");
+  const id = { level: Number(level), column: Number(column), row: Number(row) };
+  const pyramid = await getPyramid(name);
+  if (!pyramid.has(id)) throw new Error(`The pyramid ${name} has no tile ${tileKey(id)}`);
+  const heightmap = await loadPyramidTile(pyramid, id);
+  return { heightmap, camera: defaultViewOf(heightmap) };
 }
 
 function getScene(source: ProbeSource): Promise<Scene> {
@@ -153,18 +154,8 @@ function getScene(source: ProbeSource): Promise<Scene> {
 
 /** The terrain that frames of `source` draw. */
 export async function terrain(source: ProbeSource = SYNTHETIC): Promise<ProbeTerrain> {
-  const { heightmap, origin } = await getScene(source);
-  return { ...heightmap, origin, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
-}
-
-/** The message loading a tile fails with, or null if it loads. */
-export async function tileError(baseUrl: string): Promise<string | null> {
-  try {
-    await loadTile(baseUrl);
-    return null;
-  } catch (error) {
-    return String(error);
-  }
+  const { heightmap } = await getScene(source);
+  return { ...heightmap, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
 }
 
 /** What the sun sliders show and hold after both are moved. */
@@ -339,6 +330,16 @@ export async function pyramidInfo(name: string) {
 export async function pyramidError(baseUrl: string): Promise<string | null> {
   try {
     await loadPyramid(baseUrl);
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** The message loading one tile of a pyramid fails with, or null if it loads. */
+export async function pyramidTileError(name: string, id: TileId): Promise<string | null> {
+  try {
+    await loadPyramidTile(await getPyramid(name), id);
     return null;
   } catch (error) {
     return String(error);

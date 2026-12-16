@@ -16,7 +16,7 @@ Three constraints come from decisions already made:
 
 The data exists and is free. The USGS 3D Elevation Program (3DEP) publishes bare-earth elevation models at 1 m from airborne lidar as cloud-optimized GeoTIFFs in a public bucket, in the public domain. The Utah Geospatial Resource Center (UGRC) publishes the state's own lidar projects, several of them at 0.5 m along the Wasatch Front ([UGRC lidar](https://gis.utah.gov/products/sgid/elevation/lidar/)).
 
-Cutting the single tile for M1 (see [`pipeline/m1-tile`](../../pipeline/m1-tile/README.md)) showed what working with this data is really like:
+Cutting the single tile for M1 (with the script `pipeline/m1-tile`, since removed with the tile) showed what working with this data is really like:
 
 - **One place can have several lidar projects.** Three projects cover the 10 km cell around Alta. They were flown in different years and seasons.
 - **A project's footprint is not its coverage.** The 2020 statewide project lists that cell and holds no data over Alta. A pipeline that trusted the index would have produced a hole in the middle of Little Cottonwood Canyon.

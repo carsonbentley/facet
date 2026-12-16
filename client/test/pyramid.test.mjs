@@ -7,7 +7,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { openHarness, pyramidError, pyramidInfo, pyramidTile, renderPyramid } from "./browser.mjs";
+import {
+  callProbe,
+  openHarness,
+  pyramidError,
+  pyramidInfo,
+  pyramidTile,
+  renderPyramid,
+} from "./browser.mjs";
 import {
   assertDepthMatchesRayCast,
   castRayAt,
@@ -106,8 +113,27 @@ test("the world is measured from a whole-meter origin in the middle of the built
 
 test("a manifest that is missing or in another format is an error", async () => {
   assert.match(await pyramidError(harness.page, "/tiles/nowhere/"), /answered 404/);
-  // The M1 tile's folder has a manifest.json too, in the older format.
-  assert.match(await pyramidError(harness.page, "/tiles/m1-baldy/"), /Unknown terrain format/);
+  // A manifest.json that is some other format, kept with the tests.
+  assert.match(
+    await pyramidError(harness.page, "/test/fixtures/other-format/"),
+    /Unknown terrain format/,
+  );
+});
+
+test("a tile that is not there is an error, not an empty tile", async () => {
+  // An address inside the grid that the manifest does not list.
+  const [column, row] = manifest.levels[0].tiles[0];
+  const missing = { level: 0, column: column - 1, row: row - 1 };
+  assert.ok(!manifest.levels[0].tiles.some(([c, r]) => c === missing.column && r === missing.row));
+  const message = await callProbe(harness.page, "pyramidTileError", NAME, missing);
+  assert.match(String(message), /\.bin answered 404/);
+  const [level, c, r] = parse(SAMPLE_TILES[0]);
+  const found = await callProbe(harness.page, "pyramidTileError", NAME, {
+    level,
+    column: c,
+    row: r,
+  });
+  assert.equal(found, null);
 });
 
 // One tile from every level. The coarse ones reach beyond the built area
@@ -168,6 +194,21 @@ test("neighboring tiles hold the same heights along the edge they share", async 
     const same = (a, b) => Math.abs(a - b) < 1e-3;
     assert.ok(same(here.heights[i * size + CELLS], east.heights[i * size]), `east, row ${i}`);
     assert.ok(same(here.heights[CELLS * size + i], south.heights[i]), `south, column ${i}`);
+  }
+});
+
+test("the 1 m ground is continuous: no spikes or holes between neighbors", async () => {
+  // The cliffs above the canyon road drop up to 29 m between samples one
+  // meter apart. A decoding slip shows up as jumps of hundreds of meters.
+  for (const [column, row] of manifest.levels[0].tiles) {
+    const { heights, size } = decodeFromDisk(`0/${column}/${row}`);
+    let steepest = 0;
+    for (let i = 0; i < heights.length; i++) {
+      if (i % size > 0) steepest = Math.max(steepest, Math.abs(heights[i] - heights[i - 1]));
+      if (i >= size) steepest = Math.max(steepest, Math.abs(heights[i] - heights[i - size]));
+    }
+    // A step to or from a sample with no data is NaN and is not counted.
+    assert.ok(steepest < 60, `0/${column}/${row}: neighbors differ by ${steepest} m`);
   }
 });
 
@@ -273,6 +314,29 @@ test("a tile that fails to load leaves its parent on screen", async () => {
   assert.equal(Math.min(...frame.drawn.map(levelOf)), 2);
   const counted = assertDepthMatchesRayCast(frame, heightmaps);
   assert.ok(counted.ground >= 100, `only ${counted.ground} ground pixels were checked`);
+});
+
+test("the opening view frames the whole built area", async () => {
+  const { frame } = await draw("framing", {});
+  const { west, north, size, spacing, minHeight } = info.extent;
+  const side = (size - 1) * spacing;
+  const corners = {
+    northWest: [west, north],
+    northEast: [west + side, north],
+    southWest: [west, north - side],
+    southEast: [west + side, north - side],
+  };
+  for (const [name, [x, y]] of Object.entries(corners)) {
+    const [column, row] = project(frame, [x, y, minHeight]);
+    assert.ok(
+      column >= 0 && column <= WIDTH && row >= 0 && row <= HEIGHT,
+      `the ${name} corner lands at (${column.toFixed(0)}, ${row.toFixed(0)}), outside the frame`,
+    );
+  }
+  let drawn = 0;
+  for (let i = 0; i < frame.depth.length; i++) if (frame.depth[i] !== 0) drawn++;
+  const share = drawn / frame.depth.length;
+  assert.ok(share > 0.25, `the ground fills only ${(share * 100).toFixed(0)}% of the frame`);
 });
 
 // Many tiles in one frame.

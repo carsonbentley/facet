@@ -104,7 +104,7 @@ One JSON file per version, `terrain/<version>/manifest.json`, states everything 
 
 - **Easier:** the loader is a fetch and one pass over the bytes, with no library. A tile's address says where it is on the ground without a lookup. A tile is self-describing, because its header carries the base and the step. Storage for the finest level comes to roughly 0.45 MB per square kilometer.
 - **Harder:** the format is the project's own, so nothing else reads it. A small reference decoder in the pipeline and one in the client must agree, and the test that compares them (as the M1 tile test does) has to stay.
-- **The M1 tile is not in this format.** It keeps its stopgap packing until the client loads from the pyramid, at which point the M1 loader and its tile are replaced.
+- **The M1 tile is not in this format.** It keeps its stopgap packing until the client loads from the pyramid, at which point the M1 loader and its tile are replaced. (Done on 2026-12-16: both were removed.)
 - **Slope at a tile edge** needs a sample from the neighboring tile to be computed the same way as in the interior. The shared edge gives one side of it. The layer code at M4 decides whether to fetch the neighbor or accept a one-sided difference on the last row and column.
 - **Two steps, not one.** The client must read the step per level, and a height at level 2 can differ from the same point at level 1 by up to 3.5 cm from rounding alone. That is far below what is visible at those distances.
 - **Depends on the host for brotli.** This is checked against the real bucket in issue #48, with the gzip fallback ready.

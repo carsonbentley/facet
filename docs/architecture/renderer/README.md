@@ -30,4 +30,4 @@ What M1 draws, in numbers:
 | GPU memory | 4.2 MB heightmap texture and a 25.2 MB index buffer |
 | Vertex data | None. Each vertex finds its place from its number |
 
-What M1 did not do: more than one tile, less detail with distance, cast shadows, layers. The first two are what [streaming](streaming.md) adds. The M1 tile is still in the repository as a test fixture, and the page no longer loads it.
+What M1 did not do: more than one tile, less detail with distance, cast shadows, layers. The first two are what [streaming](streaming.md) adds. The M1 tile, its loader and the script that cut it were removed once the page and the tests both read from the pyramid ([issue 62](https://github.com/carsonbentley/facet/issues/62)). They are in the repository's history under `client/public/tiles/m1-baldy/`, `client/src/terrain/tile.ts` and `pipeline/m1-tile/`. Mount Baldy itself comes back when the whole range is built.

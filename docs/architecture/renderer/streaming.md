@@ -73,11 +73,15 @@ The camera orbits a target point, and panning slides that point over the ground 
 
 `client/test/pyramid.test.mjs`, in headless Chrome through the app's own loader, selection and renderer, with real fetches of the tiles:
 
-- The app's decoder and a second one in the test give the same bits for a tile of every level, and neighbors agree along their shared edge.
+- A manifest in another format is refused, and a tile that is not there fails with its HTTP status instead of drawing as empty ground.
+- The app's decoder and a second one in the test give the same bits for a tile of every level, and neighbors agree along their shared edge. No two neighboring 1 m samples differ by more than a cliff can.
+- The opening camera has the whole built area in frame, and the ground fills at least a quarter of it.
 - Each drawn tile is fine enough for its distance, none is finer than needed, no two overlap, and zooming in brings finer levels down to 1 m.
 - While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
 - Frames of mixed levels match the ray cast in depth and the shading model in color, and missing ground is sky.
 - No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
+
+`client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
 
 Each check was made to fail once by breaking the line it guards.
 

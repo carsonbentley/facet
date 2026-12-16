@@ -1,0 +1,6 @@
+{
+  "format": "someone-elses-terrain/3",
+  "description": "A manifest that is not a Facet terrain pyramid. The pyramid test expects the app to refuse it.",
+  "size": 1025,
+  "spacing": 1.0
+}
