@@ -45,7 +45,7 @@ Heights are stored as whole centimeters above a base height in unsigned 16-bit i
 
 To decode: gunzip, read little-endian `uint16`, take a running sum along each row (wrapping at 65,536), then `height = base + value * step`. The manifest carries `base` and `step`.
 
-This format is a stopgap for one tile. The format for the full pyramid is its own decision (ADR 010 in the [decision index](../../docs/adr/README.md)) and will be benchmarked.
+This format is a stopgap for one tile. The format for the full pyramid is its own decision (ADR 010 in the [decision index](../../docs/adr/README.md)). The [tile encoding benchmark](../../docs/benchmarks/tile-encoding.md) measured this format against the alternatives.
 
 ## Checks
 
