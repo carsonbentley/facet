@@ -58,6 +58,17 @@ The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipelin
 
 **Seams between levels.** Two neighbors of the same level share their edge samples exactly. A coarser neighbor has only every second one, and where the fine edge bends between them, a sliver of sky shows through. Each tile therefore hangs a **skirt** from its four edges: a wall four cells deep, colored like the edge above it. From above it is hidden behind the neighbor, and where there is a sliver it fills it with ground color. The skirt's vertices need no data: they are numbered after the grid's own, and the shader places each one under its edge sample.
 
+## Moving across the terrain
+
+The camera orbits a target point, and panning slides that point over the ground (`camera/orbit.ts`, `camera/controls.ts`). Any part of the area can be brought under the camera, and selection then fetches 1 m tiles there.
+
+- **Input.** A drag with the second mouse button or with Shift held, two fingers dragged together, or the arrow keys and W A S D. One finger or the main button still orbits. Wheel and pinch still zoom.
+- **The ground follows the pointer.** A pixel of drag moves the target by the ground one pixel covers at the target's distance, so a pan feels the same from near and from far. Toward the horizon one pixel covers more ground, and that correction is capped so a low view cannot fling the camera away.
+- **The target stays on the ground.** Before each frame the target is clamped to the built area and set to the ground height there, read from the finest tile loaded under it (`StreamedTerrain.heightAt`). As finer tiles arrive, the height is refined.
+- **The camera stays out of the mountain.** If the ground under the camera itself is less than 10 m below it, because a ridge stands between it and its target, its angle is raised a degree at a time until it clears.
+
+`client/test/camera.test.mjs` plays real pointer, wheel and key events into the app's controls and checks where the camera ends up, that the spot under the pointer follows a drag, that the target lands on the ground a second decoder reads, and that a corner of the area can be brought to 1 m.
+
 ## How it is tested
 
 `client/test/pyramid.test.mjs`, in headless Chrome through the app's own loader, selection and renderer, with real fetches of the tiles:
@@ -74,7 +85,6 @@ Each check was made to fail once by breaking the line it guards.
 
 These remain in M3:
 
-- **Moving the camera's target.** The camera still orbits one point, so only the middle of the area can be seen up close.
 - **A memory budget.** Loaded tiles are kept for the life of the page. That is fine for 124 tiles and not for the whole range.
 - **Smooth changes of level.** A tile is swapped for its children in one frame, which can be seen as a pop.
 - **Normals that do not thin with the mesh.** Shading detail still follows the triangles. See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
