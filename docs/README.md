@@ -66,4 +66,4 @@ Drag to orbit the camera around its target. Scroll or pinch to zoom. The two sli
 
 ## Deploys
 
-Every push to `main` that touches `client/` builds the client and publishes it to GitHub Pages at <https://carsonbentley.github.io/facet/>. The workflow is `.github/workflows/deploy.yml`. Hosting is revisited at M2, when terrain tiles need object storage (ADR 018).
+Every push to `main` that touches `client/` builds the client and publishes it to GitHub Pages at <https://carsonbentley.github.io/facet/>. The workflow is `.github/workflows/deploy.yml`. The client stays on GitHub Pages; terrain tiles and other published data go to Cloudflare R2 from M2 on ([ADR 018](adr/018-storage-and-compute-host.md)).
