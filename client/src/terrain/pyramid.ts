@@ -63,6 +63,8 @@ export interface Pyramid {
   /** Whether the manifest lists a tile. A tile with no ground in it was never written. */
   has(id: TileId): boolean;
   footprint(id: TileId): TileFootprint;
+  /** The address of the tile of a level that holds a world position. */
+  tileAt(level: number, x: number, y: number): TileId;
   url(id: TileId): string;
 }
 
@@ -128,6 +130,14 @@ export function createPyramid(manifest: PyramidManifest, baseUrl: string): Pyram
         north: origin.northing - row * tileSide - worldOrigin.northing,
         spacing,
         side: tileSide,
+      };
+    },
+    tileAt(level, x, y) {
+      const tileSide = cells * 2 ** level;
+      return {
+        level,
+        column: Math.floor((x + worldOrigin.easting - origin.easting) / tileSide),
+        row: Math.floor((origin.northing - y - worldOrigin.northing) / tileSide),
       };
     },
     url: ({ level, column, row }) =>

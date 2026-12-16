@@ -89,7 +89,7 @@ The renderer has its own pages: [what one frame does](renderer/frame.md) and [ev
 
 ### World coordinates
 
-The client works in one world space: X is east, Y is north, Z is up, and the unit is the meter. Elevation data already comes as easting, northing and height, so terrain needs no axis swap on its way to the GPU, and slope, aspect and sun math read the same way they do in the pipeline. The camera orbits a target point and is described by a distance, a compass bearing and an angle above the horizon.
+The client works in one world space: X is east, Y is north, Z is up, and the unit is the meter. Elevation data already comes as easting, northing and height, so terrain needs no axis swap on its way to the GPU, and slope, aspect and sun math read the same way they do in the pipeline. The camera orbits a target point and is described by a distance, a compass bearing and an angle above the horizon. Panning slides the target over the ground, and the target is kept on the terrain's surface.
 
 World space is measured from a local origin, not from the map projection's own zero. Source data is in UTM meters, where a northing in the Wasatch is about 4,490,000. A 32-bit float, which is what the GPU works in, holds a number that large only to the nearest half meter, so terrain sent in raw map coordinates would visibly snap and shimmer. The loader subtracts an origin near the terrain (the middle of the built area) and keeps that origin in 64-bit numbers on the CPU, so a world position can always be turned back into a map coordinate.
 

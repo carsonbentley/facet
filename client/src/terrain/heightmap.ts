@@ -20,6 +20,29 @@ export interface Heightmap {
   maxHeight: number;
 }
 
+/**
+ * Ground height at a world position, on the triangles the renderer draws:
+ * each cell split along its south-west to north-east diagonal. Undefined
+ * outside the heightmap and where a corner of the triangle has no data.
+ */
+export function heightAt(heightmap: Heightmap, x: number, y: number): number | undefined {
+  const { size, spacing, heights } = heightmap;
+  const column = (x - heightmap.west) / spacing;
+  const row = (heightmap.north - y) / spacing;
+  if (!(column >= 0 && row >= 0 && column <= size - 1 && row <= size - 1)) return undefined;
+
+  const c = Math.min(size - 2, Math.floor(column));
+  const r = Math.min(size - 2, Math.floor(row));
+  const east = column - c;
+  const south = row - r;
+  const at = (dc: number, dr: number) => heights[(r + dr) * size + c + dc] as number;
+  const height =
+    east + south <= 1
+      ? at(0, 0) + east * (at(1, 0) - at(0, 0)) + south * (at(0, 1) - at(0, 0))
+      : at(1, 1) + (1 - east) * (at(0, 1) - at(1, 1)) + (1 - south) * (at(1, 0) - at(1, 1));
+  return Number.isNaN(height) ? undefined : height;
+}
+
 interface Hill {
   x: number;
   y: number;

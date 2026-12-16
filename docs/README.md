@@ -55,6 +55,8 @@ Lighting is checked the same way. A small CPU copy of the shading model (`client
 
 The tile pyramid has its own test file (`client/test/pyramid.test.mjs`), which fetches real tiles through the app's loader and checks decoding, the choice of level of detail, streaming, seams and missing ground. What it checks is listed on the [streaming page](architecture/renderer/streaming.md#how-it-is-tested).
 
+The camera has a test file too (`client/test/camera.test.mjs`): real pointer, wheel and key events are played into the app's controls, and the test checks that the ground follows a drag, that the target stays on the ground and inside the built area, and that a camera that would be inside a mountain is lifted over it.
+
 The same depth check runs on the real M1 tile, which the test page loads through the app's own loader. The heights the browser decoded must equal the ones a separate decoder in the test reads from disk, the tile must sit around the world origin, the opening camera must have the whole tile in frame, and a tile that is not there must fail with its HTTP status.
 
 It needs Chrome or Chromium installed. Set `CHROME_PATH` if it is not in a standard place. Each frame is saved as a PNG in `client/test/output/`, and CI uploads that folder when the job fails.

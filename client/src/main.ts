@@ -1,10 +1,16 @@
 import { attachOrbitControls } from "./camera/controls";
-import { cameraPosition, viewProjection, type OrbitCamera } from "./camera/orbit";
+import {
+  cameraPosition,
+  settleOnGround,
+  viewProjection,
+  type GroundHeight,
+  type OrbitCamera,
+} from "./camera/orbit";
 import { initGpu } from "./gpu/device";
 import { createCanvasTargets } from "./gpu/targets";
 import { attachSunControls } from "./lighting/controls";
 import { createDefaultSun, sunDirection } from "./lighting/sun";
-import { createSyntheticHeightmap } from "./terrain/heightmap";
+import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid } from "./terrain/pyramid";
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
 import type { SelectionView } from "./terrain/select";
@@ -32,6 +38,8 @@ const PYRAMID_URL = `${import.meta.env.BASE_URL}tiles/alta-dev/`;
 interface Terrain {
   /** The square of ground the opening view frames. */
   extent: Parameters<typeof defaultViewOf>[0];
+  /** Ground height at a world position, where it is known. */
+  heightAt: GroundHeight;
   /** The tiles to draw for a view, and a line on what is being drawn. */
   frame(view: SelectionView): { tiles: TerrainTile[]; status: string };
   /** Shown in the corner: what is on screen and whose data it is. */
@@ -63,6 +71,7 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
     const { built, license } = pyramid.manifest;
     return {
       extent: pyramid.extent,
+      heightAt: streamed.heightAt,
       frame(view) {
         const frame = streamed.frame(view);
         return { tiles: frame.tiles, status: describe(frame) };
@@ -75,6 +84,7 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
     const tiles = [renderer.createTile(heightmap)];
     return {
       extent: heightmap,
+      heightAt: (x, y) => heightAt(heightmap, x, y),
       frame: () => ({ tiles, status: "" }),
       caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
     };
@@ -117,6 +127,10 @@ async function start(): Promise<void> {
       frameRequested = false;
       if (!terrain || !camera) return;
       resizeToDisplay(canvas, maxSize);
+      // The camera may have been moved since the last frame, and finer
+      // ground may have arrived under it.
+      const { west, north, size, spacing } = terrain.extent;
+      settleOnGround(camera, { west, north, side: (size - 1) * spacing }, terrain.heightAt);
       const matrix = viewProjection(camera, canvas.width / canvas.height);
       const { tiles, status } = terrain.frame({
         eye: cameraPosition(camera),
