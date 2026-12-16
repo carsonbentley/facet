@@ -1,0 +1,129 @@
+"""The arithmetic of the mosaic stage, kept apart from file reading so it can be tested.
+
+A "layer" is one lidar project's heights over the area being built, as a
+float32 array with NaN where the project has no data. Layers are passed in
+priority order, best first.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+NO_SOURCE = 0  # provenance value for a sample no project covers
+
+
+def fill_by_priority(layers: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """Builds the mosaic: every sample comes from the first layer that has it.
+
+    Nothing is blended (ADR 005). Returns the heights, NaN where no layer has
+    data, and the provenance: for each sample, 1 for the first layer, 2 for
+    the second and so on, or NO_SOURCE.
+    """
+    if not layers:
+        raise ValueError("fill_by_priority needs at least one layer")
+    if len(layers) > 255:
+        raise ValueError("provenance is stored in one byte, so at most 255 layers")
+    heights = np.full(layers[0].shape, np.nan, dtype=np.float32)
+    provenance = np.full(layers[0].shape, NO_SOURCE, dtype=np.uint8)
+    for number, layer in enumerate(layers, start=1):
+        if layer.shape != heights.shape:
+            raise ValueError("every layer must have the same shape")
+        take = (provenance == NO_SOURCE) & np.isfinite(layer)
+        heights[take] = layer[take]
+        provenance[take] = number
+    return heights, provenance
+
+
+def difference_stats(differences: np.ndarray) -> dict | None:
+    """Summary of a set of height differences in meters, or None if there are none."""
+    differences = differences[np.isfinite(differences)].astype(np.float64)
+    if differences.size == 0:
+        return None
+    size = np.abs(differences)
+    return {
+        "samples": int(differences.size),
+        "median": round(float(np.median(differences)), 3),
+        "mean": round(float(differences.mean()), 3),
+        "rms": round(float(np.sqrt((differences**2).mean())), 3),
+        "p95Abs": round(float(np.percentile(size, 95)), 3),
+        "maxAbs": round(float(size.max()), 3),
+    }
+
+
+def overlap_report(first: np.ndarray, second: np.ndarray, band: float = 250.0) -> dict | None:
+    """How two layers disagree where both have data: second minus first.
+
+    The median is the offset between the two surveys. It is also given per
+    elevation band, because snow under one of the flights shows up as an
+    offset that grows with height, where a datum difference does not.
+    """
+    both = np.isfinite(first) & np.isfinite(second)
+    if not both.any():
+        return None
+    differences = (second - first)[both]
+    report = difference_stats(differences)
+    elevation = first[both]
+    bands = []
+    for low in np.arange(np.floor(elevation.min() / band) * band, elevation.max() + band, band):
+        here = (elevation >= low) & (elevation < low + band)
+        if here.sum() >= 1000:
+            bands.append(
+                {
+                    "from": int(low),
+                    "to": int(low + band),
+                    "samples": int(here.sum()),
+                    "median": round(float(np.median(differences[here])), 3),
+                }
+            )
+    report["byElevation"] = bands
+    return report
+
+
+def seam_report(provenance: np.ndarray, layers: list[np.ndarray]) -> list[dict]:
+    """Measures the step in the ground at every join between two projects.
+
+    A seam is a pair of neighboring samples that came from different layers.
+    The step there is what the height would change by if the other project
+    had supplied the sample: the difference between the two layers at a
+    spot both cover. Where the projects only touch and neither covers the
+    other's side, the step cannot be measured and is counted as such.
+    """
+    pairs: dict[tuple[int, int], list[np.ndarray]] = {}
+    unmeasured: dict[tuple[int, int], int] = {}
+
+    def collect(here: np.ndarray, there: np.ndarray, here_at, there_at) -> None:
+        """`here` and `there` are provenance for neighboring samples, as flat views."""
+        seam = (here != there) & (here != NO_SOURCE) & (there != NO_SOURCE)
+        codes = np.unique(here[seam].astype(np.int32) * 256 + there[seam])
+        for a, b in ((int(code) // 256, int(code) % 256) for code in codes):
+            low, high = min(a, b), max(a, b)
+            chosen = seam & (here == a) & (there == b)
+            better, worse = layers[low - 1], layers[high - 1]
+            # Try the spot on each side of the seam, and use the first where both have data.
+            step = (worse[here_at] - better[here_at])[chosen]
+            other = (worse[there_at] - better[there_at])[chosen]
+            step = np.where(np.isfinite(step), step, other)
+            pairs.setdefault((low, high), []).append(step[np.isfinite(step)])
+            unmeasured[(low, high)] = unmeasured.get((low, high), 0) + int(
+                (~np.isfinite(step)).sum()
+            )
+
+    left = (slice(None), slice(None, -1))
+    right = (slice(None), slice(1, None))
+    up = (slice(None, -1), slice(None))
+    down = (slice(1, None), slice(None))
+    collect(provenance[left], provenance[right], left, right)
+    collect(provenance[up], provenance[down], up, down)
+
+    report = []
+    for (low, high), steps in sorted(pairs.items()):
+        steps = np.concatenate(steps)
+        report.append(
+            {
+                "between": [low, high],
+                "seamSamples": int(steps.size) + unmeasured[(low, high)],
+                "unmeasured": unmeasured[(low, high)],
+                "step": difference_stats(steps),
+            }
+        )
+    return report
