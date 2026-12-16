@@ -10,7 +10,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | [002](002-raw-webgpu-typescript-wgsl.md) | Rendering stack | Raw WebGPU in TypeScript and WGSL; no three.js or CesiumJS | Accepted | M0 |
 | [003](003-static-hosting-scheduled-jobs.md) | Hosting model | Static files plus scheduled jobs; no database or always-on server | Accepted | M0 |
 | [004](004-standalone-project-boundary.md) | Project boundary | Standalone from the fly-fishing engine; no shared code or contracts | Accepted | M0 |
-| 005 | Terrain source and pipeline | Custom offline pipeline with GDAL over 3DEP and UGRC lidar | Decided | M2 |
+| [005](005-terrain-source-and-pipeline.md) | Terrain source and pipeline | Custom offline pipeline with GDAL over 3DEP and UGRC lidar | Accepted | M2 |
 | 006 | Snow model | Data-driven from SNODAS and SNOTEL, not simulated | Decided | M6 |
 | 007 | Lift and run status | Optional per-resort adapters; the score works without them | Decided | M10 |
 | 008 | Backcountry ranking | None; factors are shown as layers only | Decided | M9 |
