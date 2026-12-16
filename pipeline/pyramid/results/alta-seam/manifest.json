@@ -17,6 +17,7 @@
   "coarserLevels": "Every second sample of the level below is kept. Nothing is filtered.",
   "built": {
     "name": "alta-seam",
+    "title": "Alta, upper Little Cottonwood Canyon, Utah",
     "west": 442576,
     "east": 447185,
     "north": 4497376,
