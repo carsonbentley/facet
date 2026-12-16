@@ -3,7 +3,17 @@
 import numpy as np
 import pytest
 
-from core import NO_SOURCE, difference_stats, fill_by_priority, overlap_report, seam_report
+from core import (
+    NO_SOURCE,
+    difference_stats,
+    fill_by_priority,
+    merge_tallies,
+    overlap_report,
+    overlap_tallies,
+    seam_report,
+    tally,
+    tally_stats,
+)
 
 NAN = np.nan
 
@@ -77,3 +87,50 @@ def test_a_gap_is_not_a_seam():
     second = layer([[NAN, NAN, 100]])
     _, provenance = fill_by_priority([best, second])
     assert seam_report(provenance, [best, second]) == []
+
+
+def test_merged_tallies_give_the_statistics_of_all_the_differences_together():
+    random = np.random.default_rng(7)
+    # Three pieces with different offsets and spreads, one of them lopsided.
+    pieces = [
+        random.normal(0.03, 0.08, 4000),
+        random.normal(-0.4, 0.5, 900),
+        np.abs(random.normal(0, 2.0, 300)),
+    ]
+    merged = None
+    for piece in pieces:
+        merged = merge_tallies(merged, tally(piece))
+    together, exact = tally_stats(merged), difference_stats(np.concatenate(pieces))
+    assert together["samples"] == exact["samples"]
+    # Kept exactly.
+    assert together["mean"] == pytest.approx(exact["mean"], abs=1e-3)
+    assert together["rms"] == pytest.approx(exact["rms"], abs=1e-3)
+    assert together["maxAbs"] == exact["maxAbs"]
+    # Counted per centimeter.
+    assert together["median"] == pytest.approx(exact["median"], abs=0.006)
+    assert together["p95Abs"] == pytest.approx(exact["p95Abs"], abs=0.011)
+
+
+def test_a_tally_survives_missing_values_and_being_alone():
+    assert tally(np.array([NAN])) is None
+    one = tally(np.array([0.1, NAN, 0.1, -0.3]))
+    assert merge_tallies(None, one) == one and merge_tallies(one, None) == one
+    assert tally_stats(one)["median"] == 0.1 and tally_stats(one)["maxAbs"] == 0.3
+
+
+def test_a_difference_too_large_for_the_tally_is_still_counted():
+    stats = tally_stats(merge_tallies(tally(np.array([0.0, 0.0, 0.0])), tally(np.array([-75.0]))))
+    assert stats["samples"] == 4 and stats["maxAbs"] == 75.0 and stats["median"] == 0.0
+
+
+def test_overlap_tallies_agree_with_the_overlap_report():
+    # Snow under the second flight: no offset low down, one meter up high.
+    ground = np.repeat(np.linspace(2000, 3000, 200, dtype=np.float32)[None, :], 60, axis=0)
+    snow = np.where(ground >= 2750, 1.0, 0.0).astype(np.float32)
+    second = ground + snow
+    second[:, :10] = NAN
+    tallies, report = overlap_tallies(ground, second), overlap_report(ground, second)
+    assert tally_stats(tallies["all"])["samples"] == report["samples"]
+    assert tally_stats(tallies["byElevation"]["2750"])["median"] == 1.0
+    assert tally_stats(tallies["byElevation"]["2500"])["median"] == 0.0
+    assert overlap_tallies(ground, np.full_like(ground, NAN)) is None
