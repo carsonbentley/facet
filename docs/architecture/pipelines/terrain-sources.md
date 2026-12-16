@@ -1,6 +1,6 @@
 # Terrain sources: the Wasatch box and its lidar
 
-What ground Facet covers, and which survey supplies each part of it. This is the first input to the terrain pipeline ([ADR 005](../../adr/005-terrain-source-and-pipeline.md)): the mosaic stage reads the source list described here to know what to download.
+What ground Facet covers, and which survey supplies each part of it. The stage that uses it is the [terrain mosaic](terrain-mosaic.md). This is the first input to the terrain pipeline ([ADR 005](../../adr/005-terrain-source-and-pipeline.md)): the mosaic stage reads the source list described here to know what to download.
 
 - **Surveyed on:** 2026-12-16
 - **Script:** [`pipeline/sources/survey_lidar.py`](../../../pipeline/sources/survey_lidar.py)

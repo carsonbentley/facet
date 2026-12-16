@@ -28,6 +28,12 @@ Docs: every relative link in the Markdown files must resolve.
 node scripts/check-links.mjs
 ```
 
+Pipeline: the arithmetic of the terrain pipeline, on small made-up grids.
+
+```sh
+python -m pytest pipeline/mosaic
+```
+
 Client: formatting, type check, production build and the render test.
 
 ```sh
