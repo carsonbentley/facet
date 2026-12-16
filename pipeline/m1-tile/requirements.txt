@@ -1,3 +1,0 @@
-# For cut_tile.py. rasterio brings its own copy of GDAL.
-numpy>=2.0
-rasterio>=1.5
