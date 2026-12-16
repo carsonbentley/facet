@@ -1,0 +1,203 @@
+{
+  "description": "Written by pipeline/mosaic/mosaic.py. Heights are meters, NAVD88.",
+  "area": {
+    "name": "alta-seam",
+    "west": 443000,
+    "south": 4493000,
+    "east": 447000,
+    "north": 4497000
+  },
+  "crs": "EPSG:26912",
+  "samples": 16000000,
+  "minHeight": 2485.03,
+  "maxHeight": 3393.09,
+  "uncoveredSamples": 0,
+  "sources": [
+    {
+      "number": 1,
+      "project": "NV_USFSR4_D23",
+      "flown": [
+        "2023-07-26",
+        "2023-09-13"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataShare": 0.2916,
+      "suppliesShare": 0.2916
+    },
+    {
+      "number": 2,
+      "project": "UT_StatewideNCentral_2020_A20",
+      "flown": [
+        "2020-04-27",
+        "2020-08-04"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataShare": 0.7084,
+      "suppliesShare": 0.7083
+    },
+    {
+      "number": 3,
+      "project": "UT_Central_QL1_B1_2018",
+      "flown": [
+        "2018-08-10",
+        "2018-08-25"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataShare": 0.329,
+      "suppliesShare": 0.0
+    }
+  ],
+  "seams": [
+    {
+      "between": [
+        1,
+        2
+      ],
+      "seamSamples": 5932,
+      "unmeasured": 4327,
+      "step": {
+        "samples": 1605,
+        "median": 0.134,
+        "mean": 0.132,
+        "rms": 0.691,
+        "p95Abs": 1.084,
+        "maxAbs": 8.974
+      },
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_StatewideNCentral_2020_A20"
+      ]
+    },
+    {
+      "between": [
+        1,
+        3
+      ],
+      "seamSamples": 1293,
+      "unmeasured": 0,
+      "step": {
+        "samples": 1293,
+        "median": 0.033,
+        "mean": 0.035,
+        "rms": 0.398,
+        "p95Abs": 0.385,
+        "maxAbs": 5.55
+      },
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_Central_QL1_B1_2018"
+      ]
+    },
+    {
+      "between": [
+        2,
+        3
+      ],
+      "seamSamples": 864,
+      "unmeasured": 0,
+      "step": {
+        "samples": 864,
+        "median": -0.037,
+        "mean": -0.031,
+        "rms": 0.167,
+        "p95Abs": 0.235,
+        "maxAbs": 2.922
+      },
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_Central_QL1_B1_2018"
+      ]
+    }
+  ],
+  "overlaps": [
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_StatewideNCentral_2020_A20",
+      "secondMinusFirst": {
+        "samples": 965,
+        "median": 0.154,
+        "mean": 0.151,
+        "rms": 0.642,
+        "p95Abs": 1.179,
+        "maxAbs": 8.974,
+        "byElevation": []
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_Central_QL1_B1_2018",
+      "secondMinusFirst": {
+        "samples": 4666025,
+        "median": 0.062,
+        "mean": 0.052,
+        "rms": 0.428,
+        "p95Abs": 0.361,
+        "maxAbs": 54.175,
+        "byElevation": [
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 1854227,
+            "median": 0.076
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 2091997,
+            "median": 0.053
+          },
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 718049,
+            "median": 0.052
+          },
+          {
+            "from": 3250,
+            "to": 3500,
+            "samples": 1752,
+            "median": 0.029
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_Central_QL1_B1_2018",
+      "secondMinusFirst": {
+        "samples": 597845,
+        "median": -0.022,
+        "mean": -0.045,
+        "rms": 0.24,
+        "p95Abs": 0.339,
+        "maxAbs": 8.868,
+        "byElevation": [
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 286282,
+            "median": -0.017
+          },
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 300674,
+            "median": -0.03
+          },
+          {
+            "from": 3250,
+            "to": 3500,
+            "samples": 10889,
+            "median": -0.0
+          }
+        ]
+      }
+    }
+  ]
+}

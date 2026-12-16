@@ -192,7 +192,10 @@ def read_mask(file: dict) -> np.ndarray | None:
     # Without this GDAL lists the bucket folder first, which S3 refuses.
     covered = np.zeros((height, width), dtype=bool)
     # Without this GDAL lists the bucket folder first, which S3 refuses.
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open(file["url"]) as source:
+    with (
+        rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"),
+        rasterio.open(file["url"]) as source,
+    ):
         if source.crs.to_epsg() not in (26912, 6341):  # NAD83 and NAD83(2011), UTM 12N
             return None
         # The part of the cell's window the file holds, snapped to the 40 m grid.
