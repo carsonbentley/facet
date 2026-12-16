@@ -1,0 +1,2380 @@
+{
+  "description": "Which USGS 3DEP 1 m lidar covers the Wasatch box, measured from the data at 40 m. Written by pipeline/sources/survey_lidar.py.",
+  "crs": "EPSG:26912",
+  "box": {
+    "west": 418000,
+    "east": 466000,
+    "south": 4465000,
+    "north": 4588000
+  },
+  "boxSquareKm": 5904,
+  "gapSquareKm": 0.6,
+  "resorts": {
+    "Powder Mountain": {
+      "easting": 434700,
+      "northing": 4581100
+    },
+    "Nordic Valley": {
+      "easting": 427600,
+      "northing": 4573500
+    },
+    "Snowbasin": {
+      "easting": 428200,
+      "northing": 4563100
+    },
+    "Woodward Park City": {
+      "easting": 450600,
+      "northing": 4510600
+    },
+    "Park City Mountain": {
+      "easting": 457100,
+      "northing": 4500100
+    },
+    "Deer Valley": {
+      "easting": 459600,
+      "northing": 4498600
+    },
+    "Solitude": {
+      "easting": 449900,
+      "northing": 4496700
+    },
+    "Brighton": {
+      "easting": 450700,
+      "northing": 4494300
+    },
+    "Alta": {
+      "easting": 446000,
+      "northing": 4493200
+    },
+    "Snowbird": {
+      "easting": 444400,
+      "northing": 4492500
+    },
+    "Sundance": {
+      "easting": 450100,
+      "northing": 4471500
+    }
+  },
+  "projects": [
+    {
+      "project": "UT_2023SaltLakeCo_C24",
+      "priority": 1,
+      "flown": [
+        "2023-10-07",
+        "2023-11-05"
+      ],
+      "files": 17,
+      "coversSquareKm": 711,
+      "suppliesSquareKm": 711
+    },
+    {
+      "project": "NV_USFSR4_D23",
+      "priority": 2,
+      "flown": [
+        "2023-07-26",
+        "2023-09-13"
+      ],
+      "files": 19,
+      "coversSquareKm": 834,
+      "suppliesSquareKm": 727
+    },
+    {
+      "project": "UT_StatewideNCentral_2020_A20",
+      "priority": 3,
+      "flown": [
+        "2020-04-27",
+        "2020-08-04"
+      ],
+      "files": 43,
+      "coversSquareKm": 2285,
+      "suppliesSquareKm": 2275
+    },
+    {
+      "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+      "priority": 4,
+      "flown": [
+        "2020-08-08",
+        "2020-11-20"
+      ],
+      "files": 18,
+      "coversSquareKm": 879,
+      "suppliesSquareKm": 869
+    },
+    {
+      "project": "UT_FEMAHQ_2018_D18",
+      "priority": 5,
+      "flown": [
+        "2018-04-21",
+        "2018-10-15"
+      ],
+      "files": 12,
+      "coversSquareKm": 521,
+      "suppliesSquareKm": 293
+    },
+    {
+      "project": "UT_Central_QL1_B1_2018",
+      "priority": 6,
+      "flown": [
+        "2018-08-10",
+        "2018-08-25"
+      ],
+      "files": 12,
+      "coversSquareKm": 459,
+      "suppliesSquareKm": 33
+    },
+    {
+      "project": "UT_Central_QL1_B2_2018",
+      "priority": 7,
+      "flown": [
+        "2018-06-05",
+        "2018-09-03"
+      ],
+      "files": 6,
+      "coversSquareKm": 23,
+      "suppliesSquareKm": 16
+    },
+    {
+      "project": "UT_Northern_QL1_2018",
+      "priority": 8,
+      "flown": [
+        "2018-04-25",
+        "2018-08-03"
+      ],
+      "files": 13,
+      "coversSquareKm": 214,
+      "suppliesSquareKm": 206
+    },
+    {
+      "project": "UT_GreatSaltLakeQL1_2016",
+      "priority": 9,
+      "flown": [
+        "2016-09-03",
+        "2016-11-18"
+      ],
+      "files": 9,
+      "coversSquareKm": 123,
+      "suppliesSquareKm": 122
+    },
+    {
+      "project": "UT_GreatSaltLakeQL2_2016",
+      "priority": 10,
+      "flown": [
+        "2016-09-03",
+        "2016-11-18"
+      ],
+      "files": 7,
+      "coversSquareKm": 92,
+      "suppliesSquareKm": 0
+    },
+    {
+      "project": "UT_BearLake_Cache_2016",
+      "priority": 11,
+      "flown": [
+        "2016-09-20",
+        "2017-10-27"
+      ],
+      "files": 7,
+      "coversSquareKm": 209,
+      "suppliesSquareKm": 201
+    },
+    {
+      "project": "UT_Wasatch_L5_2014",
+      "priority": 12,
+      "flown": [
+        "2013-10-18",
+        "2014-05-31"
+      ],
+      "files": 2,
+      "coversSquareKm": 43,
+      "suppliesSquareKm": 10
+    },
+    {
+      "project": "UT_Wasatch_L4_2013",
+      "priority": 13,
+      "flown": [
+        "2013-10-18",
+        "2014-03-22"
+      ],
+      "files": 19,
+      "coversSquareKm": 788,
+      "suppliesSquareKm": 82
+    },
+    {
+      "project": "UT_Wasatch_L3_2013",
+      "priority": 14,
+      "flown": [
+        "2013-11-08",
+        "2013-12-01"
+      ],
+      "files": 9,
+      "coversSquareKm": 283,
+      "suppliesSquareKm": 198
+    },
+    {
+      "project": "UT_Area1WasatchFault_2013",
+      "priority": 15,
+      "flown": [
+        "2013-10-18",
+        "2013-11-11"
+      ],
+      "files": 9,
+      "coversSquareKm": 177,
+      "suppliesSquareKm": 160
+    }
+  ],
+  "cells": [
+    {
+      "cell": "x41y447",
+      "west": 418000,
+      "south": 4465000,
+      "east": 420000,
+      "north": 4470000,
+      "squareKm": 10.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_Central_QL1_B2_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B2_2018/TIFF/USGS_one_meter_x41y447_UT_Central_QL1_B2_2018.tif",
+          "coversSquareKm": 1.7,
+          "suppliesSquareKm": 1.7
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x41y447_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 8.5,
+          "suppliesSquareKm": 8.3
+        }
+      ]
+    },
+    {
+      "cell": "x41y448",
+      "west": 418000,
+      "south": 4470000,
+      "east": 420000,
+      "north": 4480000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x41y448_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 10.2,
+          "suppliesSquareKm": 10.2
+        },
+        {
+          "project": "UT_Central_QL1_B2_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B2_2018/TIFF/USGS_one_meter_x41y448_UT_Central_QL1_B2_2018.tif",
+          "coversSquareKm": 4.7,
+          "suppliesSquareKm": 0.9
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x41y448_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x41y448_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 15.9,
+          "suppliesSquareKm": 8.8
+        }
+      ]
+    },
+    {
+      "cell": "x41y449",
+      "west": 418000,
+      "south": 4480000,
+      "east": 420000,
+      "north": 4490000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x41y449_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 20.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x41y449_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x41y450",
+      "west": 418000,
+      "south": 4490000,
+      "east": 420000,
+      "north": 4500000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x41y450_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 20.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x41y450_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x41y451",
+      "west": 418000,
+      "south": 4500000,
+      "east": 420000,
+      "north": 4510000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x41y451_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 20.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x41y451_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x41y452",
+      "west": 418000,
+      "south": 4510000,
+      "east": 420000,
+      "north": 4520000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x41y452_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 20.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x41y452_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x41y453",
+      "west": 418000,
+      "south": 4520000,
+      "east": 420000,
+      "north": 4530000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x41y453_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 4.2,
+          "suppliesSquareKm": 4.2
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x41y453_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 16.0,
+          "suppliesSquareKm": 15.8
+        },
+        {
+          "project": "UT_GreatSaltLakeQL2_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL2_2016/TIFF/USGS_one_meter_x41y453_UT_GreatSaltLakeQL2_2016.tif",
+          "coversSquareKm": 16.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x41y453_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 4.2,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x41y454",
+      "west": 418000,
+      "south": 4530000,
+      "east": 420000,
+      "north": 4540000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x41y454_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 0.2,
+          "suppliesSquareKm": 0.2
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x41y454_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 19.7,
+          "suppliesSquareKm": 19.6
+        },
+        {
+          "project": "UT_GreatSaltLakeQL2_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL2_2016/TIFF/USGS_one_meter_x41y454_UT_GreatSaltLakeQL2_2016.tif",
+          "coversSquareKm": 19.9,
+          "suppliesSquareKm": 0.2
+        }
+      ]
+    },
+    {
+      "cell": "x41y455",
+      "west": 418000,
+      "south": 4540000,
+      "east": 420000,
+      "north": 4550000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x41y455_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 19.2,
+          "suppliesSquareKm": 19.2
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x41y455_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 1.0,
+          "suppliesSquareKm": 0.8
+        },
+        {
+          "project": "UT_GreatSaltLakeQL2_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL2_2016/TIFF/USGS_one_meter_x41y455_UT_GreatSaltLakeQL2_2016.tif",
+          "coversSquareKm": 1.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x41y456",
+      "west": 418000,
+      "south": 4550000,
+      "east": 420000,
+      "north": 4560000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x41y456_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 20.0,
+          "suppliesSquareKm": 20.0
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x41y456_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 0.5,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x41y457",
+      "west": 418000,
+      "south": 4560000,
+      "east": 420000,
+      "north": 4570000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x41y457_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 14.3,
+          "suppliesSquareKm": 14.3
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x41y457_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 7.4,
+          "suppliesSquareKm": 5.7
+        }
+      ]
+    },
+    {
+      "cell": "x41y458",
+      "west": 418000,
+      "south": 4570000,
+      "east": 420000,
+      "north": 4580000,
+      "squareKm": 20.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x41y458_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 9.2,
+          "suppliesSquareKm": 9.2
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x41y458_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_GreatSaltLakeQL2_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL2_2016/TIFF/USGS_one_meter_x41y458_UT_GreatSaltLakeQL2_2016.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x41y458_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 11.7,
+          "suppliesSquareKm": 10.8
+        }
+      ]
+    },
+    {
+      "cell": "x41y459",
+      "west": 418000,
+      "south": 4580000,
+      "east": 420000,
+      "north": 4588000,
+      "squareKm": 16.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x41y459_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 12.7,
+          "suppliesSquareKm": 12.7
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x41y459_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 4.4,
+          "suppliesSquareKm": 3.3
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x41y459_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_GreatSaltLakeQL2_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL2_2016/TIFF/USGS_one_meter_x41y459_UT_GreatSaltLakeQL2_2016.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_BearLake_Cache_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_BearLake_Cache_2016/TIFF/USGS_one_meter_x41y459_UT_BearLake_Cache_2016.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x41y459_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x42y447",
+      "west": 420000,
+      "south": 4465000,
+      "east": 430000,
+      "north": 4470000,
+      "squareKm": 50.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_Central_QL1_B2_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B2_2018/TIFF/USGS_one_meter_x42y447_UT_Central_QL1_B2_2018.tif",
+          "coversSquareKm": 0.1,
+          "suppliesSquareKm": 0.1
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x42y447_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 24.2,
+          "suppliesSquareKm": 24.2
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x42y447_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 37.5,
+          "suppliesSquareKm": 25.7
+        }
+      ]
+    },
+    {
+      "cell": "x42y448",
+      "west": 420000,
+      "south": 4470000,
+      "east": 430000,
+      "north": 4480000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x42y448_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 10.9,
+          "suppliesSquareKm": 10.9
+        },
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x42y448_NV_USFSR4_D23.tif",
+          "coversSquareKm": 11.3,
+          "suppliesSquareKm": 10.8
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x42y448_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x42y448_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 78.3
+        }
+      ]
+    },
+    {
+      "cell": "x42y449",
+      "west": 420000,
+      "south": 4480000,
+      "east": 430000,
+      "north": 4490000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x42y449_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 96.7,
+          "suppliesSquareKm": 96.7
+        },
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x42y449_NV_USFSR4_D23.tif",
+          "coversSquareKm": 30.0,
+          "suppliesSquareKm": 3.3
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x42y449_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x42y450",
+      "west": 420000,
+      "south": 4490000,
+      "east": 430000,
+      "north": 4500000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x42y450_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x42y450_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x42y451",
+      "west": 420000,
+      "south": 4500000,
+      "east": 430000,
+      "north": 4510000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x42y451_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x42y451_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x42y452",
+      "west": 420000,
+      "south": 4510000,
+      "east": 430000,
+      "north": 4520000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x42y452_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 96.5,
+          "suppliesSquareKm": 96.5
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x42y452_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 3.5
+        }
+      ]
+    },
+    {
+      "cell": "x42y453",
+      "west": 420000,
+      "south": 4520000,
+      "east": 430000,
+      "north": 4530000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x42y453_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 1.6,
+          "suppliesSquareKm": 1.6
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x42y453_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 4.6,
+          "suppliesSquareKm": 4.6
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x42y453_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 26.8,
+          "suppliesSquareKm": 26.8
+        },
+        {
+          "project": "UT_GreatSaltLakeQL2_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL2_2016/TIFF/USGS_one_meter_x42y453_UT_GreatSaltLakeQL2_2016.tif",
+          "coversSquareKm": 26.8,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x42y453_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 70.4,
+          "suppliesSquareKm": 67.0
+        }
+      ]
+    },
+    {
+      "cell": "x42y454",
+      "west": 420000,
+      "south": 4530000,
+      "east": 430000,
+      "north": 4540000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x42y454_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 26.0,
+          "suppliesSquareKm": 26.0
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x42y454_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 12.2,
+          "suppliesSquareKm": 12.2
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x42y454_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 28.0,
+          "suppliesSquareKm": 27.3
+        },
+        {
+          "project": "UT_GreatSaltLakeQL2_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL2_2016/TIFF/USGS_one_meter_x42y454_UT_GreatSaltLakeQL2_2016.tif",
+          "coversSquareKm": 28.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x42y454_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 9.1,
+          "suppliesSquareKm": 7.2
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x42y454_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 31.3,
+          "suppliesSquareKm": 27.4
+        }
+      ]
+    },
+    {
+      "cell": "x42y455",
+      "west": 420000,
+      "south": 4540000,
+      "east": 430000,
+      "north": 4550000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x42y455_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 44.7,
+          "suppliesSquareKm": 44.7
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x42y455_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 22.7,
+          "suppliesSquareKm": 22.7
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x42y455_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 34.9,
+          "suppliesSquareKm": 32.6
+        }
+      ]
+    },
+    {
+      "cell": "x42y456",
+      "west": 420000,
+      "south": 4550000,
+      "east": 430000,
+      "north": 4560000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x42y456_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 51.9,
+          "suppliesSquareKm": 51.9
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x42y456_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 18.8,
+          "suppliesSquareKm": 18.8
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x42y456_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 34.7,
+          "suppliesSquareKm": 29.3
+        }
+      ]
+    },
+    {
+      "cell": "x42y457",
+      "west": 420000,
+      "south": 4560000,
+      "east": 430000,
+      "north": 4570000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x42y457_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 64.5,
+          "suppliesSquareKm": 64.5
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x42y457_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 3.4,
+          "suppliesSquareKm": 2.8
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x42y457_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 33.9,
+          "suppliesSquareKm": 32.6
+        }
+      ]
+    },
+    {
+      "cell": "x42y458",
+      "west": 420000,
+      "south": 4570000,
+      "east": 430000,
+      "north": 4580000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x42y458_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 50.9,
+          "suppliesSquareKm": 50.9
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x42y458_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 28.9,
+          "suppliesSquareKm": 27.3
+        },
+        {
+          "project": "UT_Area1WasatchFault_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Area1WasatchFault_2013/TIFF/USGS_one_meter_x42y458_UT_Area1WasatchFault_2013.tif",
+          "coversSquareKm": 23.1,
+          "suppliesSquareKm": 21.8
+        }
+      ]
+    },
+    {
+      "cell": "x42y459",
+      "west": 420000,
+      "south": 4580000,
+      "east": 430000,
+      "north": 4588000,
+      "squareKm": 80.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x42y459_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 55.8,
+          "suppliesSquareKm": 55.8
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x42y459_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 26.7,
+          "suppliesSquareKm": 24.2
+        }
+      ]
+    },
+    {
+      "cell": "x43y447",
+      "west": 430000,
+      "south": 4465000,
+      "east": 440000,
+      "north": 4470000,
+      "squareKm": 50.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x43y447_NV_USFSR4_D23.tif",
+          "coversSquareKm": 4.9,
+          "suppliesSquareKm": 4.9
+        },
+        {
+          "project": "UT_GreatSaltLakeQL1_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_GreatSaltLakeQL1_2016/TIFF/USGS_one_meter_x43y447_UT_GreatSaltLakeQL1_2016.tif",
+          "coversSquareKm": 7.2,
+          "suppliesSquareKm": 7.2
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x43y447_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 48.3,
+          "suppliesSquareKm": 37.9
+        }
+      ]
+    },
+    {
+      "cell": "x43y448",
+      "west": 430000,
+      "south": 4470000,
+      "east": 440000,
+      "north": 4480000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x43y448_NV_USFSR4_D23.tif",
+          "coversSquareKm": 52.0,
+          "suppliesSquareKm": 52.0
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x43y448_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 17.1,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L5_2014",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L5_2014/TIFF/USGS_one_meter_x43y448_UT_Wasatch_L5_2014.tif",
+          "coversSquareKm": 31.9,
+          "suppliesSquareKm": 9.6
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x43y448_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x43y448_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 52.0,
+          "suppliesSquareKm": 38.5
+        }
+      ]
+    },
+    {
+      "cell": "x43y449",
+      "west": 430000,
+      "south": 4480000,
+      "east": 440000,
+      "north": 4490000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.6,
+      "gapBounds": {
+        "west": 430960,
+        "east": 440000,
+        "south": 4488480,
+        "north": 4490000
+      },
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x43y449_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 23.3,
+          "suppliesSquareKm": 23.3
+        },
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x43y449_NV_USFSR4_D23.tif",
+          "coversSquareKm": 78.5,
+          "suppliesSquareKm": 57.8
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y449_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 18.6,
+          "suppliesSquareKm": 17.7
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x43y449_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 38.3,
+          "suppliesSquareKm": 0.3
+        },
+        {
+          "project": "UT_Wasatch_L5_2014",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L5_2014/TIFF/USGS_one_meter_x43y449_UT_Wasatch_L5_2014.tif",
+          "coversSquareKm": 11.5,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x43y449_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 33.4,
+          "suppliesSquareKm": 0.1
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x43y449_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x43y450",
+      "west": 430000,
+      "south": 4490000,
+      "east": 440000,
+      "north": 4500000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x43y450_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 45.3,
+          "suppliesSquareKm": 45.3
+        },
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x43y450_NV_USFSR4_D23.tif",
+          "coversSquareKm": 21.4,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y450_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 57.4,
+          "suppliesSquareKm": 54.7
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x43y450_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 46.7,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x43y451",
+      "west": 430000,
+      "south": 4500000,
+      "east": 440000,
+      "north": 4510000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x43y451_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 68.3,
+          "suppliesSquareKm": 68.3
+        },
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x43y451_NV_USFSR4_D23.tif",
+          "coversSquareKm": 37.6,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y451_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 33.9,
+          "suppliesSquareKm": 31.7
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x43y451_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 67.2,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x43y452",
+      "west": 430000,
+      "south": 4510000,
+      "east": 440000,
+      "north": 4520000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x43y452_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 68.8,
+          "suppliesSquareKm": 68.8
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y452_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 33.4,
+          "suppliesSquareKm": 31.2
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x43y452_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 67.7,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x43y453",
+      "west": 430000,
+      "south": 4520000,
+      "east": 440000,
+      "north": 4530000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_2023SaltLakeCo_C24",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_2023SaltLakeCo_C24/TIFF/USGS_1M_12_x43y453_UT_2023SaltLakeCo_C24.tif",
+          "coversSquareKm": 5.2,
+          "suppliesSquareKm": 5.2
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y453_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 91.7,
+          "suppliesSquareKm": 90.6
+        },
+        {
+          "project": "UT_Wasatch_L4_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x43y453_UT_Wasatch_L4_2013.tif",
+          "coversSquareKm": 9.5,
+          "suppliesSquareKm": 4.3
+        }
+      ]
+    },
+    {
+      "cell": "x43y454",
+      "west": 430000,
+      "south": 4530000,
+      "east": 440000,
+      "north": 4540000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y454_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x43y455",
+      "west": 430000,
+      "south": 4540000,
+      "east": 440000,
+      "north": 4550000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y455_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x43y456",
+      "west": 430000,
+      "south": 4550000,
+      "east": 440000,
+      "north": 4560000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y456_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x43y456_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x43y457",
+      "west": 430000,
+      "south": 4560000,
+      "east": 440000,
+      "north": 4570000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y457_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 34.4,
+          "suppliesSquareKm": 34.4
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x43y457_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 0.2,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_BearLake_Cache_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_BearLake_Cache_2016/TIFF/USGS_one_meter_x43y457_UT_BearLake_Cache_2016.tif",
+          "coversSquareKm": 68.0,
+          "suppliesSquareKm": 65.5
+        }
+      ]
+    },
+    {
+      "cell": "x43y458",
+      "west": 430000,
+      "south": 4570000,
+      "east": 440000,
+      "north": 4580000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y458_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 23.6,
+          "suppliesSquareKm": 23.6
+        },
+        {
+          "project": "UT_BearLake_Cache_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_BearLake_Cache_2016/TIFF/USGS_one_meter_x43y458_UT_BearLake_Cache_2016.tif",
+          "coversSquareKm": 77.5,
+          "suppliesSquareKm": 76.4
+        }
+      ]
+    },
+    {
+      "cell": "x43y459",
+      "west": 430000,
+      "south": 4580000,
+      "east": 440000,
+      "north": 4588000,
+      "squareKm": 80.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x43y459_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 7.2,
+          "suppliesSquareKm": 7.2
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x43y459_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 30.1,
+          "suppliesSquareKm": 30.1
+        },
+        {
+          "project": "UT_Northern_QL1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Northern_QL1_2018/TIFF/USGS_one_meter_x43y459_UT_Northern_QL1_2018.tif",
+          "coversSquareKm": 34.2,
+          "suppliesSquareKm": 32.1
+        },
+        {
+          "project": "UT_BearLake_Cache_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_BearLake_Cache_2016/TIFF/USGS_one_meter_x43y459_UT_BearLake_Cache_2016.tif",
+          "coversSquareKm": 12.0,
+          "suppliesSquareKm": 10.7
+        }
+      ]
+    },
+    {
+      "cell": "x44y447",
+      "west": 440000,
+      "south": 4465000,
+      "east": 450000,
+      "north": 4470000,
+      "squareKm": 50.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x44y447_NV_USFSR4_D23.tif",
+          "coversSquareKm": 49.5,
+          "suppliesSquareKm": 49.5
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x44y447_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 22.8,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x44y447_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 16.8,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Central_QL1_B2_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B2_2018/TIFF/USGS_one_meter_x44y447_UT_Central_QL1_B2_2018.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x44y447_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 19.0,
+          "suppliesSquareKm": 0.5
+        }
+      ]
+    },
+    {
+      "cell": "x44y448",
+      "west": 440000,
+      "south": 4470000,
+      "east": 450000,
+      "north": 4480000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x44y448_NV_USFSR4_D23.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x44y448_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 9.6,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x44y448_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 90.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_Wasatch_L3_2013",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L3_2013/TIFF/USGS_one_meter_x44y448_UT_Wasatch_L3_2013.tif",
+          "coversSquareKm": 1.6,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y449",
+      "west": 440000,
+      "south": 4480000,
+      "east": 450000,
+      "north": 4490000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x44y449_NV_USFSR4_D23.tif",
+          "coversSquareKm": 96.4,
+          "suppliesSquareKm": 96.4
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y449_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 3.7,
+          "suppliesSquareKm": 3.6
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x44y449_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 96.8,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y450",
+      "west": 440000,
+      "south": 4490000,
+      "east": 450000,
+      "north": 4500000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x44y450_NV_USFSR4_D23.tif",
+          "coversSquareKm": 38.4,
+          "suppliesSquareKm": 38.4
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y450_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 61.9,
+          "suppliesSquareKm": 61.6
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x44y450_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 41.8,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y451",
+      "west": 440000,
+      "south": 4500000,
+      "east": 450000,
+      "north": 4510000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x44y451_NV_USFSR4_D23.tif",
+          "coversSquareKm": 0.7,
+          "suppliesSquareKm": 0.7
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y451_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 99.4,
+          "suppliesSquareKm": 99.3
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x44y451_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 1.3,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y452",
+      "west": 440000,
+      "south": 4510000,
+      "east": 450000,
+      "north": 4520000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y452_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y453",
+      "west": 440000,
+      "south": 4520000,
+      "east": 450000,
+      "north": 4530000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y453_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y454",
+      "west": 440000,
+      "south": 4530000,
+      "east": 450000,
+      "north": 4540000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y454_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y455",
+      "west": 440000,
+      "south": 4540000,
+      "east": 450000,
+      "north": 4550000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y455_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x44y456",
+      "west": 440000,
+      "south": 4550000,
+      "east": 450000,
+      "north": 4560000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y456_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 84.8,
+          "suppliesSquareKm": 84.8
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x44y456_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 18.0,
+          "suppliesSquareKm": 15.2
+        }
+      ]
+    },
+    {
+      "cell": "x44y457",
+      "west": 440000,
+      "south": 4560000,
+      "east": 450000,
+      "north": 4570000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x44y457_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 0.7,
+          "suppliesSquareKm": 0.7
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x44y457_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 80.6,
+          "suppliesSquareKm": 80.0
+        },
+        {
+          "project": "UT_BearLake_Cache_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_BearLake_Cache_2016/TIFF/USGS_one_meter_x44y457_UT_BearLake_Cache_2016.tif",
+          "coversSquareKm": 20.5,
+          "suppliesSquareKm": 19.3
+        }
+      ]
+    },
+    {
+      "cell": "x44y458",
+      "west": 440000,
+      "south": 4570000,
+      "east": 450000,
+      "north": 4580000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x44y458_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 73.2,
+          "suppliesSquareKm": 73.2
+        },
+        {
+          "project": "UT_BearLake_Cache_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_BearLake_Cache_2016/TIFF/USGS_one_meter_x44y458_UT_BearLake_Cache_2016.tif",
+          "coversSquareKm": 28.0,
+          "suppliesSquareKm": 26.8
+        }
+      ]
+    },
+    {
+      "cell": "x44y459",
+      "west": 440000,
+      "south": 4580000,
+      "east": 450000,
+      "north": 4588000,
+      "squareKm": 80.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x44y459_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 77.7,
+          "suppliesSquareKm": 77.7
+        },
+        {
+          "project": "UT_BearLake_Cache_2016",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_BearLake_Cache_2016/TIFF/USGS_one_meter_x44y459_UT_BearLake_Cache_2016.tif",
+          "coversSquareKm": 2.7,
+          "suppliesSquareKm": 2.3
+        }
+      ]
+    },
+    {
+      "cell": "x45y447",
+      "west": 450000,
+      "south": 4465000,
+      "east": 460000,
+      "north": 4470000,
+      "squareKm": 50.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x45y447_NV_USFSR4_D23.tif",
+          "coversSquareKm": 23.0,
+          "suppliesSquareKm": 23.0
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x45y447_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 36.4,
+          "suppliesSquareKm": 14.3
+        },
+        {
+          "project": "UT_Central_QL1_B2_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B2_2018/TIFF/USGS_one_meter_x45y447_UT_Central_QL1_B2_2018.tif",
+          "coversSquareKm": 15.0,
+          "suppliesSquareKm": 12.7
+        }
+      ]
+    },
+    {
+      "cell": "x45y448",
+      "west": 450000,
+      "south": 4470000,
+      "east": 460000,
+      "north": 4480000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x45y448_NV_USFSR4_D23.tif",
+          "coversSquareKm": 72.3,
+          "suppliesSquareKm": 72.3
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x45y448_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 85.7,
+          "suppliesSquareKm": 27.7
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x45y448_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 15.3,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y449",
+      "west": 450000,
+      "south": 4480000,
+      "east": 460000,
+      "north": 4490000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x45y449_NV_USFSR4_D23.tif",
+          "coversSquareKm": 92.4,
+          "suppliesSquareKm": 92.4
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x45y449_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 70.3,
+          "suppliesSquareKm": 7.6
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x45y449_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 31.3,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y450",
+      "west": 450000,
+      "south": 4490000,
+      "east": 460000,
+      "north": 4500000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x45y450_NV_USFSR4_D23.tif",
+          "coversSquareKm": 88.2,
+          "suppliesSquareKm": 88.2
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x45y450_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 0.1,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x45y450_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 56.4,
+          "suppliesSquareKm": 10.3
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x45y450_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 45.6,
+          "suppliesSquareKm": 1.4
+        }
+      ]
+    },
+    {
+      "cell": "x45y451",
+      "west": 450000,
+      "south": 4500000,
+      "east": 460000,
+      "north": 4510000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x45y451_NV_USFSR4_D23.tif",
+          "coversSquareKm": 31.3,
+          "suppliesSquareKm": 31.3
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x45y451_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 39.4,
+          "suppliesSquareKm": 39.3
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x45y451_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 2.4,
+          "suppliesSquareKm": 2.4
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x45y451_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 59.7,
+          "suppliesSquareKm": 27.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y452",
+      "west": 450000,
+      "south": 4510000,
+      "east": 460000,
+      "north": 4520000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x45y452_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y453",
+      "west": 450000,
+      "south": 4520000,
+      "east": 460000,
+      "north": 4530000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x45y453_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y454",
+      "west": 450000,
+      "south": 4530000,
+      "east": 460000,
+      "north": 4540000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x45y454_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y455",
+      "west": 450000,
+      "south": 4540000,
+      "east": 460000,
+      "north": 4550000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x45y455_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x45y455_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 0.2,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y456",
+      "west": 450000,
+      "south": 4550000,
+      "east": 460000,
+      "north": 4560000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x45y456_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 34.2,
+          "suppliesSquareKm": 34.2
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x45y456_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 69.2,
+          "suppliesSquareKm": 65.8
+        }
+      ]
+    },
+    {
+      "cell": "x45y457",
+      "west": 450000,
+      "south": 4560000,
+      "east": 460000,
+      "north": 4570000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x45y457_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y458",
+      "west": 450000,
+      "south": 4570000,
+      "east": 460000,
+      "north": 4580000,
+      "squareKm": 100.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x45y458_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 100.0,
+          "suppliesSquareKm": 100.0
+        }
+      ]
+    },
+    {
+      "cell": "x45y459",
+      "west": 450000,
+      "south": 4580000,
+      "east": 460000,
+      "north": 4588000,
+      "squareKm": 80.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x45y459_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 80.0,
+          "suppliesSquareKm": 80.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y447",
+      "west": 460000,
+      "south": 4465000,
+      "east": 466000,
+      "north": 4470000,
+      "squareKm": 30.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x46y447_NV_USFSR4_D23.tif",
+          "coversSquareKm": 2.3,
+          "suppliesSquareKm": 2.3
+        },
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y447_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x46y447_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 29.0,
+          "suppliesSquareKm": 26.7
+        },
+        {
+          "project": "UT_Central_QL1_B2_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B2_2018/TIFF/USGS_one_meter_x46y447_UT_Central_QL1_B2_2018.tif",
+          "coversSquareKm": 1.3,
+          "suppliesSquareKm": 1.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y448",
+      "west": 460000,
+      "south": 4470000,
+      "east": 466000,
+      "north": 4480000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "NV_USFSR4_D23",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/NV_USFSR4_D23/TIFF/USGS_1M_12_x46y448_NV_USFSR4_D23.tif",
+          "coversSquareKm": 4.1,
+          "suppliesSquareKm": 4.1
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x46y448_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 55.9
+        }
+      ]
+    },
+    {
+      "cell": "x46y449",
+      "west": 460000,
+      "south": 4480000,
+      "east": 466000,
+      "north": 4490000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x46y449_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y450",
+      "west": 460000,
+      "south": 4490000,
+      "east": 466000,
+      "north": 4500000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y450_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x46y450_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y451",
+      "west": 460000,
+      "south": 4500000,
+      "east": 466000,
+      "north": 4510000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y451_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 27.9,
+          "suppliesSquareKm": 27.9
+        },
+        {
+          "project": "UT_FEMAHQ_2018_D18",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMAHQ_2018_D18/TIFF/USGS_1M_12_x46y451_UT_FEMAHQ_2018_D18.tif",
+          "coversSquareKm": 28.3,
+          "suppliesSquareKm": 27.7
+        },
+        {
+          "project": "UT_Central_QL1_B1_2018",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Central_QL1_B1_2018/TIFF/USGS_one_meter_x46y451_UT_Central_QL1_B1_2018.tif",
+          "coversSquareKm": 5.5,
+          "suppliesSquareKm": 4.4
+        }
+      ]
+    },
+    {
+      "cell": "x46y452",
+      "west": 460000,
+      "south": 4510000,
+      "east": 466000,
+      "north": 4520000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y452_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y453",
+      "west": 460000,
+      "south": 4520000,
+      "east": 466000,
+      "north": 4530000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y453_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y454",
+      "west": 460000,
+      "south": 4530000,
+      "east": 466000,
+      "north": 4540000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y454_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x46y454_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y455",
+      "west": 460000,
+      "south": 4540000,
+      "east": 466000,
+      "north": 4550000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y455_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 41.2,
+          "suppliesSquareKm": 41.2
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x46y455_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 21.3,
+          "suppliesSquareKm": 18.8
+        }
+      ]
+    },
+    {
+      "cell": "x46y456",
+      "west": 460000,
+      "south": 4550000,
+      "east": 466000,
+      "north": 4560000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_StatewideNCentral_2020_A20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_StatewideNCentral_2020_A20/TIFF/USGS_1M_12_x46y456_UT_StatewideNCentral_2020_A20.tif",
+          "coversSquareKm": 0.0,
+          "suppliesSquareKm": 0.0
+        },
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x46y456_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y457",
+      "west": 460000,
+      "south": 4560000,
+      "east": 466000,
+      "north": 4570000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x46y457_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y458",
+      "west": 460000,
+      "south": 4570000,
+      "east": 466000,
+      "north": 4580000,
+      "squareKm": 60.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x46y458_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 60.0,
+          "suppliesSquareKm": 60.0
+        }
+      ]
+    },
+    {
+      "cell": "x46y459",
+      "west": 460000,
+      "south": 4580000,
+      "east": 466000,
+      "north": 4588000,
+      "squareKm": 48.0,
+      "gapSquareKm": 0.0,
+      "gapBounds": null,
+      "sources": [
+        {
+          "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_FEMA_FS_FlamingGorge_2020_B20/TIFF/USGS_1M_12_x46y459_UT_FEMA_FS_FlamingGorge_2020_B20.tif",
+          "coversSquareKm": 48.0,
+          "suppliesSquareKm": 48.0
+        }
+      ]
+    }
+  ]
+}

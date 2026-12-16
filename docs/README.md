@@ -6,7 +6,7 @@ Facet is designed in the open. These docs are written before the code they descr
 | --- | --- |
 | `architecture/overview.md` | System context, design principles, subsystems and the files they exchange |
 | [`architecture/renderer/`](architecture/renderer/README.md) | The frame, coordinate systems and the M1 screenshot; level of detail, layers and shadows as they are built |
-| `architecture/pipelines/` | Terrain, resort, conditions and status-adapter pipelines |
+| [`architecture/pipelines/`](architecture/pipelines/terrain-sources.md) | Terrain, resort, conditions and status-adapter pipelines, starting with the Wasatch box and its lidar sources |
 | `architecture/scoring.md` | Powder score factors, weights and validation |
 | `adr/` | Architecture decision records, one file per decision |
 | [`benchmarks/`](benchmarks/tile-encoding.md) | Measurements that decisions rest on, starting with tile encoding and tile size |
