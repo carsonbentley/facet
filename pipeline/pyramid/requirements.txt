@@ -1,0 +1,6 @@
+# For pyramid.py, which also runs the mosaic stage. rasterio brings its own copy of GDAL.
+numpy>=2.0
+rasterio>=1.5
+brotli>=1.1
+# For the tests.
+pytest>=8

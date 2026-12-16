@@ -1,0 +1,130 @@
+{
+  "tile": "5/1/5.bin",
+  "level": 5,
+  "step": 0.05,
+  "samplesWithData": 21025,
+  "minHeight": 2448.589,
+  "maxHeight": 3381.991,
+  "mosaicHeights": [
+    {
+      "row": 272,
+      "column": 256,
+      "height": 2579.084
+    },
+    {
+      "row": 278,
+      "column": 300,
+      "height": 2809.627
+    },
+    {
+      "row": 284,
+      "column": 344,
+      "height": 2821.667
+    },
+    {
+      "row": 290,
+      "column": 388,
+      "height": 2951.558
+    },
+    {
+      "row": 297,
+      "column": 287,
+      "height": 2953.276
+    },
+    {
+      "row": 303,
+      "column": 331,
+      "height": 2686.518
+    },
+    {
+      "row": 309,
+      "column": 375,
+      "height": 2664.075
+    },
+    {
+      "row": 316,
+      "column": 274,
+      "height": 2841.946
+    },
+    {
+      "row": 322,
+      "column": 318,
+      "height": 2717.502
+    },
+    {
+      "row": 328,
+      "column": 362,
+      "height": 2842.972
+    },
+    {
+      "row": 335,
+      "column": 261,
+      "height": 2781.964
+    },
+    {
+      "row": 341,
+      "column": 305,
+      "height": 2838.109
+    },
+    {
+      "row": 347,
+      "column": 350,
+      "height": 3127.735
+    },
+    {
+      "row": 353,
+      "column": 394,
+      "height": 2892.786
+    },
+    {
+      "row": 360,
+      "column": 293,
+      "height": 3004.002
+    },
+    {
+      "row": 366,
+      "column": 337,
+      "height": 3137.178
+    },
+    {
+      "row": 372,
+      "column": 381,
+      "height": 2866.277
+    },
+    {
+      "row": 379,
+      "column": 280,
+      "height": 3203.709
+    },
+    {
+      "row": 385,
+      "column": 324,
+      "height": 2985.457
+    },
+    {
+      "row": 391,
+      "column": 368,
+      "height": 2661.501
+    },
+    {
+      "row": 398,
+      "column": 267,
+      "height": 3136.982
+    },
+    {
+      "row": 404,
+      "column": 311,
+      "height": 2710.333
+    },
+    {
+      "row": 410,
+      "column": 355,
+      "height": 2681.235
+    },
+    {
+      "row": 416,
+      "column": 400,
+      "height": 2751.085
+    }
+  ]
+}

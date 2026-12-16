@@ -31,10 +31,10 @@ node scripts/check-links.mjs
 Pipeline: the arithmetic of the terrain pipeline, on small made-up grids.
 
 ```sh
-python -m pytest pipeline/mosaic
+python -m pytest pipeline/mosaic pipeline/pyramid
 ```
 
-Client: formatting, type check, production build and the render test.
+Client: formatting, type check, production build, the render test, and a second tile decoder checked against a tile the pipeline built.
 
 ```sh
 cd client

@@ -165,17 +165,9 @@ def write_raster(path: Path, data: np.ndarray, area: dict, nodata: float) -> Non
         out.write(data, 1)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    for edge in ("west", "south", "east", "north"):
-        parser.add_argument(f"--{edge}", type=int, default=DEFAULT_AREA[edge], help="UTM meters")
-    parser.add_argument("--name", default=DEFAULT_AREA["name"], help="names the output folder")
-    parser.add_argument("--out", type=Path, default=HERE / "data", help="where output folders go")
-    args = parser.parse_args()
-    area = {edge: getattr(args, edge) for edge in ("west", "south", "east", "north")}
-    if area["east"] <= area["west"] or area["north"] <= area["south"]:
-        raise SystemExit("The area is empty")
-
+def build(area: dict, name: str, out_root: Path) -> tuple[np.ndarray, dict, Path]:
+    """Builds the mosaic for an area and writes it. Returns the heights (NaN where
+    nothing covers), the report and the output folder."""
     sources = json.loads(SOURCES.read_text())
     box = sources["box"]
     inside = (
@@ -208,7 +200,7 @@ def main() -> None:
     covered = provenance != NO_SOURCE
     report = {
         "description": "Written by pipeline/mosaic/mosaic.py. Heights are meters, NAVD88.",
-        "area": {"name": args.name, **area},
+        "area": {"name": name, **area},
         "crs": "EPSG:26912",
         "samples": samples,
         "minHeight": round(float(np.nanmin(heights)), 2),
@@ -241,13 +233,29 @@ def main() -> None:
         ],
     }
 
-    out = args.out / args.name
+    out = out_root / name
     out.mkdir(parents=True, exist_ok=True)
     write_raster(
         out / "heights.tif", np.where(covered, heights, NODATA).astype(np.float32), area, NODATA
     )
     write_raster(out / "provenance.tif", provenance, area, NO_SOURCE)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+
+    return heights, report, out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    for edge in ("west", "south", "east", "north"):
+        parser.add_argument(f"--{edge}", type=int, default=DEFAULT_AREA[edge], help="UTM meters")
+    parser.add_argument("--name", default=DEFAULT_AREA["name"], help="names the output folder")
+    parser.add_argument("--out", type=Path, default=HERE / "data", help="where output folders go")
+    args = parser.parse_args()
+    area = {edge: getattr(args, edge) for edge in ("west", "south", "east", "north")}
+    if area["east"] <= area["west"] or area["north"] <= area["south"]:
+        raise SystemExit("The area is empty")
+
+    heights, report, out = build(area, args.name, args.out)
 
     print(f"Wrote {out}")
     print(
