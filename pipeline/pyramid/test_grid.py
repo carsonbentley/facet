@@ -4,9 +4,16 @@ import numpy as np
 
 from codec import decode_tile, encode_tile
 from grid import (
+    BOX_EAST,
+    BOX_NORTH,
+    BOX_SOUTH,
+    BOX_WEST,
+    CELL_LEVEL,
+    CELL_SIDE,
     TILE_CELLS,
     TILE_SAMPLES,
     TOP_LEVEL,
+    cells,
     cut_level,
     snap_to_tiles,
     step_for,
@@ -105,3 +112,84 @@ def test_tile_bounds_follow_the_addressing_rule():
     parent, child = tile_bounds(3, 2, 5), tile_bounds(2, 4, 10)
     assert (parent["west"], parent["north"]) == (child["west"], child["north"])
     assert parent["east"] - parent["west"] == 2 * (child["east"] - child["west"])
+
+
+def test_the_box_divides_into_cells_that_hold_every_sample_once():
+    box = snap_to_tiles(BOX_WEST, BOX_SOUTH, BOX_EAST, BOX_NORTH)
+    found = cells(box)
+    assert len(found) == 12 * 31
+    assert len({(cell["column"], cell["row"]) for cell in found}) == len(found)
+    # Leaving out the row and column a cell shares with the next one, the
+    # cells' samples add up to the box, so nothing is missed or counted twice.
+    own = sum(
+        min(cell["east"] - cell["west"], CELL_SIDE) * min(cell["north"] - cell["south"], CELL_SIDE)
+        for cell in found
+    )
+    assert own == (BOX_EAST - BOX_WEST) * (BOX_NORTH - BOX_SOUTH)
+    for cell in found:
+        assert BOX_WEST <= cell["west"] < cell["east"] <= BOX_EAST
+        assert BOX_SOUTH <= cell["south"] < cell["north"] <= BOX_NORTH
+        assert (cell["west"] - BOX_WEST) % CELL_SIDE == 0
+        assert (BOX_NORTH - cell["north"]) % CELL_SIDE == 0
+
+
+def test_a_cell_reaches_one_sample_onto_its_neighbors():
+    box = snap_to_tiles(BOX_WEST, BOX_SOUTH, BOX_EAST, BOX_NORTH)
+    at = {(cell["column"], cell["row"]): cell for cell in cells(box)}
+    assert at[0, 0]["east"] == at[1, 0]["west"] + 1
+    assert at[0, 0]["south"] == at[0, 1]["north"] - 1
+    # The last cells stop at the box, which has nothing beyond it to share.
+    assert at[11, 30]["east"] == BOX_EAST and at[11, 30]["south"] == BOX_SOUTH
+
+
+def test_cutting_cell_by_cell_gives_the_same_tiles_as_cutting_in_one_piece():
+    # A made-up mosaic of 4 by 4 level-0 tiles around the corner where four
+    # cells meet, so each cell holds a quarter of it. This is box.py's method
+    # without the files: each cell cuts its own tiles up to CELL_LEVEL and
+    # keeps every 16th sample, and the levels above are cut from what was kept.
+    row0, column0 = CELL_SIDE - 2 * TILE_CELLS, 2 * CELL_SIDE - 2 * TILE_CELLS
+    side = 4 * TILE_CELLS + 1
+    y, x = np.mgrid[0:side, 0:side]
+    source = (2400 + 120 * np.sin(x / 140) + 90 * np.cos(y / 110) + 0.3 * y).astype(np.float32)
+    source[100:300, 900:1300] = np.nan  # a hole, which must come through as one
+    area = {
+        "west": BOX_WEST + column0,
+        "east": BOX_WEST + column0 + side,
+        "north": BOX_NORTH - row0,
+        "south": BOX_NORTH - row0 - side,
+    }
+
+    in_one_piece = {
+        (level, column, row): tile
+        for level in range(TOP_LEVEL + 1)
+        for column, row, tile in cut_level(source, row0, column0, level)
+    }
+
+    by_cell = {}
+    kept_stride = 2 << CELL_LEVEL
+    kept = np.full((-(-side // kept_stride), -(-side // kept_stride)), np.nan, dtype=np.float32)
+    found = cells(area)
+    assert len(found) == 4
+    for cell in found:
+        top, left = BOX_NORTH - cell["north"], cell["west"] - BOX_WEST
+        piece = source[
+            top - row0 : BOX_NORTH - cell["south"] - row0,
+            left - column0 : cell["east"] - BOX_WEST - column0,
+        ]
+        for level in range(CELL_LEVEL + 1):
+            for column, row, tile in cut_level(piece, top, left, level):
+                assert (level, column, row) not in by_cell, "two cells wrote the same tile"
+                by_cell[level, column, row] = tile
+        thinned = piece[::kept_stride, ::kept_stride]
+        r, c = (top - row0) // kept_stride, (left - column0) // kept_stride
+        kept[r : r + thinned.shape[0], c : c + thinned.shape[1]] = thinned
+    for level in range(CELL_LEVEL + 1, TOP_LEVEL + 1):
+        above = level - CELL_LEVEL - 1
+        for column, row, tile in cut_level(
+            kept, row0 // kept_stride, column0 // kept_stride, above
+        ):
+            by_cell[level, column, row] = tile
+
+    assert sorted(by_cell) == sorted(in_one_piece)
+    for name, tile in in_one_piece.items():
+        assert np.array_equal(by_cell[name], tile, equal_nan=True), name

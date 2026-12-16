@@ -92,26 +92,35 @@ def expected_tile(heights: np.ndarray, row0: int, column0: int, level: int, colu
     return expected
 
 
+def check_tile(path: Path, compression: str, expected: np.ndarray, step: float) -> float:
+    """Reads one tile back from disk and compares it with what it should hold.
+
+    The tile must have data exactly where `expected` does, and every height
+    must be within half a step. Returns the largest error, in meters.
+    """
+    decoded = decode_tile(decompress(path.read_bytes(), compression))
+    if not np.array_equal(np.isnan(decoded), np.isnan(expected)):
+        raise SystemExit(f"{path} has data in different places than the mosaic")
+    error = float(np.nanmax(np.abs(decoded.astype(np.float64) - expected)))
+    # Half a step, plus what a float32 can hold at these heights.
+    if error > step / 2 + 3e-4:
+        raise SystemExit(f"{path} is off by {error:.4f} m")
+    return error
+
+
 def verify(out: Path, manifest: dict, heights: np.ndarray, row0: int, column0: int) -> float:
     """Reads every tile back from disk and compares it with the mosaic.
 
-    Each tile must have data exactly where the mosaic does, and every height
-    must be within half a step. Returns the largest error found, in meters.
+    Returns the largest error found, in meters.
     """
     worst = 0.0
     for level in manifest["levels"]:
         for column, row in level["tiles"]:
             path = out / str(level["level"]) / str(column) / f"{row}.bin"
-            unpacked = decompress(path.read_bytes(), manifest["contentEncoding"])
-            decoded = decode_tile(unpacked)
             expected = expected_tile(heights, row0, column0, level["level"], column, row)
-            if not np.array_equal(np.isnan(decoded), np.isnan(expected)):
-                raise SystemExit(f"{path} has data in different places than the mosaic")
-            error = float(np.nanmax(np.abs(decoded.astype(np.float64) - expected)))
-            # Half a step, plus what a float32 can hold at these heights.
-            if error > level["step"] / 2 + 3e-4:
-                raise SystemExit(f"{path} is off by {error:.4f} m")
-            worst = max(worst, error)
+            worst = max(
+                worst, check_tile(path, manifest["contentEncoding"], expected, level["step"])
+            )
     return worst
 
 
@@ -142,6 +151,54 @@ def write_sample(out: Path, manifest: dict, heights: np.ndarray, row0: int, colu
         ],
     }
     (out / "sample.json").write_text(json.dumps(sample, indent=2) + "\n")
+
+
+def write_manifest(
+    out: Path,
+    *,
+    version: str,
+    compression: str,
+    built: dict,
+    min_height: float,
+    max_height: float,
+    sources: list[dict],
+    tiles_sha256: str,
+    levels: list[dict],
+) -> dict:
+    """Writes manifest.json, the file the client reads first, and returns it."""
+    manifest = {
+        "format": FORMAT,
+        "version": version,
+        "description": (
+            "Facet terrain pyramid. Tile addressing and encoding are in ADR 010"
+            " (docs/adr/010-tile-addressing-and-encoding.md)."
+        ),
+        "crs": "EPSG:26912",
+        "units": "m",
+        "verticalDatum": "NAVD88",
+        "origin": {
+            "easting": grid.ORIGIN_EASTING,
+            "northing": grid.ORIGIN_NORTHING,
+            "what": "The center of the north-west sample. Columns count east, rows count south.",
+        },
+        "tileSamples": grid.TILE_SAMPLES,
+        "tilePath": "{level}/{column}/{row}.bin",
+        "encoding": "FHT1",
+        "contentEncoding": compression,
+        "coarserLevels": "Every second sample of the level below is kept. Nothing is filtered.",
+        "built": built,
+        "minHeight": min_height,
+        "maxHeight": max_height,
+        "sources": sources,
+        "license": "Public domain. Courtesy of the U.S. Geological Survey.",
+        "tilesSha256": tiles_sha256,
+        "levels": levels,
+    }
+    text = json.dumps(manifest, indent=2)
+    # Keep each [column, row] pair on one line, so the tile lists stay readable.
+    text = re.sub(r"\[\s+(\d+),\s+(\d+)\s+\]", r"[\1, \2]", text)
+    (out / "manifest.json").write_text(text + "\n")
+    return manifest
 
 
 def build(
@@ -189,42 +246,21 @@ def build(
         )
         print(f"  level {level}: {len(tiles):4d} tiles, {total / 1000:9,.0f} kB")
 
-    manifest = {
-        "format": FORMAT,
-        "version": version,
-        "description": (
-            "Facet terrain pyramid. Tile addressing and encoding are in ADR 010"
-            " (docs/adr/010-tile-addressing-and-encoding.md)."
-        ),
-        "crs": "EPSG:26912",
-        "units": "m",
-        "verticalDatum": "NAVD88",
-        "origin": {
-            "easting": grid.ORIGIN_EASTING,
-            "northing": grid.ORIGIN_NORTHING,
-            "what": "The center of the north-west sample. Columns count east, rows count south.",
-        },
-        "tileSamples": grid.TILE_SAMPLES,
-        "tilePath": "{level}/{column}/{row}.bin",
-        "encoding": "FHT1",
-        "contentEncoding": compression,
-        "coarserLevels": "Every second sample of the level below is kept. Nothing is filtered.",
-        "built": {"name": name, "title": title or name, **snapped},
-        "minHeight": report["minHeight"],
-        "maxHeight": report["maxHeight"],
-        "sources": [
+    manifest = write_manifest(
+        out,
+        version=version,
+        compression=compression,
+        built={"name": name, "title": title or name, **snapped},
+        min_height=report["minHeight"],
+        max_height=report["maxHeight"],
+        sources=[
             {key: source[key] for key in ("project", "flown", "suppliesShare")}
             for source in report["sources"]
             if source["suppliesShare"] > 0
         ],
-        "license": "Public domain. Courtesy of the U.S. Geological Survey.",
-        "tilesSha256": digest.hexdigest(),
-        "levels": levels,
-    }
-    text = json.dumps(manifest, indent=2)
-    # Keep each [column, row] pair on one line, so the tile lists stay readable.
-    text = re.sub(r"\[\s+(\d+),\s+(\d+)\s+\]", r"[\1, \2]", text)
-    (out / "manifest.json").write_text(text + "\n")
+        tiles_sha256=digest.hexdigest(),
+        levels=levels,
+    )
     write_sample(out, manifest, heights, row0, column0)
     worst = verify(out, manifest, heights, row0, column0)
     print(f"  every tile read back and compared with the mosaic: worst error {worst * 100:.2f} cm")
