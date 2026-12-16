@@ -134,3 +134,57 @@ export function moveSunSliders(page, azimuthDegrees, elevationDegrees) {
     elevationDegrees,
   );
 }
+
+/** What the app worked out from the manifest of the pyramid under public/tiles/<name>. */
+export function pyramidInfo(page, name) {
+  return page.evaluate(async (pyramid) => {
+    const probe = await import("/test/probe.ts");
+    return probe.pyramidInfo(pyramid);
+  }, name);
+}
+
+/** The message the app's manifest loader fails with for a pyramid folder URL, or null if it loads. */
+export function pyramidError(page, baseUrl) {
+  return page.evaluate(async (url) => {
+    const probe = await import("/test/probe.ts");
+    return probe.pyramidError(url);
+  }, baseUrl);
+}
+
+/** One tile of a pyramid as the app's loader decodes and places it. `key` is "level/column/row". */
+export async function pyramidTile(page, name, key) {
+  const [level, column, row] = key.split("/").map(Number);
+  const tile = await page.evaluate(
+    async (pyramid, id) => {
+      const probe = await import("/test/probe.ts");
+      return probe.pyramidTile(pyramid, id);
+    },
+    name,
+    { level, column, row },
+  );
+  return { ...tile, key, level, heights: floatsFromBase64(tile.heights) };
+}
+
+/**
+ * Draws one frame of a pyramid through the app's level selection and
+ * streaming. Returns the frame and which tiles it drew. See
+ * PyramidShotOptions in probe.ts for `options`.
+ */
+export async function renderPyramid(page, name, cameraOverrides, width, height, options = {}) {
+  const frame = await page.evaluate(
+    async (pyramid, overrides, w, h, shot) => {
+      const probe = await import("/test/probe.ts");
+      return probe.renderPyramid(pyramid, overrides, w, h, shot);
+    },
+    name,
+    cameraOverrides,
+    width,
+    height,
+    options,
+  );
+  return {
+    ...frame,
+    rgba: Buffer.from(frame.rgba, "base64"),
+    depth: floatsFromBase64(frame.depth),
+  };
+}

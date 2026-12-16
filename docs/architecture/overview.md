@@ -91,21 +91,23 @@ The renderer has its own pages: [what one frame does](renderer/frame.md) and [ev
 
 The client works in one world space: X is east, Y is north, Z is up, and the unit is the meter. Elevation data already comes as easting, northing and height, so terrain needs no axis swap on its way to the GPU, and slope, aspect and sun math read the same way they do in the pipeline. The camera orbits a target point and is described by a distance, a compass bearing and an angle above the horizon.
 
-World space is measured from a local origin, not from the map projection's own zero. Source data is in UTM meters, where a northing in the Wasatch is about 4,490,000. A 32-bit float, which is what the GPU works in, holds a number that large only to the nearest half meter, so terrain sent in raw map coordinates would visibly snap and shimmer. The loader subtracts an origin near the terrain (for M1, the tile's center) and keeps that origin in 64-bit numbers on the CPU, so a world position can always be turned back into a map coordinate.
+World space is measured from a local origin, not from the map projection's own zero. Source data is in UTM meters, where a northing in the Wasatch is about 4,490,000. A 32-bit float, which is what the GPU works in, holds a number that large only to the nearest half meter, so terrain sent in raw map coordinates would visibly snap and shimmer. The loader subtracts an origin near the terrain (the middle of the built area) and keeps that origin in 64-bit numbers on the CPU, so a world position can always be turned back into a map coordinate.
 
-### How a terrain tile is loaded
+### How terrain is loaded
 
-A tile is a folder with two files. `manifest.json` says where the tile is on the map, how many samples it has, how far apart they are, how the heights are packed and which source file they were cut from. `heights.bin` holds the packed heights. The client reads the manifest first and refuses a packing it does not know, so a format change fails loudly instead of drawing garbage.
+Terrain is published as a pyramid of tiles at nine levels of detail ([ADR 010](../adr/010-tile-addressing-and-encoding.md)). The client reads the pyramid's `manifest.json` first, which lists the tiles that exist, and refuses a format it does not know, so a format change fails loudly instead of drawing garbage.
 
-The M1 packing stores each height as whole centimeters above a base height in 16 bits, keeps only the difference from the sample to the west, and gzips the result. Neighboring samples one meter apart differ by little, so the differences are small numbers that compress well: about 1.1 MB for a tile of 1025 by 1025 samples, against 4.2 MB as raw floats. The browser unpacks the gzip with its built-in `DecompressionStream` and a running sum along each row restores the heights. This packing is the M1 one. The lasting tile format is [ADR 010](../adr/010-tile-addressing-and-encoding.md), which the M2 pipeline writes.
+Each frame, the client walks the pyramid from its coarsest tile down and keeps splitting a tile into its four children until the tile's grid cells are at most 2 pixels wide on screen. Near ground is drawn from fine tiles and far ground from coarse ones. Tiles the view lacks are fetched in the background, and a tile stays on screen until every child that would replace it has arrived, so the picture is whole from the first tile and sharpens in place. The full account is in [Streaming and level of detail](renderer/streaming.md).
 
-If the tile cannot be loaded, the page draws stand-in hills and its caption says so. The caption otherwise names the place and credits the data source.
+A tile is 513 by 513 heights, each stored in 16 bits as its difference from what three neighbors predict. The client decodes one in a single pass of a few milliseconds, with no library.
+
+If the manifest cannot be loaded, the page draws stand-in hills and its caption says so. The caption otherwise names the place and credits the data source.
 
 ### How a terrain tile is drawn
 
-A tile is a heightmap: a square grid of ground heights, stored as one 32-bit float per sample and laid out like the source rasters, with row 0 at the north edge. The mesh has no vertex buffer. Vertex `n` is heightmap sample `(n % size, n / size)`, so the vertex shader works out its own east and north position from its number and reads its height from the heightmap texture. Only an index buffer is uploaded, and every tile of the same size can share it.
+A tile is a heightmap: a square grid of ground heights, stored as one 32-bit float per sample and laid out like the source rasters, with row 0 at the north edge. The mesh has no vertex buffer. Vertex `n` is heightmap sample `(n % size, n / size)`, so the vertex shader works out its own east and north position from its number and reads its height from the heightmap texture. Only an index buffer is uploaded, and since every tile of the pyramid is the same size, all of them share it.
 
-The M1 tile is drawn whole, at full detail, from every distance: about 2.1 million triangles and a 25 MB index buffer. That is fine for one tile and is the cost that level of detail removes at M3.
+Where two neighboring tiles are drawn at different levels, the finer one has edge samples the coarser one lacks, and slivers of sky can show between them. Each tile hangs a short skirt from its edges to fill them. Ground with no data is not drawn at all.
 
 ### How the terrain is lit
 
@@ -113,14 +115,14 @@ Light needs to know which way each bit of ground faces, and the heightmap alread
 
 The shading model is small on purpose:
 
-- Ground color runs from blue-gray `(0.42, 0.52, 0.62)` at the tile's lowest point to near white `(0.94, 0.96, 0.98)` at its highest.
+- Ground color runs from blue-gray `(0.42, 0.52, 0.62)` at the terrain's lowest point to near white `(0.94, 0.96, 0.98)` at its highest. Tiles drawn together share one height range, so the colors meet at their seams.
 - Sunlight is `0.8 × max(normal · sun direction, 0)`: full on ground that faces the sun, none on ground that faces away.
 - Sky light is `0.2 × (0.5 + 0.5 × normal.z)`: level ground sees the whole sky, a wall sees half of it. Without it, every slope turned away from the sun would be the same flat gray.
 - The color is ground color times the sum of the two, worked out in linear light and encoded to sRGB at the end. A contour line every 50 m is drawn on top.
 
 The sun direction is a per-frame uniform next to the camera matrix. Today two sliders set it, and it starts in the north-west at 45 degrees, the convention for shaded relief on maps. At M7 the date and time set it, through the same uniform.
 
-Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And the normals follow the mesh, so when level of detail thins the mesh at M3, shading detail would thin with it unless normals move to a per-tile texture. That choice belongs to M3.
+Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And the normals follow the mesh, so where level of detail thins the mesh, shading detail thins with it. Moving normals to a per-tile texture would fix that. That choice belongs to M3.
 
 Depth is a 32-bit float buffer used in reverse: 1 at the near plane, falling toward 0 with distance, with no far plane. Floats are most precise near 0 and perspective crowds depth values near the camera, and the two effects cancel. Precision stays even from a few meters out to the far side of the range, which a mountain scene needs.
 

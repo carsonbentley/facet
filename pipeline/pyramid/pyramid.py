@@ -22,7 +22,9 @@ will be on the storage host:
 
 Each .bin is brotli-compressed and is meant to be served with
 "Content-Encoding: br", so the browser hands page code the tile bytes
-codec.py describes.
+codec.py describes. A host that cannot send that header (GitHub Pages) gets
+"--compression gzip" instead: the fallback of ADR 010, which page code
+undoes itself.
 
 Run from the repository root. With no arguments it builds the Alta test
 area:
@@ -36,6 +38,7 @@ Running it again writes byte-identical files.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -57,9 +60,22 @@ FORMAT = "facet-terrain/1"
 SAMPLE_LEVEL = 5
 
 
-def compress(tile: bytes) -> bytes:
-    """Brotli at its highest setting. The output depends only on the input."""
-    return brotli.compress(tile, quality=11, lgwin=22)
+# The manifest's "contentEncoding" for each way of compressing a tile.
+COMPRESSIONS = ("br", "gzip")
+
+
+def compress(tile: bytes, compression: str = "br") -> bytes:
+    """Brotli or gzip at its highest setting. The output depends only on the input."""
+    if compression == "br":
+        return brotli.compress(tile, quality=11, lgwin=22)
+    if compression == "gzip":
+        # mtime=0 keeps the clock out of the gzip header, so reruns match.
+        return gzip.compress(tile, compresslevel=9, mtime=0)
+    raise ValueError(f"unknown compression: {compression}")
+
+
+def decompress(packed: bytes, compression: str) -> bytes:
+    return brotli.decompress(packed) if compression == "br" else gzip.decompress(packed)
 
 
 def expected_tile(heights: np.ndarray, row0: int, column0: int, level: int, column: int, row: int):
@@ -86,7 +102,8 @@ def verify(out: Path, manifest: dict, heights: np.ndarray, row0: int, column0: i
     for level in manifest["levels"]:
         for column, row in level["tiles"]:
             path = out / str(level["level"]) / str(column) / f"{row}.bin"
-            decoded = decode_tile(brotli.decompress(path.read_bytes()))
+            unpacked = decompress(path.read_bytes(), manifest["contentEncoding"])
+            decoded = decode_tile(unpacked)
             expected = expected_tile(heights, row0, column0, level["level"], column, row)
             if not np.array_equal(np.isnan(decoded), np.isnan(expected)):
                 raise SystemExit(f"{path} has data in different places than the mosaic")
@@ -127,7 +144,14 @@ def write_sample(out: Path, manifest: dict, heights: np.ndarray, row0: int, colu
     (out / "sample.json").write_text(json.dumps(sample, indent=2) + "\n")
 
 
-def build(area: dict, name: str, version: str, out_root: Path) -> dict:
+def build(
+    area: dict,
+    name: str,
+    version: str,
+    out_root: Path,
+    compression: str = "br",
+    title: str = "",
+) -> dict:
     """Builds the pyramid for an area. Returns the manifest."""
     snapped = grid.snap_to_tiles(area["west"], area["south"], area["east"], area["north"])
     heights, report, _ = mosaic.build(snapped, name, HERE.parent / "mosaic" / "data")
@@ -143,7 +167,7 @@ def build(area: dict, name: str, version: str, out_root: Path) -> dict:
         tiles, total = [], 0
         for column, row, tile in grid.cut_level(heights, row0, column0, level):
             try:
-                packed = compress(encode_tile(tile, step))
+                packed = compress(encode_tile(tile, step), compression)
             except ReliefTooLarge as error:
                 # ADR 010: stop, never clip a height.
                 raise SystemExit(f"Tile {level}/{column}/{row}: {error}") from error
@@ -183,9 +207,9 @@ def build(area: dict, name: str, version: str, out_root: Path) -> dict:
         "tileSamples": grid.TILE_SAMPLES,
         "tilePath": "{level}/{column}/{row}.bin",
         "encoding": "FHT1",
-        "contentEncoding": "br",
+        "contentEncoding": compression,
         "coarserLevels": "Every second sample of the level below is kept. Nothing is filtered.",
-        "built": {"name": name, **snapped},
+        "built": {"name": name, "title": title or name, **snapped},
         "minHeight": report["minHeight"],
         "maxHeight": report["maxHeight"],
         "sources": [
@@ -213,12 +237,23 @@ def main() -> None:
     for edge in ("west", "south", "east", "north"):
         parser.add_argument(f"--{edge}", type=int, default=default[edge], help="UTM meters")
     parser.add_argument("--name", default=default["name"], help="names the area in the manifest")
+    parser.add_argument(
+        "--title",
+        default="Alta, upper Little Cottonwood Canyon, Utah",
+        help="the place, in words a page can show",
+    )
     parser.add_argument("--version", default="dev", help="the version folder to write")
     parser.add_argument("--out", type=Path, default=HERE / "data", help="where terrain/ goes")
+    parser.add_argument(
+        "--compression",
+        choices=COMPRESSIONS,
+        default="br",
+        help="br for a host that sends Content-Encoding, gzip for one that cannot",
+    )
     args = parser.parse_args()
     area = {edge: getattr(args, edge) for edge in ("west", "south", "east", "north")}
 
-    manifest = build(area, args.name, args.version, args.out)
+    manifest = build(area, args.name, args.version, args.out, args.compression, args.title)
     tiles = sum(level["tileCount"] for level in manifest["levels"])
     size = sum(level["bytes"] for level in manifest["levels"])
     print(f"Wrote {args.out / 'terrain' / args.version}")

@@ -1,4 +1,4 @@
-// Picks a starting camera for a heightmap, so any tile opens framed.
+// Picks a starting camera for a square of ground, so any terrain opens framed.
 
 import { createOrbitCamera, type OrbitCamera } from "../camera/orbit";
 import type { Heightmap } from "./heightmap";
@@ -10,7 +10,9 @@ const DEGREES = Math.PI / 180;
  * all of it. It starts north-north-east of the target looking back south,
  * which faces the north slopes, where the skiing is.
  */
-export function defaultViewOf(heightmap: Heightmap): OrbitCamera {
+export function defaultViewOf(
+  heightmap: Pick<Heightmap, "size" | "spacing" | "west" | "north" | "minHeight" | "maxHeight">,
+): OrbitCamera {
   const side = (heightmap.size - 1) * heightmap.spacing;
   return {
     ...createOrbitCamera(),

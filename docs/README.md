@@ -5,7 +5,7 @@ Facet is designed in the open. These docs are written before the code they descr
 | Section | What it holds |
 | --- | --- |
 | `architecture/overview.md` | System context, design principles, subsystems and the files they exchange |
-| [`architecture/renderer/`](architecture/renderer/README.md) | The frame, coordinate systems and the M1 screenshot; level of detail, layers and shadows as they are built |
+| [`architecture/renderer/`](architecture/renderer/README.md) | The frame, coordinate systems, and streaming with level of detail; layers and shadows as they are built |
 | [`architecture/pipelines/`](architecture/pipelines/terrain-sources.md) | Terrain, resort, conditions and status-adapter pipelines, starting with the Wasatch box and its lidar sources |
 | `architecture/scoring.md` | Powder score factors, weights and validation |
 | `adr/` | Architecture decision records, one file per decision |
@@ -53,6 +53,8 @@ The main check is independent of the renderer: for a grid of pixels, the test wa
 
 Lighting is checked the same way. A small CPU copy of the shading model (`client/test/shade.mjs`) says what color each checked pixel should be, using the slope of the triangle the ray cast hit. On the smooth test hills every pixel must match within a few steps of 255, under two sun positions. Separate checks light the big hill from each compass direction and expect the flank facing the light to be the bright one, look straight down at the steepest samples on each edge of the real tile, and move the sun sliders taken from the app's own `index.html`.
 
+The tile pyramid has its own test file (`client/test/pyramid.test.mjs`), which fetches real tiles through the app's loader and checks decoding, the choice of level of detail, streaming, seams and missing ground. What it checks is listed on the [streaming page](architecture/renderer/streaming.md#how-it-is-tested).
+
 The same depth check runs on the real M1 tile, which the test page loads through the app's own loader. The heights the browser decoded must equal the ones a separate decoder in the test reads from disk, the tile must sit around the world origin, the opening camera must have the whole tile in frame, and a tile that is not there must fail with its HTTP status.
 
 It needs Chrome or Chromium installed. Set `CHROME_PATH` if it is not in a standard place. Each frame is saved as a PNG in `client/test/output/`, and CI uploads that folder when the job fails.
@@ -73,4 +75,4 @@ Drag to orbit the camera around its target. Scroll or pinch to zoom. The two sli
 
 ## Deploys
 
-Every push to `main` that touches `client/` builds the client and publishes it to GitHub Pages at <https://carsonbentley.github.io/facet/>. The workflow is `.github/workflows/deploy.yml`. The client stays on GitHub Pages; terrain tiles and other published data go to Cloudflare R2 from M2 on ([ADR 018](adr/018-storage-and-compute-host.md)).
+Every push to `main` that touches `client/` builds the client and publishes it to GitHub Pages at <https://carsonbentley.github.io/facet/>. The workflow is `.github/workflows/deploy.yml`. The client stays on GitHub Pages; terrain tiles and other published data go to Cloudflare R2 from M2 on ([ADR 018](adr/018-storage-and-compute-host.md)). Until that bucket exists, the Alta test pyramid (16.8 MB) is committed under `client/public/tiles/alta-dev/` and served with the page.

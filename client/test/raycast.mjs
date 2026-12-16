@@ -2,7 +2,11 @@
 // the heightmap on the CPU. The render test compares this with the GPU's
 // depth buffer, so the two have to agree on where the ground is.
 
-/** Ground height at a world position, or null outside the heightmap. */
+/**
+ * Ground height at a world position, or null where there is no ground:
+ * outside the heightmap, or on a triangle with a corner that has no data
+ * (NaN), which the renderer does not draw.
+ */
 export function heightAt(terrain, x, y) {
   const { size, spacing, west, north, heights } = terrain;
   const column = (x - west) / spacing;
@@ -20,10 +24,11 @@ export function heightAt(terrain, x, y) {
 
   // Each cell is two flat triangles split along the south-west to north-east
   // diagonal, the same split the renderer's index buffer makes.
-  if (east + south <= 1) {
-    return northWest + east * (northEast - northWest) + south * (southWest - northWest);
-  }
-  return southEast + (1 - east) * (southWest - southEast) + (1 - south) * (northEast - southEast);
+  const height =
+    east + south <= 1
+      ? northWest + east * (northEast - northWest) + south * (southWest - northWest)
+      : southEast + (1 - east) * (southWest - southEast) + (1 - south) * (northEast - southEast);
+  return Number.isNaN(height) ? null : height;
 }
 
 /**

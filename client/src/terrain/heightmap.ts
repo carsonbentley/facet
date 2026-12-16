@@ -10,9 +10,12 @@ export interface Heightmap {
   west: number;
   /** World Y (north) of row 0, in meters. */
   north: number;
-  /** Heights in meters, row by row from the north-west corner: `row * size + column`. */
+  /**
+   * Heights in meters, row by row from the north-west corner: `row * size + column`.
+   * NaN where the ground was not surveyed.
+   */
   heights: Float32Array;
-  /** Lowest and highest value in `heights`. */
+  /** Lowest and highest height in `heights`, leaving out the NaNs. */
   minHeight: number;
   maxHeight: number;
 }

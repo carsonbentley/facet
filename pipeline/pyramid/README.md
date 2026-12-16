@@ -22,7 +22,9 @@ python -m venv .venv
 .venv/bin/python -m pytest pipeline/pyramid
 ```
 
-With no arguments it builds the test area at Alta into `data/terrain/dev/` in about a minute, nearly all of it brotli at its highest setting. It needs a network connection, because the mosaic stage reads the USGS files directly. Name another area with `--west`, `--south`, `--east` and `--north` in UTM meters, and the version folder with `--version`.
+With no arguments it builds the test area at Alta into `data/terrain/dev/` in about a minute, nearly all of it brotli at its highest setting. It needs a network connection, because the mosaic stage reads the USGS files directly. Name another area with `--west`, `--south`, `--east` and `--north` in UTM meters, the version folder with `--version`, and the place in words with `--title`.
+
+`--compression gzip` writes gzip files for a host that cannot send `Content-Encoding: br`. The copy the page serves from GitHub Pages is built that way, into `client/public/tiles/alta-dev/`. See [the pyramid page](../../docs/architecture/pipelines/terrain-pyramid.md#the-copy-the-page-serves).
 
 The area is widened to whole level 0 tiles before anything is read, so a tile is never cut from half an answer.
 
