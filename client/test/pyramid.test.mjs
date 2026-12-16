@@ -1,0 +1,390 @@
+// Tests the tile pyramid in the client: the manifest, the tile decoder, the
+// choice of level of detail, streaming, and many tiles drawn in one frame.
+// Everything goes through the app's own code in headless Chrome, with real
+// fetches of the tiles under public/tiles. Run with `npm test`.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, test } from "node:test";
+import { gunzipSync } from "node:zlib";
+import { openHarness, pyramidError, pyramidInfo, pyramidTile, renderPyramid } from "./browser.mjs";
+import {
+  assertDepthMatchesRayCast,
+  castRayAt,
+  compareShading,
+  correlation,
+  MAX_SPREAD,
+} from "./checks.mjs";
+import { decodeTile } from "./fht1.mjs";
+import { depthAt, project, rayThrough, writePng } from "./image.mjs";
+
+const NAME = "alta-dev";
+const PYRAMID_DIR = new URL(`../public/tiles/${NAME}/`, import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL("manifest.json", PYRAMID_DIR), "utf8"));
+const CELLS = manifest.tileSamples - 1;
+const OUTPUT_DIR = new URL("./output/", import.meta.url).pathname;
+const WIDTH = 384;
+const HEIGHT = 256;
+const DEGREES = Math.PI / 180;
+/** The app's MAX_CELL_PIXELS (src/terrain/select.ts): the widest a drawn cell may be on screen. */
+const MAX_CELL_PIXELS = 2;
+
+let harness;
+let info;
+/** Tiles as the app decoded them, by "level/column/row". */
+const decoded = new Map();
+
+before(async () => {
+  harness = await openHarness();
+  info = await pyramidInfo(harness.page, NAME);
+});
+
+after(async () => {
+  await harness?.close();
+});
+
+/** A tile's file decoded by the test's own decoder, straight from disk. */
+function decodeFromDisk(key) {
+  return decodeTile(gunzipSync(readFileSync(new URL(`${key}.bin`, PYRAMID_DIR))));
+}
+
+/** The app's heightmap for a tile, fetched once. */
+async function appTile(key) {
+  if (!decoded.has(key)) decoded.set(key, await pyramidTile(harness.page, NAME, key));
+  return decoded.get(key);
+}
+
+/** Draws a frame of the pyramid, saves it as a PNG, and returns it with the heightmaps it drew. */
+async function draw(name, camera, options, [width, height] = [WIDTH, HEIGHT]) {
+  const frame = await renderPyramid(harness.page, NAME, camera, width, height, options);
+  writePng(frame, `${OUTPUT_DIR}pyramid-${name}.png`);
+  assert.deepEqual(frame.errors, [], "WebGPU reported errors");
+  const heightmaps = await Promise.all(frame.drawn.map(appTile));
+  return { frame, heightmaps };
+}
+
+const levelOf = (key) => Number(key.split("/")[0]);
+const parse = (key) => key.split("/").map(Number);
+
+/** Whether tile `a` covers ground that tile `b` also covers. */
+function overlaps(a, b) {
+  const [coarse, fine] = levelOf(a) >= levelOf(b) ? [a, b] : [b, a];
+  const [level, column, row] = parse(coarse);
+  const [fineLevel, fineColumn, fineRow] = parse(fine);
+  const shift = level - fineLevel;
+  return fineColumn >> shift === column && fineRow >> shift === row;
+}
+
+/** How wide one cell of a tile is on screen, in pixels, at the tile's nearest point. */
+function cellPixels(heightmap, frame, fovY) {
+  const side = (heightmap.size - 1) * heightmap.spacing;
+  const low = [heightmap.west, heightmap.north - side, heightmap.minHeight];
+  const high = [heightmap.west + side, heightmap.north, heightmap.maxHeight];
+  const distance = Math.hypot(
+    ...frame.eye.map((value, axis) => Math.max(low[axis] - value, 0, value - high[axis])),
+  );
+  return (heightmap.spacing * (frame.height / (2 * Math.tan(fovY / 2)))) / distance;
+}
+
+// The manifest and the decoder.
+
+test("the world is measured from a whole-meter origin in the middle of the built area", () => {
+  const { built } = manifest;
+  const { easting, northing } = info.worldOrigin;
+  assert.ok(Number.isInteger(easting) && Number.isInteger(northing));
+  assert.ok(Math.abs(easting - (built.west + built.east) / 2) <= 0.5);
+  assert.ok(Math.abs(northing - (built.south + built.north) / 2) <= 0.5);
+  // The opening view frames the built area, not the far larger coarse tiles.
+  assert.equal(info.extent.west, built.west - easting);
+  assert.equal(info.extent.north, built.north - northing);
+  const top = manifest.levels.at(-1);
+  assert.deepEqual(
+    info.roots,
+    top.tiles.map(([column, row]) => `${top.level}/${column}/${row}`),
+  );
+});
+
+test("a manifest that is missing or in another format is an error", async () => {
+  assert.match(await pyramidError(harness.page, "/tiles/nowhere/"), /answered 404/);
+  // The M1 tile's folder has a manifest.json too, in the older format.
+  assert.match(await pyramidError(harness.page, "/tiles/m1-baldy/"), /Unknown terrain format/);
+});
+
+// One tile from every level. The coarse ones reach beyond the built area
+// and are mostly samples with no data.
+const SAMPLE_TILES = manifest.levels.map(({ level, tiles }) => {
+  const [column, row] = tiles[Math.floor(tiles.length / 2)];
+  return `${level}/${column}/${row}`;
+});
+
+test("the app decodes a tile of every level to the heights the test's decoder reads", async () => {
+  for (const key of SAMPLE_TILES) {
+    const [level, column, row] = parse(key);
+    const expected = decodeFromDisk(key);
+    const tile = await appTile(key);
+    assert.equal(tile.size, manifest.tileSamples, key);
+    assert.equal(tile.spacing, 2 ** level, key);
+    // The same bits, sample for sample, with NaN where there is no data.
+    assert.ok(
+      Buffer.from(tile.heights.buffer, tile.heights.byteOffset, tile.heights.byteLength).equals(
+        Buffer.from(expected.heights.buffer),
+      ),
+      `${key} decodes differently`,
+    );
+    const real = expected.heights.filter((height) => !Number.isNaN(height));
+    assert.equal(
+      tile.minHeight,
+      real.reduce((a, b) => Math.min(a, b)),
+      key,
+    );
+    assert.equal(
+      tile.maxHeight,
+      real.reduce((a, b) => Math.max(a, b)),
+      key,
+    );
+
+    // Where the tile is: its address counted from the manifest's origin.
+    const side = CELLS * 2 ** level;
+    assert.equal(tile.west, manifest.origin.easting + column * side - info.worldOrigin.easting);
+    assert.equal(tile.north, manifest.origin.northing - row * side - info.worldOrigin.northing);
+  }
+  const gaps = (await appTile(SAMPLE_TILES.at(-1))).heights.filter(Number.isNaN).length;
+  assert.ok(gaps > 0, "the coarsest tile should reach past the built area");
+});
+
+test("neighboring tiles hold the same heights along the edge they share", async () => {
+  const { tiles } = manifest.levels[0];
+  const has = (column, row) => tiles.some(([c, r]) => c === column && r === row);
+  const [column, row] = tiles.find(([c, r]) => has(c + 1, r) && has(c, r + 1));
+  const size = manifest.tileSamples;
+  const here = await appTile(`0/${column}/${row}`);
+  const east = await appTile(`0/${column + 1}/${row}`);
+  const south = await appTile(`0/${column}/${row + 1}`);
+  assert.equal(here.west + CELLS, east.west);
+  assert.equal(here.north - CELLS, south.north);
+  for (let i = 0; i < size; i++) {
+    // Each tile counts steps from its own base, so the same stored height
+    // can differ in the last bit of a 32-bit float.
+    const same = (a, b) => Math.abs(a - b) < 1e-3;
+    assert.ok(same(here.heights[i * size + CELLS], east.heights[i * size]), `east, row ${i}`);
+    assert.ok(same(here.heights[CELLS * size + i], south.heights[i]), `south, column ${i}`);
+  }
+});
+
+// Level selection.
+
+const VIEWS = [
+  // `ground` is how many of the checked pixels must show ground, so a view
+  // that has drifted off the terrain fails instead of passing on sky.
+  { name: "far", camera: { distance: 30_000 }, ground: 3 },
+  { name: "opening", camera: {}, ground: 80 },
+  { name: "closer", camera: { distance: 2500 }, ground: 250 },
+  { name: "close", camera: { distance: 600 }, ground: 350 },
+  // Low over the ground: fine tiles in front, coarse ones toward the horizon.
+  {
+    name: "low",
+    camera: { distance: 800, elevation: 8 * DEGREES, azimuth: 200 * DEGREES },
+    ground: 200,
+  },
+];
+
+test("the camera's distance picks the level of detail", async () => {
+  const finest = [];
+  for (const view of VIEWS.slice(0, 4)) {
+    const { frame, heightmaps } = await draw(`levels-${view.name}`, view.camera);
+    assert.equal(frame.waiting, 0, `${view.name}: the view still waits for tiles`);
+    assert.deepEqual(frame.failures, []);
+    assert.ok(frame.drawn.length > 0, `${view.name}: nothing was drawn`);
+    finest.push(Math.min(...frame.drawn.map(levelOf)));
+
+    for (const heightmap of heightmaps) {
+      // Fine enough: a drawn tile's cells are at most the limit on screen,
+      // unless it is already the finest there is.
+      const pixels = cellPixels(heightmap, frame, info.camera.fovY);
+      assert.ok(
+        heightmap.level === 0 || pixels <= MAX_CELL_PIXELS,
+        `${view.name}: ${heightmap.key} is drawn with cells ${pixels.toFixed(2)} pixels wide`,
+      );
+    }
+    // No ground twice: no drawn tile lies over another.
+    for (const a of frame.drawn) {
+      for (const b of frame.drawn) {
+        assert.ok(a === b || !overlaps(a, b), `${view.name}: ${a} and ${b} overlap`);
+      }
+    }
+  }
+  // From across the range one coarse tile is enough. Each step closer
+  // brings a finer level, down to the 1 m tiles.
+  assert.equal((await draw("levels-far", VIEWS[0].camera)).frame.drawn.length, 1);
+  for (let i = 1; i < finest.length; i++) {
+    assert.ok(finest[i] < finest[i - 1], `levels by distance: ${finest.join(", ")}`);
+  }
+  assert.equal(finest.at(-1), 0);
+});
+
+test("no tile is finer than the view needs", async () => {
+  for (const view of VIEWS) {
+    const { frame } = await draw(`needed-${view.name}`, view.camera);
+    for (const key of frame.drawn) {
+      // A tile is on screen because its parent's cells were too wide.
+      const [level, column, row] = parse(key);
+      if (!manifest.levels[level + 1]) continue;
+      const parent = await appTile(`${level + 1}/${column >> 1}/${row >> 1}`);
+      const pixels = cellPixels(parent, frame, info.camera.fovY);
+      assert.ok(
+        pixels > MAX_CELL_PIXELS,
+        `${view.name}: ${key} is drawn though its parent's cells are ${pixels.toFixed(2)} pixels`,
+      );
+    }
+  }
+});
+
+test("a view is whole from the first tile and sharpens as more arrive", async () => {
+  const camera = VIEWS[3].camera;
+  const session = "arriving";
+  const first = (await draw("arriving-0", camera, { session, rounds: 0 })).frame;
+  assert.deepEqual(first.drawn, [], "nothing can be drawn before any tile has arrived");
+  assert.equal(first.waiting, info.roots.length);
+
+  // Each round of fetching can only make the picture finer, never emptier,
+  // and what is on screen is always whole ground.
+  const finest = [];
+  let waiting = first.waiting;
+  for (let round = 1; waiting > 0; round++) {
+    assert.ok(round < 20, "the view never settled");
+    const { frame, heightmaps } = await draw(`arriving-${round}`, camera, { session, rounds: 1 });
+    assert.ok(frame.drawn.length > 0, `round ${round} drew nothing`);
+    finest.push(Math.min(...frame.drawn.map(levelOf)));
+    assert.ok(finest.at(-1) <= finest.at(-2) || finest.length === 1, `levels: ${finest}`);
+    assertDepthMatchesRayCast(frame, heightmaps);
+    waiting = frame.waiting;
+  }
+  // The coarse tiles come first, and the 1 m tiles last.
+  assert.ok(new Set(finest).size >= 4, `levels by round: ${finest}`);
+  assert.ok(finest[0] >= 4, `the first picture was already level ${finest[0]}`);
+  assert.equal(finest.at(-1), 0);
+});
+
+test("a tile that fails to load leaves its parent on screen", async () => {
+  // Every tile finer than level 2 fails, as if the network dropped them.
+  const { frame, heightmaps } = await draw("dropped", VIEWS[3].camera, { finestLevel: 2 });
+  assert.ok(frame.failures.length > 0);
+  assert.equal(frame.waiting, 0, "failed tiles must not be asked for again");
+  assert.equal(Math.min(...frame.drawn.map(levelOf)), 2);
+  const counted = assertDepthMatchesRayCast(frame, heightmaps);
+  assert.ok(counted.ground >= 100, `only ${counted.ground} ground pixels were checked`);
+});
+
+// Many tiles in one frame.
+
+for (const view of VIEWS) {
+  test(`tiles of mixed levels are drawn where a ray cast says they are: ${view.name}`, async () => {
+    // Without skirts, so the picture is the heightmaps and nothing else.
+    const { frame, heightmaps } = await draw(`depth-${view.name}`, view.camera, { skirtCells: 0 });
+    const counted = assertDepthMatchesRayCast(frame, heightmaps);
+    assert.ok(
+      counted.ground >= view.ground,
+      `${view.name}: only ${counted.ground} ground pixels were checked`,
+    );
+  });
+}
+
+test("ground with no data is not drawn", async () => {
+  // From far away the one drawn tile is 16 km wide, and only the built
+  // area inside it has heights. The rest must be sky, not a floor.
+  const { frame, heightmaps } = await draw("no-data", VIEWS[0].camera, { skirtCells: 0 });
+  assert.equal(heightmaps.length, 1);
+  const [tile] = heightmaps;
+  const gaps = tile.heights.filter(Number.isNaN).length / tile.heights.length;
+  assert.ok(gaps > 0.5, "the far tile should be mostly samples with no data");
+
+  let ground = 0;
+  for (let i = 0; i < frame.depth.length; i++) if (frame.depth[i] !== 0) ground++;
+  const share = ground / frame.depth.length;
+  // The built area is a 4.6 km square seen from 30 km: a few percent of the frame.
+  assert.ok(share > 0.002 && share < 0.05, `${(share * 100).toFixed(2)}% of the frame is ground`);
+});
+
+/**
+ * Counts pixels of sky that have ground above and below them in their
+ * column and where the CPU ray cast says there is ground too. Seen from
+ * above, terrain has no such pixels: they are slivers between two tiles.
+ */
+function countHoles(frame, heightmaps) {
+  let holes = 0;
+  for (let column = 0; column < frame.width; column++) {
+    let top = -1;
+    let bottom = -1;
+    for (let row = 0; row < frame.height; row++) {
+      if (depthAt(frame, column, row) === 0) continue;
+      if (top < 0) top = row;
+      bottom = row;
+    }
+    for (let row = top + 1; row < bottom; row++) {
+      if (depthAt(frame, column, row) !== 0) continue;
+      const corners = [
+        [column + 0.5, row + 0.5],
+        [column, row],
+        [column + 1, row],
+        [column, row + 1],
+        [column + 1, row + 1],
+      ];
+      const hits = corners.map(([x, y]) =>
+        castRayAt(heightmaps, frame.eye, rayThrough(frame, x, y)),
+      );
+      if (hits.some((hit) => hit === null)) continue;
+      // A silhouette can show sky between a near ridge and far ground.
+      const depths = hits.map((hit) => project(frame, hit.point)[2]);
+      if (Math.max(...depths) > Math.min(...depths) * (1 + MAX_SPREAD)) continue;
+      holes++;
+    }
+  }
+  return holes;
+}
+
+// Views where neighboring tiles of different levels meet on rough ground,
+// drawn larger than the other tests so a sliver one pixel wide is caught.
+const SEAM_VIEWS = [
+  { name: "closer", camera: { distance: 2500 } },
+  {
+    name: "low-from-north-west",
+    camera: { distance: 1500, elevation: 12 * DEGREES, azimuth: 300 * DEGREES },
+  },
+];
+const SEAM_SIZE = [768, 512];
+
+test("no sky shows between tiles of different levels", async () => {
+  let withoutSkirts = 0;
+  for (const view of SEAM_VIEWS) {
+    const { frame, heightmaps } = await draw(`seams-${view.name}`, view.camera, {}, SEAM_SIZE);
+    assert.ok(new Set(frame.drawn.map(levelOf)).size >= 2, `${view.name} has one level only`);
+    assert.equal(countHoles(frame, heightmaps), 0, `${view.name}: sky shows through the ground`);
+
+    const bare = await draw(`seams-bare-${view.name}`, view.camera, { skirtCells: 0 }, SEAM_SIZE);
+    withoutSkirts += countHoles(bare.frame, bare.heightmaps);
+  }
+  // The check has to be able to see a sliver: these views have them when
+  // the skirts are taken away.
+  assert.ok(withoutSkirts > 0, "the views no longer show slivers without skirts");
+});
+
+test("tiles drawn together are lit and colored as one piece of ground", async () => {
+  // The ground color runs over the whole pyramid's height range, not each tile's own.
+  const colorRange = { minHeight: manifest.minHeight, maxHeight: manifest.maxHeight };
+  // The three views where the ground fills most of the frame.
+  for (const view of VIEWS.slice(2)) {
+    const { frame, heightmaps } = await draw(`lit-${view.name}`, view.camera);
+    const { errors, drawnBrightness, expectedBrightness } = compareShading(
+      frame,
+      heightmaps,
+      colorRange,
+    );
+    assert.ok(errors.length >= 100, `${view.name}: only ${errors.length} pixels were compared`);
+    const offs = errors.map((error) => error.off).sort((a, b) => a - b);
+    const median = offs[Math.floor(offs.length / 2)];
+    const together = correlation(drawnBrightness, expectedBrightness);
+    if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, { median, together });
+    assert.ok(median <= 3, `${view.name}: half the pixels are more than ${median} steps off`);
+    assert.ok(together >= 0.95, `${view.name}: brightness follows the model only ${together}`);
+  }
+});
