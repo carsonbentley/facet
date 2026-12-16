@@ -77,11 +77,13 @@ READ_PER_THIN = 5  # the files are read at 8 m, five times finer, and thinned
 
 # --- Priority -------------------------------------------------------------------
 # Where projects overlap, the first one in this list that has data wins. The
-# order is newest first, because every project here was flown without snow
-# on the ground it covers (the flight dates are in wasatch.json), and newer
-# surveys are denser and reflect the ground as it is now. A project that
-# touches the box and is not in this list stops the script, so a new project
-# gets a deliberate place in the order.
+# order is newest first: newer surveys are denser and show the ground as it
+# is now. Flight season is not part of the order yet. Some projects were
+# partly flown in spring or winter, and whether that put snow under the
+# laser on any ground they supply is a question for the mosaic stage (see
+# docs/architecture/pipelines/terrain-sources.md). A project that touches
+# the box and is not in this list stops the script, so a new project gets a
+# deliberate place in the order.
 PRIORITY = [
     "UT_2023SaltLakeCo_C24",
     "NV_USFSR4_D23",
