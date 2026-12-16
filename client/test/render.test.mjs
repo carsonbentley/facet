@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { loadTerrain, moveSunSliders, openHarness, renderFrame, tileError } from "./browser.mjs";
+import { loadTerrain, moveSunSliders, openHarness, renderFrame } from "./browser.mjs";
 import {
   assertDepthMatchesRayCast,
   colorDistance,
@@ -14,22 +14,34 @@ import {
 import { BACKGROUND, depthAt, pixelAt, project, writePng } from "./image.mjs";
 import { blendedGradientAt, heightAt } from "./raycast.mjs";
 import { CONTOUR_INTERVAL, shade } from "./shade.mjs";
-import { TILE_NAME, decodeHeights, manifest } from "./tile-file.mjs";
 
 const WIDTH = 384;
 const HEIGHT = 256;
 const OUTPUT_DIR = new URL("./output/", import.meta.url).pathname;
 const DEGREES = Math.PI / 180;
+/**
+ * One 1 m tile of the Alta test pyramid, drawn on its own: 512 m of real
+ * ground with a summit inside it, 400 m of relief and no gaps. The pyramid
+ * test covers how tiles are decoded, placed and drawn together.
+ */
+const TILE_NAME = "alta-dev/0/49/184";
 
 let harness;
 /** The made-up hills, and the real tile as the app's loader decoded it in the browser. */
 let terrain;
 let tile;
+/** Column and row of the tile's highest sample. */
+let highest;
 
 before(async () => {
   harness = await openHarness();
   terrain = await loadTerrain(harness.page);
   tile = await loadTerrain(harness.page, TILE_NAME);
+  let top = 0;
+  for (let i = 1; i < tile.heights.length; i++) {
+    if (tile.heights[i] > tile.heights[top]) top = i;
+  }
+  highest = { column: top % tile.size, row: Math.floor(top / tile.size) };
 });
 
 after(async () => {
@@ -109,32 +121,17 @@ test("higher ground is drawn lighter", async () => {
   );
 });
 
-// The real tile, loaded in the browser by the app's own loader.
+// One real tile, fetched and decoded in the browser by the app's own loader.
 
-test("the app decodes the tile to the same heights as the test's own decoder", () => {
-  const expected = decodeHeights();
-  assert.equal(tile.size, manifest.size);
-  assert.equal(tile.spacing, manifest.spacing);
-  assert.equal(tile.heights.length, expected.length);
-  for (let i = 0; i < expected.length; i++) {
-    if (tile.heights[i] !== expected[i]) {
-      assert.fail(`sample ${i} is ${tile.heights[i]} in the app and ${expected[i]} on disk`);
-    }
+test("the real tile is whole ground with a summit inside it", () => {
+  // The views below aim at the summit and at the steepest ground on each
+  // edge, so they need a tile with no gaps and a top away from its edges.
+  assert.equal(tile.heights.filter(Number.isNaN).length, 0, "the tile has samples with no data");
+  assert.ok(tile.maxHeight - tile.minHeight > 300, "the tile is too flat to test lighting on");
+  const last = tile.size - 1;
+  for (const index of [highest.column, highest.row]) {
+    assert.ok(index > 50 && index < last - 50, "the summit is on the tile's edge");
   }
-});
-
-test("the tile sits around the world origin, and the origin maps back to the tile", () => {
-  const half = ((manifest.size - 1) * manifest.spacing) / 2;
-  assert.equal(tile.west, -half);
-  assert.equal(tile.north, half);
-  // Local (0, 0) plus the origin must give back the map coordinates in the manifest.
-  assert.equal(tile.origin.easting + tile.west, manifest.west);
-  assert.equal(tile.origin.northing + tile.north, manifest.north);
-});
-
-test("a tile that is not there is an error, not an empty tile", async () => {
-  const message = await tileError(harness.page, "/tiles/no-such-tile/");
-  assert.match(String(message), /manifest\.json answered 404/);
 });
 
 /** World position of a sample of the tile. */
@@ -146,7 +143,7 @@ function tilePoint(column, row) {
   ];
 }
 
-const summit = () => tilePoint(manifest.highestSample.column, manifest.highestSample.row);
+const summit = () => tilePoint(highest.column, highest.row);
 
 const TILE_VIEWS = [
   // The camera the app opens with.
@@ -154,12 +151,12 @@ const TILE_VIEWS = [
   // Close to the summit from the north, where one pixel is about one sample.
   {
     name: "tile-summit-from-north",
-    camera: () => ({ target: summit(), azimuth: 0, elevation: 15 * DEGREES, distance: 400 }),
+    camera: () => ({ target: summit(), azimuth: 0, elevation: 15 * DEGREES, distance: 200 }),
   },
   // Low from the west, looking along the ridge so near ground hides far ground.
   {
     name: "tile-low-from-west",
-    camera: () => ({ azimuth: 270 * DEGREES, elevation: 6 * DEGREES, distance: 1100 }),
+    camera: () => ({ azimuth: 270 * DEGREES, elevation: 6 * DEGREES, distance: 550 }),
   },
 ];
 
@@ -172,28 +169,6 @@ for (const view of TILE_VIEWS) {
     assertColorFollowsDepth(frame);
   });
 }
-
-test("the opening view frames the whole tile", async () => {
-  const frame = await draw("tile-framing", {}, TILE_NAME);
-  const last = tile.size - 1;
-  const corners = {
-    northWest: [0, 0],
-    northEast: [last, 0],
-    southWest: [0, last],
-    southEast: [last, last],
-  };
-  for (const [name, [column, row]] of Object.entries(corners)) {
-    const [x, y] = project(frame, tilePoint(column, row));
-    assert.ok(
-      x >= 0 && x <= WIDTH && y >= 0 && y <= HEIGHT,
-      `the ${name} corner lands at (${x.toFixed(0)}, ${y.toFixed(0)}), outside the frame`,
-    );
-  }
-  let drawn = 0;
-  for (let i = 0; i < frame.depth.length; i++) if (frame.depth[i] !== 0) drawn++;
-  const share = drawn / frame.depth.length;
-  assert.ok(share > 0.25, `the tile fills only ${(share * 100).toFixed(0)}% of the frame`);
-});
 
 // Lighting.
 

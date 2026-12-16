@@ -77,7 +77,7 @@ function floatsFromBase64(text) {
 
 /**
  * Draws one frame in the page and returns it with color as bytes and depth
- * as floats. `source` is "synthetic" or the name of a tile under public/tiles.
+ * as floats. `source` is "synthetic" or one pyramid tile as "name/level/column/row".
  * `sunOverrides` changes the sun's azimuth or elevation, in radians.
  */
 export async function renderFrame(
@@ -113,14 +113,6 @@ export async function loadTerrain(page, source = "synthetic") {
     return probe.terrain(from);
   }, source);
   return { ...terrain, heights: floatsFromBase64(terrain.heights) };
-}
-
-/** The message the app's tile loader fails with for a tile folder URL, or null if it loads. */
-export function tileError(page, baseUrl) {
-  return page.evaluate(async (url) => {
-    const probe = await import("/test/probe.ts");
-    return probe.tileError(url);
-  }, baseUrl);
 }
 
 /** Moves the app's sun sliders in the page and returns what they then show and hold. */
