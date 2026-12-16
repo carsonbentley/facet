@@ -1,7 +1,7 @@
 // Streams the pyramid: keeps the tiles that have been loaded, fetches the
 // ones a view asks for, and hands the renderer what to draw each frame.
 
-import type { Heightmap } from "./heightmap";
+import { heightAt, type Heightmap } from "./heightmap";
 import { loadPyramidTile, tileKey, type Pyramid, type TileId } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
 import { selectTiles, type SelectionView } from "./select";
@@ -29,6 +29,11 @@ export interface StreamedFrame {
 export interface StreamedTerrain {
   /** Picks the tiles for a view, starts fetching what it lacks, and returns what can be drawn now. */
   frame(view: SelectionView): StreamedFrame;
+  /**
+   * Ground height at a world position, from the finest tile loaded there.
+   * Undefined where no loaded tile has ground.
+   */
+  heightAt(x: number, y: number): number | undefined;
   /** Resolves when no fetch is running or waiting. */
   idle(): Promise<void>;
   /** The tiles that failed to load, with the reason. They are not asked for again. */
@@ -115,6 +120,15 @@ export function createStreamedTerrain(
         drawnByLevel: Array.from(drawnByLevel, (count) => count ?? 0),
         waiting: lacking.length,
       };
+    },
+    heightAt(x, y) {
+      const levels = manifest.levels.map(({ level }) => level).sort((a, b) => a - b);
+      for (const level of levels) {
+        const tile = ready.get(tileKey(pyramid.tileAt(level, x, y)));
+        const height = tile && heightAt(tile.heightmap, x, y);
+        if (height !== undefined) return height;
+      }
+      return undefined;
     },
     idle: () =>
       new Promise((resolve) => {
