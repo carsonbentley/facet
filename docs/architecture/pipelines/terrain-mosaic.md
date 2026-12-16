@@ -35,7 +35,7 @@ The tan ground is the 2023 survey and the blue ground is the 2020 survey. The jo
 
 All 16 million samples are covered.
 
-As a check on the reading and placing of samples, the stage was also run over the square the M1 tile covers. Its heights match the committed M1 tile to 0.5 cm, which is the M1 tile's own rounding step.
+As a check on the reading and placing of samples, the stage was also run over the square the M1 tile covers. Its heights matched the M1 tile to 0.5 cm, which was that tile's own rounding step. The M1 tile has since been removed from the repository.
 
 ## Seams
 

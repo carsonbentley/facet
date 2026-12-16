@@ -48,7 +48,7 @@ Carson chose R2 on 2026-12-15.
 - **Harder:** there are now two hosts and one secret. The bucket needs a cross-origin rule that allows the site to read it. The API token is scoped to the one bucket and stored only as a GitHub Actions secret.
 - **A domain is needed for production.** A bucket's built-in `r2.dev` address is rate limited, is not cached, and is meant for development. Serving real traffic means attaching a domain that is managed in the same Cloudflare account. Until then the `r2.dev` address is enough to build and demo M2.
 - **Files are immutable and versioned by path.** A rebuild writes to a new path and the manifest points at it, so files can be cached for a long time and a bad publish is undone by pointing the manifest back.
-- **The M1 tile stays where it is** until M2's tiles replace it. It is small, and the render test reads it from the repository.
+- **The M1 tile stays where it is** until M2's tiles replace it. It is small, and the render test reads it from the repository. (It was removed on 2026-12-16, once the client and the tests read from the pyramid.)
 - **Free-tier headroom is finite.** 10 GB holds the estimated terrain several times over. Hourly snapshots kept forever would eventually pass it, at a few cents per extra gigabyte a month. The time model (ADR 014) should say how long snapshots are kept.
 - **Leaving is cheap.** The data is plain files behind an S3-compatible API, and downloads are free, so moving to another store is a copy and one configuration change in the client.
 - **Revisit if** Cloudflare changes R2's free allowance or starts charging for downloads, or if the client outgrows GitHub Pages, at which point moving it to Cloudflare Pages beside the data is a small change.

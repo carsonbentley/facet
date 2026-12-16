@@ -14,7 +14,7 @@ The choice matters more here than in a typical web map, because Facet measures t
 
 Facts that shape the choice:
 
-- **The terrain source is already in UTM zone 12 north.** USGS 3DEP 1 m tiles covering the Wasatch are published in NAD83 / UTM 12N (EPSG:26912), in meters. The M1 tile was cut from them with no resampling ([`pipeline/m1-tile`](../../pipeline/m1-tile/README.md)). UGRC lidar is, with a few exceptions, in the same zone.
+- **The terrain source is already in UTM zone 12 north.** USGS 3DEP 1 m tiles covering the Wasatch are published in NAD83 / UTM 12N (EPSG:26912), in meters. The M1 tile was cut from them with no resampling (by the script `pipeline/m1-tile`, since removed with the tile). UGRC lidar is, with a few exceptions, in the same zone.
 - **The Wasatch sits near the middle of the zone.** Zone 12 runs from 114°W to 108°W with its central meridian at 111°W. The central Wasatch is at about 111.6°W, roughly 50 km from that meridian, and the whole range is far from a zone edge.
 - **The other sources are coarse.** SNODAS is a grid of about 1 km in latitude and longitude. HRRR is 3 km in its own conic projection. OpenStreetMap is points in latitude and longitude. All of them are resampled or converted by a pipeline anyway.
 - **The GPU works in 32-bit floats**, which cannot hold a UTM northing of 4,490,000 m to better than half a meter. The client already handles this by measuring from a local origin ([coordinate spaces](../architecture/renderer/coordinates.md)).
