@@ -3,9 +3,12 @@
 // color and depth of every pixel can be copied back and returned to the test.
 
 import { mat4 } from "wgpu-matrix";
+import { attachOrbitControls } from "../src/camera/controls";
 import {
   cameraPosition,
   createOrbitCamera,
+  pan,
+  settleOnGround,
   viewProjection,
   type OrbitCamera,
 } from "../src/camera/orbit";
@@ -371,6 +374,8 @@ export interface PyramidFrame extends ProbeFrame {
 }
 
 const streams = new Map<string, StreamedTerrain>();
+/** The stream the latest pyramid frame was drawn from. */
+let lastStream: StreamedTerrain | undefined;
 
 /**
  * Draws one frame of a pyramid from its opening camera, changed by
@@ -407,6 +412,7 @@ export async function renderPyramid(
       });
       streams.set(streamKey, stream);
     }
+    lastStream = stream;
     const view = {
       eye: cameraPosition(camera),
       viewProjection: matrix,
@@ -425,4 +431,99 @@ export async function renderPyramid(
     return picked.tiles;
   });
   return { ...frame, drawn, waiting, rounds, failures };
+}
+
+// The camera.
+
+/** A camera after the app's `pan` by a drag of (dx, dy) pixels in a view `viewHeight` pixels high. */
+export function panned(camera: OrbitCamera, dx: number, dy: number, viewHeight: number) {
+  const moved = { ...camera, target: [...camera.target] as OrbitCamera["target"] };
+  pan(moved, dx, dy, viewHeight);
+  return moved;
+}
+
+/** One step of input for `driveControls`. */
+export type ControlStep =
+  | {
+      type: "pointerdown" | "pointermove" | "pointerup";
+      id: number;
+      x: number;
+      y: number;
+      button?: number;
+      shift?: boolean;
+    }
+  | { type: "wheel"; deltaY: number }
+  | { type: "key"; key: string; onSlider?: boolean };
+
+/**
+ * Attaches the app's camera controls to a canvas 600 by 400 pixels, plays
+ * the steps as input events, and returns the camera they leave and how
+ * many times a redraw was asked for.
+ */
+export function driveControls(start: OrbitCamera, steps: ControlStep[]) {
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position: fixed; left: 0; top: 0; width: 600px; height: 400px";
+  const slider = document.createElement("input");
+  slider.type = "range";
+  document.body.append(canvas, slider);
+  const camera = { ...start, target: [...start.target] as OrbitCamera["target"] };
+  let changes = 0;
+  const detach = attachOrbitControls(canvas, camera, () => changes++);
+  let menuBlocked = false;
+
+  for (const step of steps) {
+    if (step.type === "wheel") {
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: step.deltaY, cancelable: true }));
+    } else if (step.type === "key") {
+      const target = step.onSlider ? slider : window;
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: step.key, bubbles: true }));
+    } else {
+      canvas.dispatchEvent(
+        new PointerEvent(step.type, {
+          pointerId: step.id,
+          clientX: step.x,
+          clientY: step.y,
+          button: step.button ?? 0,
+          shiftKey: step.shift ?? false,
+          bubbles: true,
+        }),
+      );
+    }
+  }
+  const menu = new MouseEvent("contextmenu", { cancelable: true });
+  canvas.dispatchEvent(menu);
+  menuBlocked = menu.defaultPrevented;
+
+  detach();
+  canvas.remove();
+  slider.remove();
+  return { camera, changes, menuBlocked };
+}
+
+/**
+ * The app's `settleOnGround` for a camera over the pyramid, using the
+ * ground of the tiles the latest pyramid frame left loaded. Returns the
+ * camera, where it ends up, and the ground height under its target and
+ * under the camera itself.
+ */
+export async function settled(name: string, start: OrbitCamera) {
+  const pyramid = await getPyramid(name);
+  const stream = lastStream;
+  if (!stream) throw new Error("Draw a pyramid frame first, so that tiles are loaded");
+  const camera = { ...start, target: [...start.target] as OrbitCamera["target"] };
+  const { west, north, size, spacing } = pyramid.extent;
+  const ground = (x: number, y: number) => stream.heightAt(x, y);
+  settleOnGround(camera, { west, north, side: (size - 1) * spacing }, ground);
+  const eye = cameraPosition(camera);
+  return {
+    camera,
+    eye,
+    groundAtTarget: ground(camera.target[0], camera.target[1]) ?? null,
+    groundAtEye: ground(eye[0], eye[1]) ?? null,
+  };
+}
+
+/** The view-projection matrix the app builds for a camera, column-major. */
+export function matrixOf(camera: OrbitCamera, aspect: number): number[] {
+  return Array.from(viewProjection(camera, aspect));
 }

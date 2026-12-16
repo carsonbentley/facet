@@ -188,3 +188,15 @@ export async function renderPyramid(page, name, cameraOverrides, width, height, 
     depth: floatsFromBase64(frame.depth),
   };
 }
+
+/** Calls a function of the probe by name with plain arguments, and returns what it returns. */
+export function callProbe(page, name, ...args) {
+  return page.evaluate(
+    async (fn, list) => {
+      const probe = await import("/test/probe.ts");
+      return probe[fn](...list);
+    },
+    name,
+    args,
+  );
+}
