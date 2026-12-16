@@ -1,6 +1,6 @@
 # Benchmark: tile encoding and tile size
 
-How should one terrain tile be stored? This page is the measurement behind that choice. The decision itself is ADR 010 in the [decision index](../adr/README.md), and it is Carson's to make.
+How should one terrain tile be stored? This page is the measurement behind that choice. The decision it led to is [ADR 010](../adr/010-tile-addressing-and-encoding.md).
 
 - **Measured on:** 2026-12-16
 - **Data:** USGS 3DEP 1 m bare-earth lidar around Alta, the same file the M1 tile was cut from
