@@ -952,12 +952,19 @@ test("a level change at the edge of the data does not move the wall that closes 
 
     const walled = await drawLevelChange(name, change, { session });
     const outline = skyChange(walled.a, walled.b);
+    // Nobody sees through the wall, before the change or after it. The
+    // view along the wall is left out: far off the wall is coarser and its
+    // foot farther out, so it shows past the near wall with sky between.
+    const holes = [skyInside(walled.a), skyInside(walled.b)];
+    if (name !== "along the north edge") {
+      assert.deepEqual(holes, [0, 0], `${name}: sky shows through the wall`);
+    }
     // The wall is in the picture: a level change that moved it would show.
     let wall = 0;
     for (let pixel = 0; pixel < walled.b.depth.length; pixel++) if (isWall(walled.b, pixel)) wall++;
     if (process.env.RENDER_TEST_VERBOSE) {
       const { clearShare, mean } = walled;
-      console.log(name, change.gone, change.far, { clearShare, mean, outline, wall });
+      console.log(name, change.gone, change.far, { clearShare, mean, outline, wall }, holes);
     }
     assert.ok(wall >= 0.1 * walled.b.depth.length, `${name}: only ${wall} pixels of wall`);
     assert.ok(
@@ -980,6 +987,44 @@ test("a level change at the edge of the data does not move the wall that closes 
         `${name}: without walls only ${(open.clearShare * 100).toFixed(3)}% of the pixels change clearly`,
       );
     }
+  }
+});
+
+// Views in which the level drawn changes part of the way along a wall: the
+// distance at which one band ends and the next begins crosses the wall from
+// its top to its foot. The wall's triangles there have corners of two
+// levels. Before issue 98 was mended, each of these frames had a broken
+// line of sky pixels down the wall at that place.
+const WALL_BAND_VIEWS = [
+  {
+    // The wall inside a 2 m tile on the north edge, and the wall on a 2 m tile's open west edge.
+    name: "north edge",
+    camera: { target: [-1500, 2250, 2700], distance: 1700, elevation: 0.14, azimuth: 5.0 },
+  },
+  {
+    name: "north-east corner",
+    camera: { target: [2250, 2250, 2900], distance: 1558.7, elevation: 0.14, azimuth: 0.8 },
+  },
+  {
+    // Walls on open edges on both sides of the corner.
+    name: "south-west corner",
+    camera: { target: [-2250, -2250, 2900], distance: 821.2, elevation: 0.14, azimuth: 3.9 },
+  },
+];
+
+test("no sky shows through a wall where the level drawn changes along it", async () => {
+  for (const { name, camera } of WALL_BAND_VIEWS) {
+    const { frame } = await draw(`wall-band-${name}`, camera, { session: "wall band" }, SEAM_SIZE);
+    let wall = 0;
+    for (let pixel = 0; pixel < frame.depth.length; pixel++) if (isWall(frame, pixel)) wall++;
+    assert.ok(wall >= 0.1 * frame.depth.length, `${name}: only ${wall} pixels of wall`);
+    const holes = skyInside(frame);
+    if (process.env.RENDER_TEST_VERBOSE) console.log(name, { wall, holes });
+    assert.equal(holes, 0, `${name}: ${holes} sky pixels show through the wall`);
+    // The wall goes down to the floor all the way along.
+    const { onFloor, above } = columnFeet(frame);
+    assert.ok(onFloor >= 100, `${name}: only ${onFloor} columns reach the floor`);
+    assert.ok(above <= 4, `${name}: ${above} columns end above the floor`);
   }
 });
 
@@ -1070,13 +1115,8 @@ test("at an inside corner of the built area the ground is closed, and a level ch
     );
 
     const walled = await drawLevelChange(name, change, { session }, cutName(quarter));
-    // The corner is in the middle of the frame. Farther along either wall,
-    // where a 1 m tile's wall meets the wall inside a 2 m tile, a line of
-    // single sky pixels can show between the two in one frame and not in
-    // the other (issue 98). So sky is counted in the middle only.
-    const middle = [walled.a.width / 2 - 100, walled.a.width / 2 + 100];
-    const outline = skyChange(walled.a, walled.b, ...middle);
-    const holes = [skyInside(walled.a, ...middle), skyInside(walled.b, ...middle)];
+    const outline = skyChange(walled.a, walled.b);
+    const holes = [skyInside(walled.a), skyInside(walled.b)];
     let wall = 0;
     for (let pixel = 0; pixel < walled.b.depth.length; pixel++) if (isWall(walled.b, pixel)) wall++;
     const feet = [columnFeet(walled.a), columnFeet(walled.b)];
