@@ -52,12 +52,12 @@ The corner of the page says what is on screen: how many tiles, the range of samp
 
 The page has one thread for input, for choosing tiles and for telling the GPU what to draw. Work done there for a tile that happens to arrive is taken out of a frame.
 
-**Workers do the fetch, the gzip and the decode.** `decode-pool.ts` keeps two workers running `decode-worker.ts`. The page sends a worker a tile's URL. The worker downloads the file, undoes the compression, decodes FHT1 and sends back the heights. The buffer is moved, not copied, so handing over a megabyte costs the page nothing. A tile goes to whichever worker has the fewest under way. One worker would keep up with six downloads. The second is there so that a tile landing while another is being decoded does not wait.
+**Workers do the fetch, the gzip and the decode.** `decode-pool.ts` keeps two workers running `decode-worker.ts`. The page sends a worker a tile's URL. The worker downloads the file, undoes the compression, decodes FHT1, works out the tile's normals (`normals.ts`, about 3 ms) and sends back the heights and the normal texture. The buffers are moved, not copied, so handing over two megabytes costs the page nothing. A tile goes to whichever worker has the fewest under way. One worker would keep up with six downloads. The second is there so that a tile landing while another is being decoded does not wait.
 
 - **Giving a tile up reaches the worker**, which aborts the download and sends no answer.
 - **If a worker cannot start**, the page loads tiles itself, as it did before, and says so in the console. The tiles the failed worker had are loaded again on the page.
 
-**What is left on the page is the upload**: one texture write of a megabyte, 0.6 ms. It used to be 3.2 ms, because the renderer first searched every tile for samples with no data. That search cost more than the decode did. The decoder now counts those samples as it goes, and the renderer only has to fill them in for the tiles that have any.
+**What is left on the page is the upload**: one texture write of a megabyte for the heights and one of 0.8 MB for the normals, 0.8 ms together. Before the normals it was 0.6 ms. It used to be 3.2 ms, because the renderer first searched every tile for samples with no data. That search cost more than the decode did. The decoder now counts those samples as it goes, and the renderer only has to fill them in for the tiles that have any.
 
 ### The frame-time budget
 
@@ -66,7 +66,7 @@ At 60 frames a second a frame has 16.7 ms. This is how M3 splits it on the page'
 | Part of a frame | Budget | Worst measured |
 | --- | ---: | ---: |
 | Choosing tiles (`select.ts`, `stream.ts`) | 2 ms | 1.0 ms |
-| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms |
+| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms (4.8 ms with the normal texture) |
 | Everything else: draw calls, the browser, the GPU | 8.7 ms | not measured, see below |
 
 The first tile of a visit is the one exception. It also builds the index buffer every tile shares, which takes 12 ms, once, before there is any ground on screen.
@@ -87,20 +87,22 @@ The first tile of a visit is the one exception. It also builds the index buffer 
 
 Moving the decode alone took 1.9 ms a tile off the page, and left frames as bad as before: up to six tiles land in one frame, and each still cost 4 ms to upload. Both changes together hold the budget.
 
+The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measures 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`).
+
 **What these numbers are not.** No frame is drawn in this measurement. The test browser has a software GPU that would spend longer on the triangles than on everything above, so the third row of the budget is not checked. The local server answers at once, so no tile was given up on the way. On a real connection a fast pan gives up many. A real GPU, a phone and a real network are still to be measured ([issue 76](https://github.com/carsonbentley/facet/issues/76)). The full results are in `client/bench/results/`.
 
 ## The memory budget
 
 Without a limit the page would keep every tile it ever drew. One flight along the crest of the whole range loads 2,934 tiles, which is 5.8 GB. `stream.ts` therefore counts what it holds and drops tiles to stay inside a written budget (`budget.ts`).
 
-**What a tile costs.** Every tile is 513 by 513 samples, so every tile costs the same: 1.0 MB for the heights on the CPU, which the camera reads to stay on the ground, and 1.0 MB for the same heights in a texture on the GPU. That is 2.0 MB a tile. The index buffer all tiles share is 6.0 MB once, and is not counted. (A megabyte in this section is 1,048,576 bytes, as in the page's readout.)
+**What a tile costs.** Every tile is 513 by 513 samples, so every tile costs the same: 1.0 MB for the heights on the CPU, which the camera reads to stay on the ground, 1.0 MB for the same heights in a texture on the GPU, and 0.76 MB for the texture of normals it is lit with. That is 2.77 MB a tile. It was 2.0 MB before the normals. The index buffer all tiles share is 6.0 MB once, and is not counted. (A megabyte in this section is 1,048,576 bytes, as in the page's readout.)
 
 **The budget.**
 
 | Device | Budget | Tiles | Most tiles one view used |
 | --- | --- | --- | --- |
-| Laptop or desktop | 512 MB | 255 | 176, on a 2880 by 1800 screen |
-| Phone | 256 MB | 127 | 127, on a 1179 by 2556 screen |
+| Laptop or desktop | 512 MB | 184 | 176, on a 2880 by 1800 screen |
+| Phone | 256 MB | 92 | 127, on a 1179 by 2556 screen |
 
 A browser does not tell a page how much memory it may use, so the page sorts the device into one of the two rows: a phone if the browser reports 4 GB of memory or less, or reports nothing and the main pointer is a finger.
 
@@ -116,19 +118,19 @@ The last column is measured, not estimated. The test flies the whole range's man
 
 Selection asks the stream about exactly these tiles and no others, so each question is recorded as a use. Nothing else has to keep track.
 
-**The view comes before the budget.** If one view needs more than the budget, its tiles are all kept and the total stays over until the camera moves on. Dropping a tile the view uses would only fetch it again in the next frame. On the laptop screen the worst view leaves 79 tiles of room. On the phone screen it leaves none, which the mobile profile in M10 has to fix by drawing fewer pixels ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
+**The view comes before the budget.** If one view needs more than the budget, its tiles are all kept and the total stays over until the camera moves on. Dropping a tile the view uses would only fetch it again in the next frame. On the laptop screen the worst view leaves 8 tiles of room. On the phone screen three of the four flights need more than the budget for one view: 352 MB skimming the ground, 349 MB low along the crest and 263 MB over the shoulder. Only looking down fits. The phone was exactly full before the normal texture and is over now. Two things bring it back: keeping heights in 16 bits, which takes a megabyte off every tile ([issue 81](https://github.com/carsonbentley/facet/issues/81)), and the mobile profile in M10, which draws fewer pixels ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
 
-**A dropped tile is an ordinary missing tile.** Its texture and uniform block are destroyed and its heights released. When the camera returns, selection asks for it again and its parent covers the ground until it arrives, exactly as on first load. The browser's own cache usually still has the file.
+**A dropped tile is an ordinary missing tile.** Its textures and uniform block are destroyed and its heights released. When the camera returns, selection asks for it again and its parent covers the ground until it arrives, exactly as on first load. The browser's own cache usually still has the file.
 
-A third of the tiles a view uses are the coarser tiles above the drawn ones. They are needed for their height range and as cover, but each still holds a full texture that is not being drawn. Not uploading it until the tile is first drawn would cut what a view needs by about a sixth ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
+A third of the tiles a view uses are the coarser tiles above the drawn ones. They are needed for their height range and as cover, but each still holds 1.77 MB of textures that are not being drawn. Not uploading them until the tile is first drawn would cut what a view needs by about a fifth ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
 
 ## Drawing many tiles
 
-The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns only its heightmap texture and a 32-byte uniform block. See [Frame](frame.md) for the layout.
+The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns its heightmap texture, its normal texture and a 32-byte uniform block. See [Frame](frame.md) for the layout.
 
 **One color scale.** The height tint runs over the whole pyramid's height range, from the manifest, and not each tile's own. A height is the same color in every tile, so colors meet at the seams.
 
-**Missing ground.** A sample with no data is uploaded as a height far below any real one. The vertex shader flags such a vertex, and the fragment shader discards every triangle that has one at a corner. Slopes beside missing ground are measured one-sided, as they are on a tile's edge.
+**Missing ground.** A sample with no data is uploaded as a height far below any real one. The vertex shader flags such a vertex, and the fragment shader discards every triangle that has one at a corner. Slopes beside missing ground are measured one-sided, as they are on a tile's edge, and a missing sample is given the average normal of its neighbors, so that the ground beside a hole is not lit as if the hole were level.
 
 **Seams between levels.** Two neighbors of the same level share their edge samples exactly. A coarser neighbor has only every second one. Morphing, below, makes both draw the same edge. One thing is left: the fine tile has a vertex in the middle of each of the coarse tile's edge cells, and the rounding of two meshes that meet that way can leave a single pixel of sky. Each tile therefore hangs a **skirt** from its four edges: a wall four cells deep, colored like the edge above it. From above it is hidden behind the neighbor, and where there is a pixel of sky it fills it with ground color. The skirt's vertices need no data: they are numbered after the grid's own, and the shader places each one under its edge sample. The skirt also covers the larger gap beside a tile that is still on screen closer than its level allows, because its children have not arrived.
 
@@ -159,7 +161,7 @@ A tile is 512 cells wide, and on that frame band 1 starts 309 cells away, so one
 
 **Heights, in the vertex shader** (`terrain.wgsl`). The shape one level coarser at a vertex is the flat triangle the coarser tile draws over it: the vertex's own height if it stands on a coarser sample, and otherwise a blend of the two or three coarser samples around it. Seven texture reads a vertex. No tile is rebuilt on the CPU and nothing extra is stored.
 
-**Slopes, in the fragment shader.** The light on a pixel comes from the slope of the ground under it. The slope follows the same rule as the height: the coarser tile's slopes at the three corners of its triangle, blended, and mixed with the next level's over the second half of the band. This used to be worked out per vertex. A coarser level's slopes come from samples that most of a fine tile's vertices do not stand on, and a frame has far fewer pixels than vertices, so it moved to the pixels.
+**Normals, from the tile's normal texture.** The light on a pixel comes from the normal of the ground under it. The normal follows the same rule as the height: the coarser tile's normals at the four samples around the pixel, blended, and mixed with the next level's over the second half of the band. The texture therefore holds one picture of normals for each level: the tile's own 513 by 513, then 257 by 257 for every second sample, and so on down to 2 by 2. A coarser picture is measured over the coarser spacing, as the coarser tile measures its own, so a tile and its parent read the same normals for the same level. The pictures sit side by side in one texture of 770 by 520 texels, the tile's own level in the north-west corner and the others in a column to its east. A pixel costs two filtered reads. Before [ADR 020](../../adr/020-normals-for-lighting.md) the fragment shader worked the slopes out from the heightmap, up to 30 reads a pixel.
 
 **Missing ground.** A triangle of the coarser level with a corner that has no data is left out by the coarser tile. The morphing tile leaves the same ground out from the moment it starts to change, so the edge of the data does not jump either.
 
@@ -178,7 +180,7 @@ Along the edges between drawn tiles of different levels, the fine tile's edge is
 
 **What is left, and why.** The pixels that still change are of two kinds, and a third case is outside what morphing can do.
 
-- **A line along the new tiles' edges.** A tile has no samples beyond its edge, so slopes there are measured one-sided. The parent measured the same spot from both sides. It was there before as a faint line along every tile edge, and it belongs to shading from a normal texture ([issue 67](https://github.com/carsonbentley/facet/issues/67)).
+- **A line along the new tiles' edges.** A tile has no samples beyond its edge, so slopes there are measured one-sided. The parent measured the same spot from both sides. It was there before as a faint line along every tile edge. The normal texture does not remove it, because the worker that makes it has one tile's heights and nothing beyond its edge ([issue 80](https://github.com/carsonbentley/facet/issues/80)).
 - **Contour lines flicker by a few steps.** A line is one pixel wide and its edge is worked out from how fast height changes between pixels. The rasterizer blends height across a large triangle and across four small ones with slightly different rounding.
 - **A tile that arrives late.** If the children load after the camera has come closer than band 1.5 of theirs, they are drawn with their own samples at once and the ground sharpens in one frame, as it does on first load. Morphing hides a swap made at the distance selection asks for. It cannot hide a download.
 
@@ -203,17 +205,19 @@ The camera orbits a target point, and panning slides that point over the ground 
 - Each drawn tile is fine enough for its distance, none is finer than needed, no two overlap, and zooming in brings finer levels down to 1 m.
 - While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
 - Frames of mixed levels match the ray cast in depth and the shading model in color, and missing ground is sky.
-- A tile's counted cost is its heights twice over, and the count equals the tiles the renderer has made and not freed.
+- A tile's counted cost is its heights twice over and its normal texture, and the count equals the tiles the renderer has made and not freed.
 - With a budget that three spots of the test area fill exactly, a fourth spot pushes out as many tiles as it brings: only tiles of the spot visited longest ago, finest first. The two spots visited since are drawn again with nothing fetched. Back at the first spot the dropped tiles are fetched again and the picture is the first one, byte for byte.
 - A view that needs more than its budget is still drawn whole and right, and the tiles it leaves behind are dropped in the next frame.
-- Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, stay inside each device's budget at every step, both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does.
-- A worker decodes a tile of every level to the bits the test's own decoder reads from the file, and the page fetches nothing while it does. With a worker script that does not exist, the same tiles come out of the page's own loader.
+- Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, never hold more than the device's budget or, where one view needs more than that, more than the view. On the laptop screen no view does. On the phone screen every flight but the one looking down does, which the test records. Each flight is flown both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does.
+- A worker decodes a tile of every level to the bits the test's own decoder reads from the file, and the page fetches nothing while it does. The normal texture it sends along is byte for byte the one the page works out for the same tile.
+- For a small plane the normal texture holds the plane's normal at every sample of every level, at the places the layout says, and zero elsewhere. Samples with no data take their neighbors' normal. With a worker script that does not exist, the same tiles come out of the page's own loader.
 - A tile given up gets no answer from its worker, which goes on to the next. A tile already given up is never sent.
 - A camera that moves on while 1 m tiles are on their way gives up exactly those. Their places go to the new view in the same frame, none is counted as failed, and back at the first view they are fetched a second time and drawn. This runs with no network, so that the tiles can be held back.
 - No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
-- Every picture is checked against a second copy of the morphing rule, written for the test on the CPU (`test/morph.mjs`): depth against a ray cast of the morphed tiles, and color against the shading model with the morphed slope, which half the compared pixels match exactly and 95% to within one step.
+- Every picture is checked against a second copy of the morphing rule, written for the test on the CPU (`test/morph.mjs`): depth against a ray cast of the morphed tiles, and color against the shading model with the normal the rule calls for, rounded to bytes and blended as the texture is, which half the compared pixels match exactly and 95% to within one step.
 - Far ground is drawn in the morphed shape: the depth buffer is at least three times closer to a ray cast of the morphed tiles than to one of the tiles as decoded.
 - Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the skirt at the edge of the built area against the sky. Drawn without morphing, the same pairs differ by seven times the threshold or more, so the check is known to see a pop.
+- A tile drawn alone and the four finer tiles under it drawn alone, from where selection may draw either, differ by less than the same threshold: 0.005% to 0.05% of the pixels at 2 m against 1 m and 4 m against 2 m. Drawn from their own samples they differ by 1% to 5%.
 - Along every edge between drawn tiles of different levels, the morphed fine edge lies on its coarser neighbor's ground to within a fortieth of a cell.
 
 `client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
@@ -225,6 +229,7 @@ Each check was made to fail once by breaking the line it guards.
 These remain in M3:
 
 - **Textures only for tiles that are drawn.** The coarse tiles above the drawn ones hold a texture they do not need ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
-- **Normals that do not thin with the level.** Shading detail still follows the level drawn, and slopes on a tile's edge are one-sided ([issue 67](https://github.com/carsonbentley/facet/issues/67)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
+- **Heights in 16 bits.** Both copies of a tile's heights are 32-bit floats, though the file holds 16-bit numbers. Keeping them as they are would take a megabyte off every tile ([issue 81](https://github.com/carsonbentley/facet/issues/81)).
+- **Two-sided slopes on a tile's edge.** They are one-sided, which leaves a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.
