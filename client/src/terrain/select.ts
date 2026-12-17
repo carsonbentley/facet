@@ -27,7 +27,11 @@ export interface SelectionView {
   pixelsPerRadian: number;
 }
 
-/** A loaded tile's lowest and highest ground, or undefined if it is not loaded. */
+/**
+ * A loaded tile's lowest and highest ground, or undefined if it is not
+ * loaded. Selection asks only about tiles the view needs, and the stream
+ * relies on that to know which tiles are in use.
+ */
 export type LoadedRange = (id: TileId) => readonly [number, number] | undefined;
 
 export interface Selection {

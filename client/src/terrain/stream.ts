@@ -1,6 +1,8 @@
-// Streams the pyramid: keeps the tiles that have been loaded, fetches the
-// ones a view asks for, and hands the renderer what to draw each frame.
+// Streams the pyramid: fetches the tiles a view asks for, hands the renderer
+// what to draw each frame, and keeps loaded tiles inside a memory budget by
+// dropping the ones that were used longest ago.
 
+import { LAPTOP_TILE_BUDGET } from "./budget";
 import { heightAt, type Heightmap } from "./heightmap";
 import { loadPyramidTile, tileKey, type Pyramid, type TileId } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
@@ -24,6 +26,21 @@ export interface StreamedFrame {
   drawnByLevel: number[];
   /** Tiles this view still waits for. 0 means the picture is final. */
   waiting: number;
+  memory: TileMemory;
+}
+
+/** What the loaded tiles cost, against what they may cost. */
+export interface TileMemory {
+  /** Tiles held now. */
+  tiles: number;
+  /** Their bytes, on the CPU and the GPU together. */
+  bytes: number;
+  /** The most the tiles may take, in bytes. */
+  budget: number;
+  /** Of the tiles held, how many the latest view used. These are never dropped. */
+  inUse: number;
+  /** Tiles dropped to stay inside the budget, since the page opened. */
+  dropped: number;
 }
 
 export interface StreamedTerrain {
@@ -31,7 +48,8 @@ export interface StreamedTerrain {
   frame(view: SelectionView): StreamedFrame;
   /**
    * Ground height at a world position, from the finest tile loaded there.
-   * Undefined where no loaded tile has ground.
+   * Undefined where no loaded tile has ground. Where a fine tile has been
+   * dropped, the answer comes from a coarser one.
    */
   heightAt(x: number, y: number): number | undefined;
   /** Resolves when no fetch is running or waiting. */
@@ -47,6 +65,18 @@ export interface StreamOptions {
   load?: TileLoader;
   /** Skirt depth in cells, in place of SKIRT_CELLS. */
   skirtCells?: number;
+  /** The most the loaded tiles may take, in bytes. See budget.ts. */
+  budget?: number;
+}
+
+/** A loaded tile, and what the budget needs to know about it. */
+interface Held {
+  id: TileId;
+  tile: TerrainTile;
+  /** The heights kept on the CPU plus the tile's GPU memory. */
+  bytes: number;
+  /** The number of the latest frame that used the tile. */
+  lastUsed: number;
 }
 
 /** `onChange` is called whenever a tile arrives or fails, so the page can draw again. */
@@ -54,11 +84,20 @@ export function createStreamedTerrain(
   pyramid: Pyramid,
   renderer: TerrainRenderer,
   onChange: () => void,
-  { load = loadPyramidTile, skirtCells = SKIRT_CELLS }: StreamOptions = {},
+  {
+    load = loadPyramidTile,
+    skirtCells = SKIRT_CELLS,
+    budget = LAPTOP_TILE_BUDGET,
+  }: StreamOptions = {},
 ): StreamedTerrain {
   const { manifest } = pyramid;
   const colorRange = [manifest.minHeight, manifest.maxHeight] as const;
-  const ready = new Map<string, TerrainTile>();
+  const ready = new Map<string, Held>();
+  /** Bytes of every tile in `ready`. */
+  let heldBytes = 0;
+  let dropped = 0;
+  /** Counts the views drawn. A tile used by the latest one carries this number. */
+  let frameNumber = 0;
   const failed = new Map<string, string>();
   const fetching = new Set<string>();
   /** What the latest view wants and has not been started, most important first. */
@@ -71,13 +110,42 @@ export function createStreamedTerrain(
     idleWaiters = [];
   };
 
+  /**
+   * Run once a view. Drops tiles until the rest fit the budget: the one
+   * used longest ago first, and of tiles last used together, the finest
+   * first, because a view that comes back is whole again as soon as its
+   * coarse tiles are.
+   *
+   * A tile the latest view used is never dropped. That covers what is on
+   * screen, the coarser tiles above it that selection walks through, and
+   * tiles that have arrived and wait for the rest of their four. If those
+   * alone pass the budget, the total stays over it until the view moves on.
+   */
+  const trim = () => {
+    if (heldBytes <= budget) return;
+    const idle = [...ready.entries()]
+      .filter(([, held]) => held.lastUsed < frameNumber)
+      .sort(([, a], [, b]) => a.lastUsed - b.lastUsed || a.id.level - b.id.level);
+    for (const [key, held] of idle) {
+      if (heldBytes <= budget) break;
+      held.tile.destroy();
+      ready.delete(key);
+      heldBytes -= held.bytes;
+      dropped++;
+    }
+  };
+
   const start = (id: TileId) => {
     const key = tileKey(id);
     fetching.add(key);
     load(pyramid, id)
       .then((heightmap) => {
         const skirt = skirtCells * heightmap.spacing;
-        ready.set(key, renderer.createTile(heightmap, { colorRange, skirt }));
+        const tile = renderer.createTile(heightmap, { colorRange, skirt });
+        const bytes = heightmap.heights.byteLength + tile.gpuBytes;
+        // The latest view asked for it, so it counts as used by that view.
+        ready.set(key, { id, tile, bytes, lastUsed: frameNumber });
+        heldBytes += bytes;
       })
       .catch((error: unknown) => {
         // The coarser tile above stays on screen in its place.
@@ -101,10 +169,17 @@ export function createStreamedTerrain(
 
   return {
     frame(view) {
+      frameNumber++;
+      // Selection asks only about tiles this view needs: the ones it draws,
+      // the coarser ones it walks through to reach them, and the children
+      // of a tile it is about to replace. Each question is taken as a use.
       const selection = selectTiles(pyramid, view, (id) => {
-        const tile = ready.get(tileKey(id));
-        return tile && [tile.heightmap.minHeight, tile.heightmap.maxHeight];
+        const held = ready.get(tileKey(id));
+        if (!held) return undefined;
+        held.lastUsed = frameNumber;
+        return [held.tile.heightmap.minHeight, held.tile.heightmap.maxHeight];
       });
+      trim();
       // Each view replaces the waiting list, so tiles the camera has moved
       // away from are not fetched. Fetches already running are left to finish.
       const lacking = selection.fetch.filter((id) => !failed.has(tileKey(id)));
@@ -115,17 +190,24 @@ export function createStreamedTerrain(
       const drawnByLevel: number[] = [];
       for (const { level } of selection.draw) drawnByLevel[level] = (drawnByLevel[level] ?? 0) + 1;
       return {
-        tiles: selection.draw.map((id) => ready.get(tileKey(id)) as TerrainTile),
+        tiles: selection.draw.map((id) => (ready.get(tileKey(id)) as Held).tile),
         ids: selection.draw,
         drawnByLevel: Array.from(drawnByLevel, (count) => count ?? 0),
         waiting: lacking.length,
+        memory: {
+          tiles: ready.size,
+          bytes: heldBytes,
+          budget,
+          inUse: [...ready.values()].filter((held) => held.lastUsed === frameNumber).length,
+          dropped,
+        },
       };
     },
     heightAt(x, y) {
       const levels = manifest.levels.map(({ level }) => level).sort((a, b) => a - b);
       for (const level of levels) {
-        const tile = ready.get(tileKey(pyramid.tileAt(level, x, y)));
-        const height = tile && heightAt(tile.heightmap, x, y);
+        const held = ready.get(tileKey(pyramid.tileAt(level, x, y)));
+        const height = held && heightAt(held.tile.heightmap, x, y);
         if (height !== undefined) return height;
       }
       return undefined;

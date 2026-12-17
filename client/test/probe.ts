@@ -15,6 +15,13 @@ import {
 import { DEPTH_FORMAT } from "../src/gpu/targets";
 import { attachSunControls } from "../src/lighting/controls";
 import { createDefaultSun, sunDirection, type Sun } from "../src/lighting/sun";
+import {
+  formatMegabytes,
+  LAPTOP_TILE_BUDGET,
+  PHONE_TILE_BUDGET,
+  tileBudgetFor,
+  type DeviceHints,
+} from "../src/terrain/budget";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
 import {
   createTerrainRenderer,
@@ -22,13 +29,19 @@ import {
   type TerrainTile,
 } from "../src/terrain/renderer";
 import {
+  createPyramid,
   loadPyramid,
   loadPyramidTile,
   tileKey,
   type Pyramid,
+  type PyramidManifest,
   type TileId,
 } from "../src/terrain/pyramid";
-import { createStreamedTerrain, type StreamedTerrain } from "../src/terrain/stream";
+import {
+  createStreamedTerrain,
+  type StreamedTerrain,
+  type TileMemory,
+} from "../src/terrain/stream";
 import { defaultViewOf } from "../src/terrain/view";
 
 export interface ProbeFrame {
@@ -361,6 +374,8 @@ export interface PyramidShotOptions {
   rounds?: number;
   /** Frames with the same session share loaded tiles. A new name starts with none. */
   session?: string;
+  /** The most the session's tiles may take, in bytes. The app's laptop budget when left out. */
+  budget?: number;
   sun?: Partial<Sun>;
 }
 
@@ -372,9 +387,55 @@ export interface PyramidFrame extends ProbeFrame {
   /** How many times new tiles were fetched before the frame was drawn. */
   rounds: number;
   failures: string[];
+  /** What the stream held after the frame, as the app counts it. */
+  memory: TileMemory;
+  /** Tiles the renderer has made for this stream and not yet been told to free. */
+  live: string[];
+  /** Every fetch the stream has started, in order. A tile fetched twice is listed twice. */
+  fetched: string[];
 }
 
-const streams = new Map<string, StreamedTerrain>();
+/** A stream, and what the probe saw it ask of the loader and the renderer. */
+interface WatchedStream {
+  stream: StreamedTerrain;
+  live: Set<string>;
+  fetched: string[];
+}
+
+/**
+ * The renderer with its tiles watched: `live` holds the tiles made through
+ * it whose `destroy` has not been called. A tile is named by its footprint,
+ * which the caller turns back into an address.
+ */
+function watchTiles(
+  renderer: TerrainRenderer,
+  nameOf: (heightmap: Heightmap) => string,
+  live: Set<string>,
+): TerrainRenderer {
+  return {
+    render: renderer.render.bind(renderer),
+    createTile(heightmap, tileOptions) {
+      const tile = renderer.createTile(heightmap, tileOptions);
+      const key = nameOf(heightmap);
+      live.add(key);
+      // The renderer's own tile is handed on, because it draws by parts of
+      // the tile that are not in the interface.
+      const free = tile.destroy.bind(tile);
+      tile.destroy = () => {
+        live.delete(key);
+        free();
+      };
+      return tile;
+    },
+  };
+}
+
+function nameIn(pyramid: Pyramid): (heightmap: Heightmap) => string {
+  return ({ spacing, west, north }) =>
+    tileKey(pyramid.tileAt(Math.log2(spacing), west + spacing, north - spacing));
+}
+
+const streams = new Map<string, WatchedStream>();
 /** The stream the latest pyramid frame was drawn from. */
 let lastStream: StreamedTerrain | undefined;
 
@@ -397,22 +458,36 @@ export async function renderPyramid(
   let waiting = 0;
   let rounds = 0;
   let failures: string[] = [];
+  let memory: TileMemory | undefined;
+  let watched: WatchedStream | undefined;
 
   const frame = await capture(shot, async (renderer, matrix) => {
     // Streams are kept between frames, as the page keeps its tiles.
-    const { skirtCells, finestLevel = 0 } = options;
-    const streamKey = `${name} ${skirtCells} ${finestLevel} ${options.session}`;
-    let stream = streams.get(streamKey);
-    if (!stream) {
-      stream = createStreamedTerrain(pyramid, renderer, () => {}, {
-        skirtCells,
-        load: (from, id) =>
-          id.level < finestLevel
-            ? Promise.reject(new Error("dropped by the test"))
-            : loadPyramidTile(from, id),
-      });
-      streams.set(streamKey, stream);
+    const { skirtCells, finestLevel = 0, budget } = options;
+    const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${options.session}`;
+    watched = streams.get(streamKey);
+    if (!watched) {
+      const live = new Set<string>();
+      const fetched: string[] = [];
+      const made = createStreamedTerrain(
+        pyramid,
+        watchTiles(renderer, nameIn(pyramid), live),
+        () => {},
+        {
+          skirtCells,
+          budget,
+          load: (from, id) => {
+            fetched.push(tileKey(id));
+            return id.level < finestLevel
+              ? Promise.reject(new Error("dropped by the test"))
+              : loadPyramidTile(from, id);
+          },
+        },
+      );
+      watched = { stream: made, live, fetched };
+      streams.set(streamKey, watched);
     }
+    const { stream } = watched;
     lastStream = stream;
     const view = {
       eye: cameraPosition(camera),
@@ -429,9 +504,143 @@ export async function renderPyramid(
     drawn = picked.ids.map(tileKey);
     waiting = picked.waiting;
     failures = stream.failures();
+    memory = picked.memory;
     return picked.tiles;
   });
-  return { ...frame, drawn, waiting, rounds, failures };
+  if (!memory || !watched) throw new Error("The frame was not drawn");
+  return {
+    ...frame,
+    drawn,
+    waiting,
+    rounds,
+    failures,
+    memory,
+    live: [...watched.live],
+    fetched: [...watched.fetched],
+  };
+}
+
+/** The app's tile budgets, and which of them it picks for a device. */
+export function budgets(devices: DeviceHints[]) {
+  return {
+    laptop: LAPTOP_TILE_BUDGET,
+    phone: PHONE_TILE_BUDGET,
+    picked: devices.map(tileBudgetFor),
+    text: formatMegabytes(LAPTOP_TILE_BUDGET),
+  };
+}
+
+export interface FlightOptions {
+  width: number;
+  height: number;
+  /** The most the tiles may take, in bytes. */
+  budget: number;
+  /** The cameras of the flight, in order. Left-out fields are the opening view's. */
+  path: Partial<OrbitCamera>[];
+  /**
+   * Rounds of fetching between one camera and the next. 0 lets each view
+   * finish loading, as if the camera rested there.
+   */
+  roundsPerStep: number;
+}
+
+export interface FlightLog {
+  /** After each view of the flight: what was held, and how many tiles were on screen. */
+  steps: (TileMemory & { drawn: number; waiting: number })[];
+  /** How many tiles were fetched over the whole flight. */
+  fetched: number;
+  /** One tile's bytes, as the stream counted it. */
+  tileBytes: number;
+  /** Faults found on the way. Empty for a sound flight. */
+  faults: string[];
+}
+
+/** Made-up relief for `fly`: ridges 6 to 8 km apart, between 1,400 m and 3,400 m. */
+function madeUpHeight(x: number, y: number): number {
+  return 2400 + 700 * Math.sin(x / 1000) * Math.cos(y / 1300) + 300 * Math.sin(y / 400 + x / 700);
+}
+
+/**
+ * Flies a camera over a pyramid given only its manifest, through the app's
+ * selection and stream, with no network and no GPU: each tile the stream
+ * asks for is made on the spot from made-up relief, and the renderer only
+ * counts. This is how a pyramid too large to keep with the tests, the whole
+ * range, is flown.
+ */
+export async function fly(manifest: PyramidManifest, options: FlightOptions): Promise<FlightLog> {
+  const pyramid = createPyramid(manifest, "nowhere/");
+  const { tileSamples } = manifest;
+  const live = new Set<string>();
+  const faults: string[] = [];
+  let fetched = 0;
+  const counting: TerrainRenderer = {
+    render() {},
+    createTile: (heightmap) => ({
+      heightmap,
+      gpuBytes: createdBytes(heightmap.size),
+      destroy() {},
+    }),
+  };
+  const stream = createStreamedTerrain(
+    pyramid,
+    watchTiles(counting, nameIn(pyramid), live),
+    () => {},
+    {
+      budget: options.budget,
+      load: async (from, id) => {
+        fetched++;
+        const { west, north, spacing, side } = from.footprint(id);
+        // The heights selection reads are the tile's lowest and highest.
+        let minHeight = Infinity;
+        let maxHeight = -Infinity;
+        for (let i = 0; i <= 8; i++) {
+          for (let j = 0; j <= 8; j++) {
+            const height = madeUpHeight(west + (side * i) / 8, north - (side * j) / 8);
+            minHeight = Math.min(minHeight, height);
+            maxHeight = Math.max(maxHeight, height);
+          }
+        }
+        const heights = new Float32Array(tileSamples * tileSamples).fill(minHeight);
+        return { size: tileSamples, spacing, west, north, heights, minHeight, maxHeight };
+      },
+    },
+  );
+
+  const steps: FlightLog["steps"] = [];
+  let tileBytes = 0;
+  for (const [step, overrides] of options.path.entries()) {
+    const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+    const view = {
+      eye: cameraPosition(camera),
+      viewProjection: viewProjection(camera, options.width / options.height),
+      pixelsPerRadian: options.height / (2 * Math.tan(camera.fovY / 2)),
+    };
+    let picked = stream.frame(view);
+    for (let round = 0; picked.waiting > 0; round++) {
+      if (options.roundsPerStep > 0 && round >= options.roundsPerStep) break;
+      if (round > 60) throw new Error(`View ${step} kept asking for tiles and never settled`);
+      await stream.idle();
+      picked = stream.frame(view);
+    }
+    const { memory } = picked;
+    if (memory.tiles > 0) tileBytes = memory.bytes / memory.tiles;
+    if (live.size !== memory.tiles) {
+      faults.push(
+        `view ${step}: ${live.size} tiles are on the GPU and ${memory.tiles} are counted`,
+      );
+    }
+    for (const id of picked.ids) {
+      if (!live.has(tileKey(id)))
+        faults.push(`view ${step}: ${tileKey(id)} is drawn after being freed`);
+    }
+    steps.push({ ...memory, drawn: picked.ids.length, waiting: picked.waiting });
+  }
+  return { steps, fetched, tileBytes, faults };
+}
+
+/** What the app's renderer reports for a tile of `size` samples a side. */
+function createdBytes(size: number): number {
+  return size * size * Float32Array.BYTES_PER_ELEMENT + 32;
 }
 
 // The camera.

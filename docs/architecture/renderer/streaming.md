@@ -36,7 +36,7 @@ If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is dra
 
 ## Streaming
 
-`stream.ts` keeps the loaded tiles and fetches the ones a view lacks, six at a time.
+`stream.ts` fetches the tiles a view lacks, six at a time, and keeps what it has loaded inside a [memory budget](#the-memory-budget).
 
 **A tile is replaced by its children only when every child the view can see is loaded.** Until then the tile itself stays on screen. This one rule gives three things:
 
@@ -46,7 +46,40 @@ If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is dra
 
 Each frame replaces the list of tiles waiting to be fetched, so tiles the camera has already moved away from are dropped before they cost a download. When a tile arrives the page draws one more frame. Nothing else redraws, as before.
 
-The corner of the page says what is on screen: how many tiles, the range of sample spacings, and how many tiles are still on their way.
+The corner of the page says what is on screen: how many tiles, the range of sample spacings, how many tiles are still on their way, and how many tiles and megabytes are held against the budget.
+
+## The memory budget
+
+Without a limit the page would keep every tile it ever drew. One flight along the crest of the whole range loads 2,934 tiles, which is 5.8 GB. `stream.ts` therefore counts what it holds and drops tiles to stay inside a written budget (`budget.ts`).
+
+**What a tile costs.** Every tile is 513 by 513 samples, so every tile costs the same: 1.0 MB for the heights on the CPU, which the camera reads to stay on the ground, and 1.0 MB for the same heights in a texture on the GPU. That is 2.0 MB a tile. The index buffer all tiles share is 6.0 MB once, and is not counted. (A megabyte in this section is 1,048,576 bytes, as in the page's readout.)
+
+**The budget.**
+
+| Device | Budget | Tiles | Most tiles one view used |
+| --- | --- | --- | --- |
+| Laptop or desktop | 512 MB | 255 | 176, on a 2880 by 1800 screen |
+| Phone | 256 MB | 127 | 127, on a 1179 by 2556 screen |
+
+A browser does not tell a page how much memory it may use, so the page sorts the device into one of the two rows: a phone if the browser reports 4 GB of memory or less, or reports nothing and the main pointer is a finger.
+
+The last column is measured, not estimated. The test flies the whole range's manifest through the real selection code at both screen sizes, four ways: low along the crest, skimming the ground, over the shoulder and looking down. The low views need the most, because they see fine tiles in front and every coarser level behind them out to the horizon. Looking down needs 69 tiles on the laptop screen.
+
+**What is dropped.** Once a frame, if the total is over the budget, tiles are dropped until it is not: **the tile used longest ago goes first**. Of tiles last used in the same frame, the finest go first, because a view that comes back is whole again as soon as its coarse tiles are there.
+
+**What is never dropped.** A tile the latest frame used. That is more than the tiles on screen:
+
+- the tiles drawn,
+- the coarser tiles above them, which selection walks through to reach them and which go back on screen the moment the camera pulls away,
+- tiles that have arrived and wait for the rest of their four before they can replace their parent.
+
+Selection asks the stream about exactly these tiles and no others, so each question is recorded as a use. Nothing else has to keep track.
+
+**The view comes before the budget.** If one view needs more than the budget, its tiles are all kept and the total stays over until the camera moves on. Dropping a tile the view uses would only fetch it again in the next frame. On the laptop screen the worst view leaves 79 tiles of room. On the phone screen it leaves none, which the mobile profile in M10 has to fix by drawing fewer pixels ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
+
+**A dropped tile is an ordinary missing tile.** Its texture and uniform block are destroyed and its heights released. When the camera returns, selection asks for it again and its parent covers the ground until it arrives, exactly as on first load. The browser's own cache usually still has the file.
+
+A third of the tiles a view uses are the coarser tiles above the drawn ones. They are needed for their height range and as cover, but each still holds a full texture that is not being drawn. Not uploading it until the tile is first drawn would cut what a view needs by about a sixth ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
 
 ## Drawing many tiles
 
@@ -79,6 +112,10 @@ The camera orbits a target point, and panning slides that point over the ground 
 - Each drawn tile is fine enough for its distance, none is finer than needed, no two overlap, and zooming in brings finer levels down to 1 m.
 - While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
 - Frames of mixed levels match the ray cast in depth and the shading model in color, and missing ground is sky.
+- A tile's counted cost is its heights twice over, and the count equals the tiles the renderer has made and not freed.
+- With a budget that three spots of the test area fill exactly, a fourth spot pushes out as many tiles as it brings: only tiles of the spot visited longest ago, finest first. The two spots visited since are drawn again with nothing fetched. Back at the first spot the dropped tiles are fetched again and the picture is the first one, byte for byte.
+- A view that needs more than its budget is still drawn whole and right, and the tiles it leaves behind are dropped in the next frame.
+- Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, stay inside each device's budget at every step, both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does.
 - No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
 
 `client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
@@ -89,7 +126,7 @@ Each check was made to fail once by breaking the line it guards.
 
 These remain in M3:
 
-- **A memory budget.** Loaded tiles are kept for the life of the page. That is fine for 124 tiles and not for the whole range.
+- **Textures only for tiles that are drawn.** The coarse tiles above the drawn ones hold a texture they do not need ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
 - **Smooth changes of level.** A tile is swapped for its children in one frame, which can be seen as a pop.
 - **Normals that do not thin with the mesh.** Shading detail still follows the triangles. See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Decoding off the main thread.** A tile decodes in a few milliseconds, on the page's own thread.

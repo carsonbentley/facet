@@ -33,6 +33,8 @@ export interface TileOptions {
 /** A tile's heights on the GPU, ready to draw. */
 export interface TerrainTile {
   readonly heightmap: Heightmap;
+  /** Bytes the tile holds on the GPU: its heightmap texture and its uniform block. */
+  readonly gpuBytes: number;
   /** Frees the tile's texture and buffer. It must not be drawn again. */
   destroy(): void;
 }
@@ -207,6 +209,7 @@ export function createTerrainRenderer(
 
       const tile: DrawnTile = {
         heightmap,
+        gpuBytes: size * size * Float32Array.BYTES_PER_ELEMENT + TILE_UNIFORM_SIZE,
         grid: gridFor(size),
         bindGroup: device.createBindGroup({
           label: "tile",
