@@ -7,7 +7,7 @@ A layer is a color laid over the ground: elevation now, slope and aspect next, t
 - **A layer is one file.** It declares a name and a legend, one shader function, and a few numbers. `client/src/layers/elevation.ts` is the whole elevation layer, about 50 lines.
 - **The renderer joins the layers' shader functions to its own once, when the page starts.** There is one pipeline and the ground is drawn once, however many layers are on.
 - **On and off is one number per layer.** Nothing is rebuilt. With every layer off, the frame is bit for bit the one drawn before layers existed, and a test checks it.
-- **Elevation and slope exist so far, and the page has no switch for them yet.** They can be turned on from the tests. The switches and the legend are [issue 107](https://github.com/carsonbentley/facet/issues/107).
+- **Elevation, slope and aspect exist so far, and the page has no switch for them yet.** They can be turned on from the tests. The switches and the legend are [issue 107](https://github.com/carsonbentley/facet/issues/107).
 
 ## What a layer declares
 
@@ -60,6 +60,20 @@ How steep the ground is, in the three bands avalanche terrain is read by. `clien
 - **It went in without touching the terrain shader or the renderer**: one new file and one line in the list. That was the test ADR 012 set for the contract.
 - **The slope is the slope of the level drawn.** Far ground is drawn from coarser samples, which are smoother, so a short steep step that shows close up can be under 30 degrees from far away. The bands change with the ground's shape as it morphs, and do not jump.
 
+## The aspect layer
+
+![The made-up test hills from above with the aspect layer on](aspect-layer.jpg)
+
+*The two made-up test hills from nearly straight above, aspect layer on. Each color is one of the eight compass sectors a slope can face. The flat ground between them keeps its own color.*
+
+Which way a slope faces, in eight sectors of 45 degrees: blues for the north side, where snow stays cold and shaded, through green and yellow to orange and red for the south and south-west, which get the sun. `client/src/layers/aspect.ts` is the whole of it.
+
+- **The direction is the horizontal part of the same normal** the slope layer uses.
+- **Ground under 5 degrees is left uncolored.** It faces nowhere in particular, and a compass color there would be noise.
+- **North is grid north.** The grid is 0.4 degrees off true north at the Wasatch ([ADR 009](../../adr/009-projection-and-grid.md)). A sector is 45 degrees wide, so this moves no slope that matters and is left uncorrected. The sun's direction at M7 will need the correction.
+- **A sector's color covers 70% of the ground's own**, before the light.
+- **It also went in as one file and one line.**
+
 ## How it is tested
 
 `client/test/layers.test.mjs` draws frames in the test browser with the layer on. `client/test/shade.mjs`, the CPU copy of the shading, has a copy of the layer's colors.
@@ -77,10 +91,15 @@ For the slope layer:
 - **The real tile fits too**: half of the compared pixels within 4 steps.
 - **No change of band at a level change.** A 2 m tile and the four 1 m tiles under it are drawn from where either may be on screen. 0.2% of the pixels differ clearly with the layer on. Drawn from their own samples without morphing, 19% do.
 
+For the aspect layer:
+
+- **Slopes of known direction get their sector.** The hills are round, so they face every way. From above, flat ground and all eight sectors are among the compared pixels, and every one is within 8 steps of the model. Pixels within 4 degrees of the line between two sectors are left out.
+- **The real tile fits**: half the compared pixels are within 4 steps.
+- Seen to fail with east and north swapped in the layer.
+
 ## What is not built yet
 
 - **Layers with files.** The contract in ADR 012 gives a layer its own texture per tile, fetched and thrown away with the tile. Nothing needs it until runs (M5) and snow (M6), and it is built with the first layer that does.
 - **Switches and the legend on the page** ([issue 107](https://github.com/carsonbentley/facet/issues/107)). Until then no layer can be seen on the live page.
-- **Aspect** ([issue 106](https://github.com/carsonbentley/facet/issues/106)).
 - **The 45 degree and steeper band is not checked on a known slope.** The made-up hills stop at 41 degrees. The real tile has such ground and fits the model there, pixel by pixel less exactly.
 - **The cost of several layers on a real GPU.** Not measured. One layer adds a comparison and a few multiplications a pixel.
