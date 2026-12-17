@@ -133,6 +133,7 @@ export function compareShading(
   heightmaps,
   colorRange = heightmaps[0],
   slopeAt = (heightmap, point) => gradientAt(heightmap, point[0], point[1]),
+  layers = {},
 ) {
   const errors = [];
   const drawnBrightness = [];
@@ -174,7 +175,7 @@ export function compareShading(
       const [center] = hits;
       const gradient = slopeAt(found[0].heightmap, center);
       if (Number.isNaN(gradient[0] + gradient[1])) continue;
-      const expected = shade(colorRange, center[2], gradient, frame.sunDirection);
+      const expected = shade(colorRange, center[2], gradient, frame.sunDirection, layers);
       const drawn = pixelAt(frame, column, row).slice(0, 3);
       errors.push({ column, row, drawn, expected, off: colorDistance(drawn, expected) });
       drawnBrightness.push(drawn[0] + drawn[1] + drawn[2]);

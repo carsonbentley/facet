@@ -13,6 +13,7 @@ import { createDefaultSun, sunDirection } from "./lighting/sun";
 import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid } from "./terrain/pyramid";
+import { LAYERS } from "./layers";
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
 import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
@@ -132,7 +133,8 @@ async function start(): Promise<void> {
 
   const { device, context, format } = gpu;
   const targets = createCanvasTargets(device, context);
-  const renderer = createTerrainRenderer(device, format);
+  // Every layer starts switched off, so the ground is drawn as it was without them.
+  const renderer = createTerrainRenderer(device, format, LAYERS);
   const maxSize = device.limits.maxTextureDimension2D;
   const sun = createDefaultSun();
   let terrain: Terrain | undefined;

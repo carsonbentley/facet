@@ -46,6 +46,8 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 
 **Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
 
+**Group 0 also holds the layers' block**: 80 bytes for each [layer](layers.md), its strength and 16 numbers of its own, written every frame.
+
 **Group 1, the tile.** One 128-byte buffer and two textures per tile, written when the tile is first drawn. Only `coarseness` and `beyond` are written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
 
 | Offset | Field | Type | Meaning |

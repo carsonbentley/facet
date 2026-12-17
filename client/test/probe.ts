@@ -39,9 +39,11 @@ import { bakeNormals, normalBytes, normalLayout, NORMAL_TEXEL_BYTES } from "../s
 import {
   createTerrainRenderer,
   tileGpuBytes,
+  type LayerControls,
   type TerrainRenderer,
   type TerrainTile,
 } from "../src/terrain/renderer";
+import { LAYERS } from "../src/layers";
 import {
   createPyramid,
   loadPyramid,
@@ -128,7 +130,7 @@ const ROW_ALIGNMENT = 256;
 const SYNTHETIC: ProbeSource = "synthetic";
 const scenes = new Map<ProbeSource, Promise<Scene>>();
 const tiles = new Map<ProbeSource, TerrainTile>();
-let rendererPromise: Promise<TerrainRenderer> | undefined;
+let rendererPromise: Promise<TerrainRenderer & LayerControls> | undefined;
 let devicePromise: Promise<GPUDevice> | undefined;
 
 function getDevice(): Promise<GPUDevice> {
@@ -141,9 +143,34 @@ function getDevice(): Promise<GPUDevice> {
   return devicePromise;
 }
 
-function getRenderer(device: GPUDevice): Promise<TerrainRenderer> {
-  rendererPromise ??= Promise.resolve(createTerrainRenderer(device, COLOR_FORMAT));
+function getRenderer(device: GPUDevice): Promise<TerrainRenderer & LayerControls> {
+  rendererPromise ??= Promise.resolve(createTerrainRenderer(device, COLOR_FORMAT, LAYERS));
   return rendererPromise;
+}
+
+/** The page's layers as a test can read them, and what the shader compiler said of the shader they make. */
+export async function layerInfo() {
+  const renderer = await getRenderer(await getDevice());
+  return {
+    layers: renderer.layers.map(({ id, title, stage, legend }) => ({ id, title, stage, legend })),
+    shaderErrors: await renderer.shaderErrors(),
+  };
+}
+
+/**
+ * What the shader compiler says of a renderer made with the page's layers
+ * and one more, `id`, whose piece of shader is `wgsl`.
+ */
+export async function shaderErrorsWith(id: string, wgsl: string): Promise<string[]> {
+  const device = await getDevice();
+  device.pushErrorScope("validation");
+  const extra = { id, title: id, legend: [], stage: "ground" as const, wgsl };
+  const errors = await createTerrainRenderer(device, COLOR_FORMAT, [
+    ...LAYERS,
+    extra,
+  ]).shaderErrors();
+  await device.popErrorScope();
+  return errors;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -336,6 +363,7 @@ export async function renderFrame(
   height: number,
   source: ProbeSource = SYNTHETIC,
   sunOverrides: Partial<Sun> = {},
+  layerStrengths: Record<string, number> = {},
 ): Promise<ProbeFrame> {
   const scene = await getScene(source);
   const shot = {
@@ -344,15 +372,23 @@ export async function renderFrame(
     width,
     height,
   };
-  // One uploaded tile per terrain, made on its first frame.
-  return capture(shot, async (renderer) => {
-    let tile = tiles.get(source);
-    if (!tile) {
-      tile = renderer.createTile(scene.heightmap);
-      tiles.set(source, tile);
-    }
-    return [tile];
-  });
+  // Layers are on for this frame only: every other frame of the tests is
+  // the ground with no layer.
+  const layered = await getRenderer(await getDevice());
+  for (const [id, strength] of Object.entries(layerStrengths)) layered.setLayer(id, strength);
+  try {
+    // One uploaded tile per terrain, made on its first frame.
+    return await capture(shot, async (renderer) => {
+      let tile = tiles.get(source);
+      if (!tile) {
+        tile = renderer.createTile(scene.heightmap);
+        tiles.set(source, tile);
+      }
+      return [tile];
+    });
+  } finally {
+    for (const id of Object.keys(layerStrengths)) layered.setLayer(id, 0);
+  }
 }
 
 // The tile pyramid. Frames of it go through the app's own manifest loader,

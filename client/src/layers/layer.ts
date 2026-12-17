@@ -1,0 +1,121 @@
+// The layer plug-in contract (ADR 012). A layer is a color laid over the
+// ground: slope, aspect, elevation, and later snow, wind and runs. The
+// terrain renderer knows nothing about any one of them. It is given a list
+// of layers when it is made, joins each layer's piece of shader to its own
+// once, and calls them in order for every pixel. Switching a layer on or
+// off afterwards is a change of one number.
+
+/** One line of a layer's legend: a color it draws and what that color means. */
+export interface LegendEntry {
+  /** A CSS color. */
+  color: string;
+  label: string;
+}
+
+/** How many numbers of its own a layer can hand its shader each frame: four `vec4f`. */
+export const LAYER_VALUES = 16;
+
+export interface Layer {
+  /**
+   * Names the layer in code and in its shader. Small letters, digits and
+   * underscores, starting with a letter.
+   */
+  id: string;
+  /** The layer's name on the page. */
+  title: string;
+  /** The colors the layer draws and what each means. The page's legend is made from it. */
+  legend: readonly LegendEntry[];
+  /**
+   * Where the layer's color goes. "ground" replaces the ground's own color
+   * before it is lit, so the sun still shades it. "ink" is laid over the
+   * lit ground and looks the same in shadow.
+   */
+  stage: "ground" | "ink";
+  /**
+   * The layer's piece of shader, in WGSL. It defines
+   *
+   *     fn layer_<id>(surface: Surface, values: LayerValues) -> vec4f
+   *
+   * which returns a color in linear light and, in `a`, how much of it to
+   * lay over what is beneath: 0 for none, 1 to cover it. `Surface` and
+   * `LayerValues` are in terrain.wgsl. Anything else the piece defines has
+   * a name that starts with `layer_<id>_`, so two layers cannot collide.
+   */
+  wgsl: string;
+  /**
+   * The layer's own numbers for this frame, at most LAYER_VALUES of them:
+   * `values.values[0].x` in the shader is the first. Left out, they are 0.
+   */
+  values?(): ArrayLike<number>;
+}
+
+/** Bytes of one `LayerValues` in the shader: its strength and four `vec4f`. */
+export const LAYER_BLOCK_BYTES = 16 + LAYER_VALUES * 4;
+
+const DECLARATIONS = "// LAYERS: declarations";
+const STAGES = { ground: "// LAYERS: ground", ink: "// LAYERS: ink" } as const;
+
+/** A shader put together from the terrain's and the layers'. */
+export interface ComposedShader {
+  code: string;
+  /** Which lines of `code` each layer wrote, counted from 1, to name a layer in a compiler message. */
+  lines: { id: string; from: number; to: number }[];
+}
+
+/**
+ * Joins the layers' pieces of shader to the terrain shader. `base` marks
+ * where they go with three comments: one for what the layers declare, and
+ * one in the fragment shader for each stage. With no layers the result is
+ * `base` as it is.
+ */
+export function composeShader(base: string, layers: readonly Layer[]): ComposedShader {
+  const seen = new Set<string>();
+  for (const { id, wgsl } of layers) {
+    if (!/^[a-z][a-z0-9_]*$/.test(id)) throw new Error(`"${id}" cannot name a layer`);
+    if (seen.has(id)) throw new Error(`two layers are named "${id}"`);
+    seen.add(id);
+    if (!wgsl.includes(`fn layer_${id}(`)) {
+      throw new Error(`layer "${id}" does not define fn layer_${id}`);
+    }
+  }
+  for (const marker of [DECLARATIONS, ...Object.values(STAGES)]) {
+    if (base.split(marker).length !== 2) throw new Error(`the shader needs one "${marker}"`);
+  }
+  if (layers.length === 0) return { code: base, lines: [] };
+
+  const call = ({ id, stage }: Layer, index: number) => {
+    const over = stage === "ground" ? "ground" : "color";
+    return [
+      `  if (layers[${index}].strength.x > 0.0) {`,
+      `    let laid = layer_${id}(surface, layers[${index}]);`,
+      `    ${over} = mix(${over}, laid.rgb, clamp(laid.a * layers[${index}].strength.x, 0.0, 1.0));`,
+      `  }`,
+    ].join("\n");
+  };
+  const calls = (stage: Layer["stage"]) =>
+    layers
+      .map((layer, index) => (layer.stage === stage ? call(layer, index) : ""))
+      .filter((text) => text !== "")
+      .join("\n");
+
+  const [before = "", after = ""] = base.split(DECLARATIONS);
+  const lines: ComposedShader["lines"] = [];
+  let declared = `@group(0) @binding(2) var<uniform> layers: array<LayerValues, ${layers.length}>;\n`;
+  let line = before.split("\n").length + 1;
+  for (const { id, wgsl } of layers) {
+    const piece = wgsl.trim();
+    const length = piece.split("\n").length;
+    lines.push({ id, from: line, to: line + length - 1 });
+    declared += piece + "\n";
+    line += length;
+  }
+  const code = (before + declared + after)
+    .replace(STAGES.ground, calls("ground"))
+    .replace(STAGES.ink, calls("ink"));
+  return { code, lines };
+}
+
+/** The layer that wrote a line of a composed shader, if one did. */
+export function layerAtLine(shader: ComposedShader, line: number): string | undefined {
+  return shader.lines.find(({ from, to }) => line >= from && line <= to)?.id;
+}

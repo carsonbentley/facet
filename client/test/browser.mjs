@@ -87,17 +87,19 @@ export async function renderFrame(
   height,
   source = "synthetic",
   sunOverrides = {},
+  layerStrengths = {},
 ) {
   const frame = await page.evaluate(
-    async (overrides, w, h, from, sun) => {
+    async (overrides, w, h, from, sun, layers) => {
       const probe = await import("/test/probe.ts");
-      return probe.renderFrame(overrides, w, h, from, sun);
+      return probe.renderFrame(overrides, w, h, from, sun, layers);
     },
     cameraOverrides,
     width,
     height,
     source,
     sunOverrides,
+    layerStrengths,
   );
   return {
     ...frame,

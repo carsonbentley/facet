@@ -5,6 +5,13 @@
 
 import type { Mat4 } from "wgpu-matrix";
 import { DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, type FrameTarget } from "../gpu/targets";
+import {
+  composeShader,
+  layerAtLine,
+  LAYER_BLOCK_BYTES,
+  LAYER_VALUES,
+  type Layer,
+} from "../layers/layer";
 import shaderSource from "../shaders/terrain.wgsl?raw";
 import { BEYOND_COUNT, CORNERS } from "./corners";
 import { EDGES, mendEdges, UNMENDED, type Beside } from "./edges";
@@ -134,6 +141,25 @@ export interface TerrainRenderer {
   createTile(heightmap: Heightmap, options?: TileOptions): TerrainTile;
   /** Draws one frame of the given tiles into the target. */
   render(target: FrameTarget, view: FrameView, tiles: readonly TerrainTile[]): void;
+}
+
+/** The layers a renderer lays over the ground (ADR 012), and how strongly. */
+export interface LayerControls {
+  /** The layers the renderer was made with, in the order they are laid over the ground. */
+  readonly layers: readonly Layer[];
+  /**
+   * How strongly a layer is laid over the ground from the next frame on: 0
+   * for off, which every layer starts at, to 1. Kept until it is set again.
+   */
+  setLayer(id: string, strength: number): void;
+  /** What `setLayer` last gave the layer. */
+  layerStrength(id: string): number;
+  /**
+   * What the shader compiler said was wrong, each message starting with
+   * the layer whose piece of shader it is about, if it is about one.
+   * Empty when the shader is sound.
+   */
+  shaderErrors(): Promise<string[]>;
 }
 
 /** Bytes in the per-frame uniform block. See `Frame` in terrain.wgsl. */
@@ -278,8 +304,20 @@ export function buildGridIndices(size: number): Uint32Array {
 export function createTerrainRenderer(
   device: GPUDevice,
   format: GPUTextureFormat,
-): TerrainRenderer {
-  const module = device.createShaderModule({ label: "terrain", code: shaderSource });
+  layers: readonly Layer[] = [],
+): TerrainRenderer & LayerControls {
+  // One shader for the ground and every layer, put together once (ADR 012).
+  const shader = composeShader(shaderSource, layers);
+  const module = device.createShaderModule({ label: "terrain", code: shader.code });
+  const shaderErrors = module.getCompilationInfo().then((info) =>
+    info.messages
+      .filter((message) => message.type === "error")
+      .map((message) => {
+        const layer = layerAtLine(shader, message.lineNum);
+        return `${layer ? `layer "${layer}"` : "terrain shader"}: ${message.message}`;
+      }),
+  );
+  void shaderErrors.then((errors) => errors.forEach((error) => console.error(error)));
 
   const pipeline = device.createRenderPipeline({
     label: "terrain",
@@ -298,10 +336,24 @@ export function createTerrainRenderer(
     size: FRAME_UNIFORM_SIZE,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
+  // Each layer's strength and its own numbers, in the order of `layers`.
+  const layerData = new Float32Array((layers.length * LAYER_BLOCK_BYTES) / 4);
+  const layerUniforms = device.createBuffer({
+    label: "layer uniforms",
+    size: Math.max(layerData.byteLength, LAYER_BLOCK_BYTES),
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+  const layerIndex = (id: string): number => {
+    const index = layers.findIndex((layer) => layer.id === id);
+    if (index < 0) throw new Error(`the renderer has no layer "${id}"`);
+    return index;
+  };
   const frameBindGroup = device.createBindGroup({
     label: "frame",
     layout: pipeline.getBindGroupLayout(0),
     entries: [
+      // The shader has the layers' block only if there are layers.
+      ...(layers.length > 0 ? [{ binding: 2, resource: { buffer: layerUniforms } }] : []),
       { binding: 0, resource: { buffer: frameUniforms } },
       {
         binding: 1,
@@ -445,6 +497,12 @@ export function createTerrainRenderer(
   };
 
   return {
+    layers,
+    setLayer(id, strength) {
+      layerData[(layerIndex(id) * LAYER_BLOCK_BYTES) / 4] = Math.min(1, Math.max(0, strength));
+    },
+    layerStrength: (id) => layerData[(layerIndex(id) * LAYER_BLOCK_BYTES) / 4] ?? 0,
+    shaderErrors: () => shaderErrors,
     createTile(heightmap, options = {}) {
       const { size } = heightmap;
       const tile: DrawnTile = {
@@ -540,6 +598,18 @@ export function createTerrainRenderer(
         ? 1 / view.morph.fullDetailDistance
         : 0;
       device.queue.writeBuffer(frameUniforms, 0, frameData);
+      if (layers.length > 0) {
+        layers.forEach((layer, index) => {
+          const values = layer.values?.() ?? [];
+          if (values.length > LAYER_VALUES) {
+            throw new Error(`layer "${layer.id}" has more than ${LAYER_VALUES} numbers`);
+          }
+          const start = (index * LAYER_BLOCK_BYTES) / 4 + 4;
+          layerData.fill(0, start, start + LAYER_VALUES);
+          layerData.set(values, start);
+        });
+        device.queue.writeBuffer(layerUniforms, 0, layerData);
+      }
       // A tile drawn for the first time, or again after `release`, gets its textures now.
       for (const tile of tiles) tile.upload();
 
