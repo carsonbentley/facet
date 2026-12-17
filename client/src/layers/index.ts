@@ -3,5 +3,6 @@
 
 import { elevation } from "./elevation";
 import type { Layer } from "./layer";
+import { slope } from "./slope";
 
-export const LAYERS: readonly Layer[] = [elevation];
+export const LAYERS: readonly Layer[] = [elevation, slope];
