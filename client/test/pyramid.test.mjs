@@ -727,6 +727,13 @@ const above = (x, y) => ({
   azimuth: 0,
 });
 // Four spots far enough apart that no two share a 1 m tile.
+/** One tile with its textures: 16-bit heights on the CPU and the GPU, the normals, the uniform block. */
+const TILE_BYTES = 513 * 513 * 4 + 770 * 520 * 2 + 40;
+/** One tile with its heights only. */
+const BARE_BYTES = 513 * 513 * 2;
+/** A stream that never frees the textures of a tile it still uses, to test dropping on its own. */
+const KEEP_TEXTURES = { idleFrames: 1e9, longIdleFrames: 1e9 };
+const FREE = { ...KEEP_TEXTURES, session: "free" };
 const SPOTS = {
   west: above(-1400, 1200),
   south: above(0, -1400),
@@ -734,7 +741,7 @@ const SPOTS = {
   middle: above(1500, -300),
 };
 
-test("a tile costs its 16-bit heights twice over and its normals once, and the budget follows the device", async () => {
+test("a drawn tile costs its 16-bit heights twice over and its normals once, and the budget follows the device", async () => {
   const { frame } = await draw("budget-cost", SPOTS.west, { session: "cost" });
   const samples = manifest.tileSamples ** 2;
   // The normal texture: the tile's own level, and beside it a column as
@@ -744,9 +751,14 @@ test("a tile costs its 16-bit heights twice over and its normals once, and the b
   for (let side = CELLS / 2; Number.isInteger(side); side /= 2) column += side + 1;
   const normals = (manifest.tileSamples + CELLS / 2 + 1) * column * 2;
   assert.equal(normals, 770 * 520 * 2);
-  // Two bytes a sample on the CPU, two in the texture, the normals and the uniform block.
-  assert.equal(frame.memory.bytes, frame.memory.tiles * (samples * 4 + normals + 40));
-  assert.equal(frame.memory.tiles, frame.live.length);
+  // Two bytes a sample on the CPU, two in the texture, the normals and the
+  // uniform block. Every tile here was on screen a few frames ago at most.
+  const { tiles, textured, bytes } = frame.memory;
+  assert.equal(TILE_BYTES, samples * 4 + normals + 40);
+  assert.equal(BARE_BYTES, samples * 2);
+  assert.equal(bytes, tiles * TILE_BYTES);
+  assert.equal(textured, tiles);
+  assert.equal(tiles, frame.live.length);
 
   const { laptop, phone, picked, text } = await callProbe(harness.page, "budgets", [
     { deviceMemory: 8, coarsePointer: false },
@@ -765,17 +777,16 @@ test("the tiles used longest ago are dropped, and load again when the camera ret
   // With no budget to speak of, the four spots leave this many tiles loaded.
   const free = {};
   for (const [name, camera] of Object.entries(SPOTS)) {
-    free[name] = (await draw(`budget-free-${name}`, camera, { session: "free" })).frame;
+    free[name] = (await draw(`budget-free-${name}`, camera, FREE)).frame;
   }
   assert.equal(free.middle.memory.dropped, 0);
-  const tileBytes = free.west.memory.bytes / free.west.memory.tiles;
   const newAtLast = free.middle.memory.tiles - free.east.memory.tiles;
   assert.ok(newAtLast >= 4, `the last spot brought only ${newAtLast} new tiles`);
 
   // A budget that the first three spots fill exactly: the fourth has to
   // push out as many tiles as it brings.
-  const budget = free.east.memory.tiles * tileBytes;
-  const options = { session: "tight", budget };
+  const budget = free.east.memory.tiles * TILE_BYTES;
+  const options = { ...KEEP_TEXTURES, session: "tight", budget };
   const visit = async (name) => {
     const shot = await draw(`budget-tight-${name}`, SPOTS[name], options);
     const { frame } = shot;
@@ -792,14 +803,15 @@ test("the tiles used longest ago are dropped, and load again when the camera ret
   const fetchedBefore = first.east.fetched.length;
 
   const { frame: last, heightmaps } = await visit("middle");
-  assert.equal(last.memory.dropped, newAtLast);
+  const droppedAtLast = last.memory.dropped;
+  assert.equal(droppedAtLast, newAtLast);
   assert.deepEqual(last.drawn, free.middle.drawn);
   assertDepthMatchesRayCast(last, heightmaps);
   // Only tiles loaded for the first spot went, and of those the finest
   // first. The tiles of the two spots visited since still hold, with
   // nothing fetched to draw them again.
   const gone = first.east.live.filter((key) => !last.live.includes(key));
-  assert.equal(gone.length, newAtLast);
+  assert.equal(gone.length, droppedAtLast);
   for (const key of gone) {
     assert.ok(first.west.live.includes(key), `${key} was dropped, and is not the west spot's`);
   }
@@ -823,13 +835,15 @@ test("the tiles used longest ago are dropped, and load again when the camera ret
   assert.deepEqual(back.fetched.slice(fetchedAfter).sort(), [...gone].sort());
   assert.deepEqual(back.drawn, first.west.drawn);
   assert.ok(back.rgba.equals(first.west.rgba), "the picture changed after its tiles were reloaded");
-  assert.equal(back.memory.dropped, 2 * newAtLast);
+  assert.ok(
+    back.memory.dropped > droppedAtLast,
+    "nothing was dropped to make room on the way back",
+  );
 });
 
 test("a view that needs more than the budget keeps every tile it uses", async () => {
-  const { frame: free } = await draw("budget-free-south", SPOTS.south, { session: "free" });
-  const tileBytes = free.memory.bytes / free.memory.tiles;
-  const budget = 5 * tileBytes;
+  const { frame: free } = await draw("budget-free-south", SPOTS.south, FREE);
+  const budget = 5 * BARE_BYTES;
   const { frame, heightmaps } = await draw("budget-small", SPOTS.south, {
     session: "small",
     budget,
@@ -841,11 +855,96 @@ test("a view that needs more than the budget keeps every tile it uses", async ()
   assertDepthMatchesRayCast(frame, heightmaps);
   assert.ok(frame.memory.bytes > budget);
   assert.equal(frame.memory.tiles, frame.memory.inUse);
+  // And nothing it does not draw has textures left.
+  assert.equal(frame.memory.textured, frame.drawn.length);
   // Moving on, the tiles left behind are dropped at once.
   const { frame: next } = await draw("budget-small-next", SPOTS.west, { session: "small", budget });
   assert.equal(next.waiting, 0);
   assert.equal(next.memory.tiles, next.memory.inUse);
   for (const key of frame.drawn) assert.ok(!next.live.includes(key), `${key} is still held`);
+});
+
+const bytesOf = (floats) => Buffer.from(floats.buffer, floats.byteOffset, floats.byteLength);
+const sameFloats = (a, b) => bytesOf(a).equals(bytesOf(b));
+
+/** A camera high above the same spot, which draws the coarse tiles a close view only walks through. */
+const highAbove = ({ target }) => ({ ...above(target[0], target[1]), distance: 6000 });
+
+test("a tile that goes off screen gives up its textures, and is drawn right when it comes back", async () => {
+  const near = SPOTS.west;
+  const far = highAbove(near);
+  // What the far view looks like from a stream that has drawn nothing else.
+  const { frame: fresh } = await draw("idle-fresh", far, { session: "idle-fresh" });
+
+  for (const [name, longIdleFrames] of Object.entries({ heights: 1e9, normals: 3 })) {
+    const options = { session: `idle-${name}`, idleFrames: 1, longIdleFrames };
+    const { frame: first } = await draw(`idle-${name}-near`, near, options);
+    // The view is only this stream's, so every tile held is one it uses.
+    const { tiles } = first.memory;
+    assert.equal(first.memory.inUse, tiles);
+    const offScreen = tiles - first.drawn.length;
+    assert.ok(offScreen >= 3, `only ${offScreen} tiles are held and not drawn`);
+    assert.ok(first.memory.textured >= first.drawn.length);
+
+    // Five more frames of the same view, and nothing more arrives.
+    let rested = first;
+    for (let i = 0; i < 5; i++) rested = (await draw(`idle-${name}-near`, near, options)).frame;
+    assert.deepEqual(rested.drawn, first.drawn);
+    assert.ok(rested.rgba.equals(first.rgba), "freeing textures changed the picture");
+    assert.equal(rested.memory.tiles, tiles, "a tile in use was dropped");
+    assert.equal(rested.memory.textured, first.drawn.length);
+    const drawnBytes = first.drawn.length * TILE_BYTES;
+    if (name === "normals") {
+      // Only heights are left of the tiles that are not on screen.
+      assert.equal(rested.memory.bytes, drawnBytes + offScreen * BARE_BYTES);
+    } else {
+      // The heightmap texture is gone and the normals are still there.
+      assert.equal(rested.memory.bytes, drawnBytes + offScreen * (TILE_BYTES - BARE_BYTES));
+    }
+    assert.equal(rested.memory.remade, 0);
+
+    // The camera pulls away, and coarse tiles that had lost their textures
+    // are on screen in the same frame, with the picture a fresh stream draws.
+    const { frame: back } = await draw(`idle-${name}-far`, far, options);
+    const returned = back.drawn.filter(
+      (key) => first.live.includes(key) && !first.drawn.includes(key),
+    );
+    assert.ok(returned.length >= 1, "no tile came back on screen");
+    assert.equal(back.rounds, 0, "the far view had to wait for a tile");
+    assert.deepEqual(back.drawn, fresh.drawn);
+    assert.ok(back.rgba.equals(fresh.rgba), `${name}: the picture differs from a fresh stream's`);
+    assert.ok(
+      sameFloats(back.depth, fresh.depth),
+      `${name}: the ground differs from a fresh stream's`,
+    );
+    // Normals are worked out again only where they had been freed.
+    assert.equal(back.memory.remade, name === "normals" ? returned.length : 0);
+  }
+});
+
+test("a view that passes the budget with its textures fits it without those it does not draw", async () => {
+  // The view on its own, with nothing freed.
+  const { frame: free } = await draw("budget-alone-south", SPOTS.south, {
+    ...KEEP_TEXTURES,
+    session: "alone",
+  });
+  const { tiles } = free.memory;
+  const drawn = free.drawn.length;
+  // Room for the drawn tiles' textures and everyone's heights, and no more.
+  const budget = drawn * TILE_BYTES + (tiles - drawn) * BARE_BYTES;
+  assert.ok(budget < free.memory.bytes, "the view fits the budget as it is");
+  const { frame } = await draw("budget-fits", SPOTS.south, {
+    ...KEEP_TEXTURES,
+    session: "fits",
+    budget,
+  });
+  assert.equal(frame.waiting, 0);
+  assert.ok(frame.memory.bytes <= budget, `${frame.memory.bytes} bytes are held`);
+  assert.equal(frame.memory.tiles, tiles, "a tile the view uses was dropped");
+  assert.equal(frame.memory.dropped, 0);
+  assert.equal(frame.memory.textured, drawn);
+  assert.deepEqual(frame.drawn, free.drawn);
+  assert.ok(frame.rgba.equals(free.rgba));
 });
 
 // Flights along the crest of the whole range, 110 km in steps of 500 m.
@@ -886,32 +985,63 @@ test("a flight across the whole range holds no more than the budget, or than one
         });
         const label = `${device}, ${name}, ${roundsPerStep === 0 ? "resting" : "moving"}`;
         assert.deepEqual(log.faults, [], label);
-        const peak = Math.max(...log.steps.map((step) => step.bytes));
-        const inUse = Math.max(...log.steps.map((step) => step.inUse));
         // A view's own tiles are kept whatever they cost. Nothing else may pass the budget.
-        const needed = inUse * log.tileBytes;
-        assert.ok(
-          peak <= Math.max(budget, needed),
-          `${label}: ${peak} bytes were held, over ${budget} and over the ${needed} one view needed`,
-        );
+        for (const [at, step] of log.steps.entries()) {
+          assert.ok(
+            step.bytes <= Math.max(budget, step.inUseBytes),
+            `${label}, view ${at}: ${step.bytes} bytes were held, over ${budget} and over the ${step.inUseBytes} the view held`,
+          );
+        }
+        // What a view cannot do without: the textures of the tiles it
+        // draws, and the heights of every tile it uses.
+        const needOf = (step) =>
+          step.drawn * log.tileBytes + (step.inUse - step.drawn) * log.bareBytes;
+        const worst = log.steps.reduce((a, b) => (needOf(b) > needOf(a) ? b : a));
+        const needed = needOf(worst);
+        const withTextures = worst.inUse * log.tileBytes;
         // Each budget is large enough that no view alone fills it past the
         // brim: see "The memory budget" in
         // docs/architecture/renderer/streaming.md.
         assert.ok(
           needed <= budget,
-          `${label}: one view used ${inUse} tiles, ${Math.round(needed / 2 ** 20)} MB`,
+          `${label}: one view used ${worst.inUse} tiles, ${Math.round(needed / 2 ** 20)} MB`,
         );
+        // Textures only for what is drawn saves a sixth at the least.
+        assert.ok(needed <= (withTextures * 5) / 6, `${label}: ${needed} of ${withTextures}`);
         // And it was needed: the flight fetched far more than it may hold.
         assert.ok(log.fetched * log.tileBytes > 4 * budget, `${label}: ${log.fetched} fetched`);
         assert.ok(log.steps.at(-1).dropped > 0, label);
         if (roundsPerStep === 0) assert.equal(log.steps.at(-1).waiting, 0, label);
         peaks.push(
-          `${label}: ${inUse} tiles in one view (${Math.round(needed / 2 ** 20)} MB), ${log.fetched} fetched`,
+          `${label}: ${worst.inUse} tiles in one view, ${worst.drawn} drawn (${Math.round(needed / 2 ** 20)} MB, ${Math.round(withTextures / 2 ** 20)} MB if all had textures), ${log.fetched} fetched`,
         );
       }
     }
   }
   console.log(peaks.join("\n"));
+});
+
+test("a budget smaller than a view with all its textures still holds, by freeing the ones not drawn", async () => {
+  // Skimming the ground on the laptop screen: 311 MB with textures on every tile, 235 MB without the idle ones.
+  const [width, height] = SCREENS.laptop;
+  const budget = 256 * 2 ** 20;
+  for (const roundsPerStep of [0, 1]) {
+    const log = await callProbe(harness.page, "fly", RANGE_MANIFEST, {
+      ...KEEP_TEXTURES,
+      width,
+      height,
+      budget,
+      path: flightPath(FLIGHTS["skimming the ground"]),
+      roundsPerStep,
+    });
+    assert.deepEqual(log.faults, []);
+    const most = Math.max(...log.steps.map((step) => step.inUse));
+    assert.ok(most * log.tileBytes > budget, "no view would have passed the budget");
+    for (const [at, step] of log.steps.entries()) {
+      assert.ok(step.bytes <= budget, `view ${at}: ${step.bytes} bytes are held`);
+      assert.ok(step.textured >= step.drawn, `view ${at}: a drawn tile has no textures`);
+    }
+  }
 });
 
 test("flying out and back fetches the ground behind again, and no more than that", async () => {
