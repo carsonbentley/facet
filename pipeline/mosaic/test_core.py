@@ -7,6 +7,8 @@ from core import (
     NO_SOURCE,
     difference_stats,
     fill_by_priority,
+    finer,
+    in_place_of,
     merge_tallies,
     overlap_report,
     overlap_tallies,
@@ -134,3 +136,44 @@ def test_overlap_tallies_agree_with_the_overlap_report():
     assert tally_stats(tallies["byElevation"]["2750"])["median"] == 1.0
     assert tally_stats(tallies["byElevation"]["2500"])["median"] == 0.0
     assert overlap_tallies(ground, np.full_like(ground, NAN)) is None
+
+
+def test_a_plane_filled_in_to_a_finer_grid_is_the_same_plane():
+    # Heights at the middles of 2 m squares, on a slope of 1 across and 3 down per meter.
+    middle_row, middle_column = np.mgrid[0:6, 0:5] * 2 + 1.0
+    coarse = (3 * middle_row + middle_column).astype(np.float32)
+    fine = finer(coarse, 2)
+    row, column = np.mgrid[0:12, 0:10] + 0.5
+    inside = (slice(1, -1), slice(1, -1))  # past the outer middles the edge value is held
+    assert fine.shape == (12, 10)
+    assert np.allclose(fine[inside], (3 * row + column)[inside], atol=1e-4)
+    assert fine[0, 0] == coarse[0, 0] and fine[-1, -1] == coarse[-1, -1]
+
+
+def test_filling_in_does_not_reach_into_a_square_with_no_data():
+    coarse = layer([[10, NAN], [10, 20]])
+    fine = finer(coarse, 2)
+    assert np.isnan(fine[0:2, 2:4]).all()
+    assert np.isfinite(fine[0:2, 0:2]).all() and np.isfinite(fine[2:4, :]).all()
+    # Beside the empty square the sample leans only on squares that have data.
+    # Three of its four squares, weighed 9, 3 and 1 parts of 16; the empty one's 3 parts are dropped.
+    assert fine[1, 1] == pytest.approx((9 * 10 + 3 * 10 + 1 * 20) / 13)
+
+
+def test_the_same_grid_is_returned_for_a_factor_of_one():
+    coarse = layer([[1, NAN], [3, 4]])
+    assert np.array_equal(finer(coarse, 1), coarse, equal_nan=True)
+
+
+def test_a_replacement_stands_in_only_on_marked_samples_the_target_supplies():
+    newer = layer([[1, NAN, NAN, NAN]])
+    snowy = layer([[5, 5, 5, 5]])  # the target: layer 1
+    older = layer([[7, 7, NAN, 7]])
+    marked = np.array([[True, True, True, False]])
+    stand_in = in_place_of([newer, snowy], 1, older, marked)
+    # Sample 0 is marked but the newer layer supplies it. Sample 2 is marked
+    # but the older survey has nothing there. Sample 3 is not marked.
+    assert np.array_equal(stand_in, layer([[NAN, 7, NAN, NAN]]), equal_nan=True)
+    heights, provenance = fill_by_priority([stand_in, newer, snowy])
+    assert heights.tolist() == [[1, 7, 5, 5]]
+    assert provenance.tolist() == [[2, 1, 3, 3]]
