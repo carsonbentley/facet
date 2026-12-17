@@ -194,7 +194,7 @@ The ground is a sheet with nothing under it, and its underside is not drawn. Whe
 The wall is made from the mesh as it is:
 
 - **Inside a tile**, a vertex with no data stands on the floor, so the triangles between it and the ground slope from the ground's edge to the floor one cell out. At 1 m that is a meter of run for a hundred or more of fall.
-- **On an edge with no tile beside it in the pyramid**, the tile's skirt goes down to the floor in place of four cells. The stream tells each tile which of its edges those are.
+- **On an edge with no tile beside it in the pyramid**, the tile's skirt is the same wall: what the tile's own mesh would draw if the tile went on past the edge with samples that have no data. The stream tells each tile which of its edges those are. [How it is placed](#the-wall-on-a-tiles-open-edge) is below.
 - No skirt hangs below the floor.
 
 A wall is one plain color, `(0.11, 0.14, 0.17)` in linear light, with no light and no contour lines on it. It is a cut through the ground and not a slope. A pixel is wall if the triangle it is in has a corner with no ground. The vertex shader passes down how much ground each vertex has, 1 or 0, and the value blended across a triangle is below 1 exactly on those triangles.
@@ -233,6 +233,34 @@ A tile is 512 cells wide, and on that frame band 1 starts 309 cells away, so one
 **Missing ground and walls.** A corner with no data stands on the floor in the coarser level as it does in the tile's own. The shape one level coarser at a vertex is then the same blend of two or three coarser samples whether they are ground or floor, so a triangle of the coarser level with a corner on the floor is that level's [wall](#walls-where-the-ground-ends), and the finer tile draws the same wall. Whether a pixel is wall follows the level too: ground that is wall one level coarser sinks to the floor and takes the wall's color over the far part of the band, and is that level's wall by the end of it. The edge of the ground does not jump. Before the walls, such ground was left out from the moment the change began.
 
 **Skirts.** A skirt is as deep as the level drawn at that spot needs: four cells of the tile's own up close, twice that one level up. A skirt of one depth would halve in one frame wherever it shows.
+
+#### The wall on a tile's open edge
+
+Where a tile's edge is the edge of the data, the next coarser tile has the same edge inside it, with samples that have no data beyond. Its wall there is the triangles between the ground and those samples: one of its cells wide at the foot. The finer tile has no samples beyond its edge, only a skirt. Until [issue 94](https://github.com/carsonbentley/facet/issues/94) that skirt went straight down, so the wall's foot moved by a cell when one tile gave way to the other.
+
+The skirt of an open edge is now placed as the cells past the edge would be, by the same rule as everything else: what is drawn depends on the distance and not on the tile.
+
+- **Two rings of cells.** The skirt has four rows of vertices. They stand out from the edge as two rings of cells of the level drawn at the wall's foot: a row on the outer side of each ring, one cell out and two cells out, and a row where the diagonal that splits the ring's cells crosses the vertex's line out from the edge. A tile has a skirt vertex for every edge sample, and a coarser level's cell is several samples long. With a vertex on the diagonal, every triangle of the skirt lies inside one triangle of that cell, so the skirt is the coarser tile's wall and not a smoothed copy of it. That matters where the data ends part of the way along an edge.
+- **Heights from the morphing rule.** Each vertex has the height the rule gives a sample with no data at its place, with a place outside the tile read as no data. The first ring's outer side is the wall's foot: on the floor at its own level, and rising to half the ground's height over the far part of the band. By then the wall is one straight slope two cells wide, which is the next level's wall. The second ring's outer side is always on the floor.
+- **The level is the foot's.** A wall is hundreds of meters tall and seen from close by, so its foot can be several levels coarser than the ground above it. Every vertex under one edge sample takes the level of the floor below that sample.
+- **No vertex jumps where it shows.** When the next band starts, the foot is one cell of the new level out, where the second ring's outer side already was. Where the level changes along an edge, a triangle between a column that has changed and one that has not must not stand out of the wall. So the second ring has no width at the start of a band and grows to a cell over the near part, flat on the floor where it is not drawn. The first ring's vertices do jump, along the slope they are already part of.
+- **Corners.** The cells are split along the south-west to north-east diagonal, so two walls do not meet the same way at every corner. At the tile's north-east and south-west corner the coarser tile's two walls meet along that diagonal, and the corner's skirt vertices stand out along it. At the other two corners the walls end square and three more triangles join them. The pieces of skirt between samples are split along the same diagonal as the cells.
+- **Cost.** 16 more vertices for each edge sample of a tile, 8,208 on 263,169, and no more texture reads a vertex. The index buffer is one for all tiles.
+
+Six level changes with such a wall filling much of the frame, each a 2 m tile giving way to its 1 m tiles, 768 by 512 pixels:
+
+| Change | Pixels changed clearly | Pixels turned from sky to wall or back |
+| --- | ---: | ---: |
+| North edge, seen at an angle (the view of issue 94) | 0.03% (0.14% before) | 6 (408 before) |
+| North edge, seen straight along the wall | 0.03% | 2 |
+| North-west corner | 0.003% | 5 |
+| North-east corner | 0.004% | 3 |
+| South-east corner | 0.03% | 1 |
+| South-west corner | 0.02% | 1 |
+
+What changes still is on the ground and not on the wall: the same few steps of flicker on contour lines as at any level change.
+
+What is left: where the built area has an inside corner on a tile's corner, the tile across the corner has ground where this rule reads no data. The two walls there close the ground, and cross each other where the coarser tile has one slope. The test area has no such corner ([issue 95](https://github.com/carsonbentley/facet/issues/95)).
 
 **How much is left.** The render test finds four level changes, closes in on each to a tenth of a millimeter of camera travel, and compares the frame before with the frame after, 768 by 512 pixels. A pixel has changed clearly if a color channel moved by more than 8 of its 255 steps. The written threshold is **at most 0.06% of the pixels changed clearly, and at most 0.5 steps on average**. It was 0.2% until [slopes on a tile's edge were measured across it](#slopes-across-a-tiles-edge), and 0.1% until [the ground's edge had a wall](#walls-where-the-ground-ends): the second view measured 0.09% then.
 
@@ -376,6 +404,7 @@ The camera orbits a target point, and panning slides that point over the ground 
 - Every picture is checked against a second copy of the morphing rule, written for the test on the CPU (`test/morph.mjs`): depth against a ray cast of the morphed tiles, and color against the shading model with the normal the rule calls for, rounded to bytes and blended as the texture is, which half the compared pixels match exactly and 95% to within one step.
 - Far ground is drawn in the morphed shape: the depth buffer is at least three times closer to a ray cast of the morphed tiles than to one of the tiles as decoded.
 - Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the edge of the built area against the sky. Drawn without morphing, the same pairs differ by twenty-five times the threshold or more, so the check is known to see a pop. At each change at most 20 pixels turn from sky to ground or back. With the ground left open, 142 do in the view at the edge of the area, and it fails the threshold.
+- Across six more level changes, with the wall that closes the edge of the data filling a seventh of the frame or more, the same threshold holds and at most 20 pixels turn from sky to wall or back: along the north edge from two places, where the edge runs through the middle of the 2 m tile and is the side of the 1 m tiles that replace it, and at each corner of the built area. With the ground left open the first of them fails both. The wall's foot standing straight down, its corners left unjoined, its pieces split along the other diagonal, no vertex on the cells' diagonal, a second ring with no width, or one that does not grow each fail one of the six.
 - Seen from low down outside the built area, from two sides, the lowest thing drawn in every column of the picture is at the floor. With the ground left open, in no column is it. The pixels that differ between the two pictures are all the one wall color, and no wall goes below the floor.
 - After each of those changes, the pixels on the new tiles' edges differ from the frame before by less than a step on average. With edge normals left one-sided they differ by three steps or more, so the check is known to see the line.
 - A tile drawn alone and the four finer tiles under it drawn alone, from where selection may draw either, differ by less than the same threshold: 0.004% to 0.04% of the pixels at 2 m against 1 m and 4 m against 2 m. Drawn from their own samples they differ by 1% to 5%. Along the middle of the coarse tile, where the four fine tiles meet, there is no line, and there is one with edge normals left one-sided.

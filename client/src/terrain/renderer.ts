@@ -138,6 +138,13 @@ const COARSENESS_OFFSET = 36;
 const WALL_INSIDE = 16;
 const HEIGHT_TEXEL_BYTES = Uint16Array.BYTES_PER_ELEMENT;
 
+/**
+ * Rows of vertices in a tile's skirt. A wall on an edge with no tile beside
+ * it needs four (see `vs` in terrain.wgsl). A skirt between two tiles
+ * needs one, and has the others in the same place.
+ */
+const SKIRT_ROWS = 4;
+
 /** Bytes a tile of `size` samples a side takes on the GPU. */
 export function tileGpuBytes(size: number): number {
   return size * size * HEIGHT_TEXEL_BYTES + normalBytes(size) + TILE_UNIFORM_SIZE;
@@ -150,15 +157,26 @@ export function tileGpuBytes(size: number): number {
  * from above, with vertex numbers that are heightmap sample numbers,
  * `row * size + column`.
  *
- * Then the skirt: a wall hanging from each of the four edges. Its lower
- * vertices are numbered after the samples, in four runs of `size`: north,
- * east, south, west (the shader's `sample_of` places them). Each wall faces
- * outward, so the tile's own back-face culling keeps it when it is seen
- * from outside the tile.
+ * Then the skirt: a wall hanging from each of the four edges. Its vertices
+ * are numbered after the samples, in SKIRT_ROWS rows of four runs of
+ * `size`: north, east, south, west (the shader's `sample_of` and `vs`
+ * place them). The first row hangs from the edge and each of the others
+ * from the row before. Each wall faces outward, so the tile's own
+ * back-face culling keeps it when it is seen from outside the tile.
+ *
+ * Between two tiles all rows are in one place under the edge, and only
+ * the first draws anything. On an edge with no tile beside it the rows
+ * stand out from the edge, one beyond the other, as the wall that closes
+ * the ground there: two rings of cells past the edge, each with a row on
+ * its cells' diagonal and a row on its outer side. Two such walls that
+ * meet at the tile's north-west or south-east corner end square, and the
+ * last triangles join them: one between the two first rings and two
+ * between the second rings. At the other two corners the shader joins
+ * them by where it puts the corner's vertices.
  */
 export function buildGridIndices(size: number): Uint32Array {
   const cells = size - 1;
-  const indices = new Uint32Array(cells * cells * 6 + 4 * cells * 6);
+  const indices = new Uint32Array(cells * cells * 6 + SKIRT_ROWS * 4 * cells * 6 + 2 * 9);
   let next = 0;
   for (let row = 0; row < cells; row++) {
     for (let column = 0; column < cells; column++) {
@@ -183,19 +201,57 @@ export function buildGridIndices(size: number): Uint32Array {
     (k) => cells * size + k, // south, west to east
     (k) => k * size, // west, north to south
   ];
-  edges.forEach((top, edge) => {
-    const bottom = (k: number) => skirtStart + edge * size + k;
+  const skirtRow = (row: number, edge: number) => (k: number) =>
+    skirtStart + (row * 4 + edge) * size + k;
+  edges.forEach((sample, edge) => {
     // Walking the tile's rim clockwise (seen from above) keeps the outside
     // on the left. North and east already run that way. South and west run
     // against it, so their pairs are taken in the other order.
     const clockwise = edge < 2;
-    for (let k = 0; k < cells; k++) {
-      const a = clockwise ? k : k + 1;
-      const b = clockwise ? k + 1 : k;
-      indices.set([top(a), top(b), bottom(b), top(a), bottom(b), bottom(a)], next);
-      next += 6;
+    // Each piece of wall between two neighboring samples is split along
+    // the diagonal the ground's cells are split along, south-west to
+    // north-east. A wall on an open edge is then, triangle for triangle,
+    // what the tile's own mesh would draw one cell past the edge.
+    const alongRows = edge % 2 === 0;
+    for (let row = 0; row < SKIRT_ROWS; row++) {
+      const top = row === 0 ? sample : skirtRow(row - 1, edge);
+      const bottom = skirtRow(row, edge);
+      for (let k = 0; k < cells; k++) {
+        const a = clockwise ? k : k + 1;
+        const b = clockwise ? k + 1 : k;
+        indices.set(
+          alongRows
+            ? [top(a), top(b), bottom(b), top(a), bottom(b), bottom(a)]
+            : [top(a), top(b), bottom(a), top(b), bottom(b), bottom(a)],
+          next,
+        );
+        next += 6;
+      }
     }
   });
+
+  // The north-west corner, between the west ends of the north wall and the
+  // north ends of the west wall, and the south-east corner, between the
+  // east ends of the south wall and the south ends of the east wall.
+  for (const [corner, edge, beside, k] of [
+    [0, 0, 3, 0],
+    [size * size - 1, 2, 1, cells],
+  ] as const) {
+    // The outer side of each wall's first ring, and of its second.
+    const first = skirtRow(1, edge)(k);
+    const second = skirtRow(3, edge)(k);
+    const firstBeside = skirtRow(1, beside)(k);
+    const secondBeside = skirtRow(3, beside)(k);
+    indices.set(
+      [
+        ...[corner, first, firstBeside],
+        ...[first, secondBeside, firstBeside],
+        ...[first, second, secondBeside],
+      ],
+      next,
+    );
+    next += 9;
+  }
   return indices;
 }
 

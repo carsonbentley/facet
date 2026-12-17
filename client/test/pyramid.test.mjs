@@ -713,45 +713,63 @@ const APPROACHES = [
   { name: "opening", from: 1600, camera: {} },
 ];
 
+/**
+ * Comes closer from `from` until the tiles change, then closes in on the
+ * distance where they do, to a tenth of a millimeter. Returns the distance
+ * just before the change and just after it, the tiles drawn at each, the
+ * one tile that gave way and the finer tiles that came.
+ */
+async function findLevelChange(name, from, camera, session) {
+  const at = (distance) => ({ ...camera, distance });
+  const selected = (distance) =>
+    callProbe(harness.page, "selectPyramid", NAME, at(distance), ...SEAM_SIZE, { session });
+  let far = from;
+  const before = await selected(far);
+  const same = async (distance) => (await selected(distance)).join() === before.join();
+  let near = far * 0.8;
+  while (await same(near)) {
+    far = near;
+    near *= 0.8;
+    assert.ok(near > 100, `${name}: the tiles never changed`);
+  }
+  while (far - near > 1e-4) {
+    const middle = (far + near) / 2;
+    if (await same(middle)) far = middle;
+    else near = middle;
+  }
+  // The change is one tile giving way to the tiles one level finer.
+  const after = await selected(near);
+  const gone = before.filter((key) => !after.includes(key));
+  const came = after.filter((key) => !before.includes(key));
+  assert.equal(gone.length, 1, `${name}: ${gone} gave way to ${came}`);
+  assert.ok(came.length >= 1, `${name}: ${gone} gave way to ${came}`);
+  for (const key of came) assert.equal(parentOf(key), gone[0], `${name}: ${key} is not a child`);
+  return { at, far, near, before, after, gone: gone[0], came };
+}
+
+/**
+ * Draws the frame just before a level change and the frame just after it,
+ * and returns both with how far apart they are.
+ */
+async function drawLevelChange(label, { at, far, near, before, after }, options) {
+  const a = await draw(`change-${label}-before`, at(far), options, SEAM_SIZE);
+  const b = await draw(`change-${label}-after`, at(near), options, SEAM_SIZE);
+  assert.deepEqual(a.frame.drawn, before);
+  assert.deepEqual(b.frame.drawn, after);
+  return { a: a.frame, b: b.frame, ...frameDifference(a.frame, b.frame) };
+}
+
 test("a frame just before a level change and a frame just after it differ by less than the threshold", async () => {
   const session = "level change";
-  const selected = (camera) =>
-    callProbe(harness.page, "selectPyramid", NAME, camera, ...SEAM_SIZE, { session });
   const levels = new Set();
   for (const { name, from, camera } of APPROACHES) {
-    const at = (distance) => ({ ...camera, distance });
-    // Come closer until the tiles change, then close in on the distance
-    // where they do, to a tenth of a millimeter.
-    let far = from;
-    const before = await selected(at(far));
-    const same = async (distance) => (await selected(at(distance))).join() === before.join();
-    let near = far * 0.8;
-    while (await same(near)) {
-      far = near;
-      near *= 0.8;
-      assert.ok(near > 100, `${name}: the tiles never changed`);
-    }
-    while (far - near > 1e-4) {
-      const middle = (far + near) / 2;
-      if (await same(middle)) far = middle;
-      else near = middle;
-    }
-    // The change is one tile giving way to the tiles one level finer.
-    const after = await selected(at(near));
-    const gone = before.filter((key) => !after.includes(key));
-    const came = after.filter((key) => !before.includes(key));
-    assert.equal(gone.length, 1, `${name}: ${gone} gave way to ${came}`);
-    assert.ok(came.length >= 2, `${name}: ${gone} gave way to ${came}`);
-    for (const key of came) assert.equal(parentOf(key), gone[0], `${name}: ${key} is not a child`);
+    const change = await findLevelChange(name, from, camera, session);
+    const { far } = change;
+    const gone = [change.gone];
+    assert.ok(change.came.length >= 2, `${name}: ${gone} gave way to ${change.came}`);
     levels.add(levelOf(gone[0]));
 
-    const pair = async (label, options) => {
-      const a = await draw(`change-${label}-before`, at(far), options, SEAM_SIZE);
-      const b = await draw(`change-${label}-after`, at(near), options, SEAM_SIZE);
-      assert.deepEqual(a.frame.drawn, before);
-      assert.deepEqual(b.frame.drawn, after);
-      return { a: a.frame, b: b.frame, ...frameDifference(a.frame, b.frame) };
-    };
+    const pair = (label, options) => drawLevelChange(label, change, options);
     const morphedPair = await pair(`${name}`, { session });
     // The same two frames with every tile drawn from its own samples, as
     // the renderer drew them before: the pop this test is about.
@@ -813,6 +831,117 @@ test("a frame just before a level change and a frame just after it differ by les
     );
   }
   assert.ok(levels.size >= 3, `only levels ${[...levels]} changed`);
+});
+
+// Level changes where the tile that gives way has the edge of the data
+// inside it or along its side, seen from outside and low down, so that the
+// wall there fills much of the frame. `gone` is the tile, and `came` how
+// many finer tiles the pyramid has for it.
+//
+// - Along the north edge, from two places: the edge runs through the
+//   middle of the 2 m tile, and is the north side of the two 1 m tiles
+//   (issue 94).
+// - The four corners of the built area. At the north-east one both edges
+//   are inside the coarser tile. At the north-west and the south-east one
+//   is inside it and the other is its side. At the south-west both are
+//   its sides, and its children's.
+const EDGE_APPROACHES = [
+  {
+    name: "north edge",
+    from: 1600,
+    camera: { target: [-1500, 2250, 2700], elevation: 0.14, azimuth: 5.0 },
+    gone: "1/24/88",
+    came: 2,
+  },
+  {
+    // Straight along the wall, so that anything standing out of it shows.
+    name: "along the north edge",
+    from: 1300,
+    camera: { target: [-1700, 2300, 2700], elevation: 0.05, azimuth: 1.5 * Math.PI },
+    gone: "1/24/88",
+    came: 2,
+  },
+  {
+    name: "north-west corner",
+    from: 1700,
+    camera: { target: [-2250, 2250, 2750], elevation: 0.14, azimuth: 0.8 },
+    gone: "1/24/88",
+    came: 2,
+  },
+  {
+    name: "north-east corner",
+    from: 1500,
+    camera: { target: [2250, 2250, 2900], elevation: 0.14, azimuth: 0.8 },
+    gone: "1/28/88",
+    came: 1,
+  },
+  {
+    name: "south-east corner",
+    from: 1400,
+    camera: { target: [2200, -2200, 2900], elevation: 0.14, azimuth: 1.2 },
+    gone: "1/28/92",
+    came: 2,
+  },
+  {
+    name: "south-west corner",
+    from: 800,
+    camera: { target: [-2250, -2250, 2900], elevation: 0.14, azimuth: 3.9 },
+    gone: "1/24/92",
+    came: 4,
+  },
+];
+
+test("a level change at the edge of the data does not move the wall that closes it", async () => {
+  const session = "edge change";
+  for (const { name, from, camera, gone, came } of EDGE_APPROACHES) {
+    const change = await findLevelChange(name, from, camera, session);
+    assert.equal(change.gone, gone, `${name}: ${change.gone} gave way`);
+    assert.equal(change.came.length, came, `${name}: ${change.came} came`);
+    // The ground ends at the tile that gave way, and at one that came.
+    const groundEndsAt = async (key) => {
+      const [level, column, row] = parse(key);
+      const open = [
+        [column, row - 1],
+        [column + 1, row],
+        [column, row + 1],
+        [column - 1, row],
+      ].some((beside) => !(`${level}/${beside.join("/")}` in info.footprints));
+      return open || (await appTile(key)).heights.some(Number.isNaN);
+    };
+    const ends = await Promise.all([change.gone, ...change.came].map(groundEndsAt));
+    assert.ok(ends[0] && ends.slice(1).includes(true), `${name}: the ground does not end there`);
+
+    const walled = await drawLevelChange(name, change, { session });
+    const outline = skyChange(walled.a, walled.b);
+    // The wall is in the picture: a level change that moved it would show.
+    let wall = 0;
+    for (let pixel = 0; pixel < walled.b.depth.length; pixel++) if (isWall(walled.b, pixel)) wall++;
+    if (process.env.RENDER_TEST_VERBOSE) {
+      const { clearShare, mean } = walled;
+      console.log(name, change.gone, change.far, { clearShare, mean, outline, wall });
+    }
+    assert.ok(wall >= 0.1 * walled.b.depth.length, `${name}: only ${wall} pixels of wall`);
+    assert.ok(
+      walled.clearShare <= MAX_CLEAR_SHARE && walled.mean <= MAX_MEAN_STEPS,
+      `${name}: when ${change.gone} gives way, ${(walled.clearShare * 100).toFixed(3)}% of the pixels change clearly, ${walled.mean.toFixed(3)} steps on average`,
+    );
+    assert.ok(
+      outline <= MAX_SKY_CHANGE,
+      `${name}: ${outline} pixels turn from sky to wall or ground or back`,
+    );
+    if (name === "north edge") {
+      // The check has to be able to see a change in what closes the edge:
+      // with the ground left open, the skirts there change with the tiles.
+      const open = await drawLevelChange(`${name}-open`, change, {
+        session: `${session} open`,
+        walls: false,
+      });
+      assert.ok(
+        open.clearShare > 2 * MAX_CLEAR_SHARE && skyChange(open.a, open.b) > 5 * MAX_SKY_CHANGE,
+        `${name}: without walls only ${(open.clearShare * 100).toFixed(3)}% of the pixels change clearly`,
+      );
+    }
+  }
 });
 
 // Tiles that arrive late.
