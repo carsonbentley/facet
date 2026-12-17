@@ -1,0 +1,2439 @@
+{
+  "description": "Written by pipeline/pyramid/box.py. Heights are meters, NAVD88. Counts are of 1 m samples, so a million of them is a square kilometer.",
+  "area": {
+    "name": "wasatch",
+    "title": "The Wasatch Range, Powder Mountain to Sundance, Utah",
+    "west": 418000,
+    "east": 466000,
+    "north": 4588000,
+    "south": 4465000
+  },
+  "crs": "EPSG:26912",
+  "cells": 372,
+  "samples": 5904000000,
+  "minHeight": 1278.31,
+  "maxHeight": 3582.2,
+  "uncoveredSamples": 323484,
+  "uncovered": [
+    {
+      "cell": [
+        3,
+        24
+      ],
+      "samples": 323484,
+      "within": {
+        "west": 430962,
+        "east": 431777,
+        "north": 4488886,
+        "south": 4488479
+      }
+    }
+  ],
+  "leftOutOffGrid": [
+    "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/UT_Wasatch_L4_2013/TIFF/USGS_one_meter_x43y449_UT_Wasatch_L4_2013.tif"
+  ],
+  "tiles": 30308,
+  "bytes": 3301970164,
+  "levels": [
+    {
+      "level": 0,
+      "spacing": 1,
+      "step": 0.02,
+      "tileCount": 22654,
+      "bytes": 2245457670
+    },
+    {
+      "level": 1,
+      "spacing": 2,
+      "step": 0.02,
+      "tileCount": 5687,
+      "bytes": 787760395
+    },
+    {
+      "level": 2,
+      "spacing": 4,
+      "step": 0.05,
+      "tileCount": 1464,
+      "bytes": 184821575
+    },
+    {
+      "level": 3,
+      "spacing": 8,
+      "step": 0.05,
+      "tileCount": 372,
+      "bytes": 58024236
+    },
+    {
+      "level": 4,
+      "spacing": 16,
+      "step": 0.05,
+      "tileCount": 96,
+      "bytes": 18128078
+    },
+    {
+      "level": 5,
+      "spacing": 32,
+      "step": 0.05,
+      "tileCount": 24,
+      "bytes": 5555230
+    },
+    {
+      "level": 6,
+      "spacing": 64,
+      "step": 0.05,
+      "tileCount": 8,
+      "bytes": 1629800
+    },
+    {
+      "level": 7,
+      "spacing": 128,
+      "step": 0.05,
+      "tileCount": 2,
+      "bytes": 462773
+    },
+    {
+      "level": 8,
+      "spacing": 256,
+      "step": 0.05,
+      "tileCount": 1,
+      "bytes": 130407
+    }
+  ],
+  "tilesSha256": "4c98a00e5a3f943b78d1ec68fb2ed2f4609de831b5c8b642fe523fef977bd4d4",
+  "worstReadBackError": 0.0251,
+  "sources": [
+    {
+      "project": "UT_2023SaltLakeCo_C24",
+      "priority": 1,
+      "flown": [
+        "2023-10-07",
+        "2023-11-05"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 710238400,
+      "suppliesSamples": 710238400,
+      "suppliesShare": 0.1203
+    },
+    {
+      "project": "NV_USFSR4_D23",
+      "priority": 2,
+      "flown": [
+        "2023-07-26",
+        "2023-09-13"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 832420800,
+      "suppliesSamples": 726401528,
+      "suppliesShare": 0.123
+    },
+    {
+      "project": "UT_StatewideNCentral_2020_A20",
+      "priority": 3,
+      "flown": [
+        "2020-04-27",
+        "2020-08-04"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 2282194575,
+      "suppliesSamples": 2273914190,
+      "suppliesShare": 0.3851
+    },
+    {
+      "project": "UT_FEMA_FS_FlamingGorge_2020_B20",
+      "priority": 4,
+      "flown": [
+        "2020-08-08",
+        "2020-11-20"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 877695688,
+      "suppliesSamples": 869079602,
+      "suppliesShare": 0.1472
+    },
+    {
+      "project": "UT_FEMAHQ_2018_D18",
+      "priority": 5,
+      "flown": [
+        "2018-04-21",
+        "2018-10-15"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 519666951,
+      "suppliesSamples": 293036612,
+      "suppliesShare": 0.0496
+    },
+    {
+      "project": "UT_Central_QL1_B1_2018",
+      "priority": 6,
+      "flown": [
+        "2018-08-10",
+        "2018-08-25"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 458647769,
+      "suppliesSamples": 33181788,
+      "suppliesShare": 0.0056
+    },
+    {
+      "project": "UT_Central_QL1_B2_2018",
+      "priority": 7,
+      "flown": [
+        "2018-06-05",
+        "2018-09-03"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 22607139,
+      "suppliesSamples": 16555431,
+      "suppliesShare": 0.0028
+    },
+    {
+      "project": "UT_Northern_QL1_2018",
+      "priority": 8,
+      "flown": [
+        "2018-04-25",
+        "2018-08-03"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 213220160,
+      "suppliesSamples": 206406682,
+      "suppliesShare": 0.035
+    },
+    {
+      "project": "UT_GreatSaltLakeQL1_2016",
+      "priority": 9,
+      "flown": [
+        "2016-09-03",
+        "2016-11-18"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 122616321,
+      "suppliesSamples": 121515449,
+      "suppliesShare": 0.0206
+    },
+    {
+      "project": "UT_GreatSaltLakeQL2_2016",
+      "priority": 10,
+      "flown": [
+        "2016-09-03",
+        "2016-11-18"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 91525543,
+      "suppliesSamples": 233462,
+      "suppliesShare": 0.0
+    },
+    {
+      "project": "UT_BearLake_Cache_2016",
+      "priority": 11,
+      "flown": [
+        "2016-09-20",
+        "2017-10-27"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 208171896,
+      "suppliesSamples": 201584584,
+      "suppliesShare": 0.0341
+    },
+    {
+      "project": "UT_Wasatch_L5_2014",
+      "priority": 12,
+      "flown": [
+        "2013-10-18",
+        "2014-05-31"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 43366233,
+      "suppliesSamples": 9620836,
+      "suppliesShare": 0.0016
+    },
+    {
+      "project": "UT_Wasatch_L4_2013",
+      "priority": 13,
+      "flown": [
+        "2013-10-18",
+        "2014-03-22"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 754483440,
+      "suppliesSamples": 82384022,
+      "suppliesShare": 0.014
+    },
+    {
+      "project": "UT_Wasatch_L3_2013",
+      "priority": 14,
+      "flown": [
+        "2013-11-08",
+        "2013-12-01"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 282512212,
+      "suppliesSamples": 198433212,
+      "suppliesShare": 0.0336
+    },
+    {
+      "project": "UT_Area1WasatchFault_2013",
+      "priority": 15,
+      "flown": [
+        "2013-10-18",
+        "2013-11-11"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataSamples": 176717656,
+      "suppliesSamples": 161090718,
+      "suppliesShare": 0.0273
+    }
+  ],
+  "seams": [
+    {
+      "projects": [
+        "UT_2023SaltLakeCo_C24",
+        "NV_USFSR4_D23"
+      ],
+      "seamSamples": 18746,
+      "unmeasured": 0,
+      "step": {
+        "samples": 18746,
+        "median": -0.04,
+        "mean": -0.175,
+        "rms": 0.874,
+        "p95Abs": 0.33,
+        "maxAbs": 8.854
+      }
+    },
+    {
+      "projects": [
+        "UT_2023SaltLakeCo_C24",
+        "UT_StatewideNCentral_2020_A20"
+      ],
+      "seamSamples": 44796,
+      "unmeasured": 1,
+      "step": {
+        "samples": 44795,
+        "median": 0.22,
+        "mean": 0.17,
+        "rms": 0.712,
+        "p95Abs": 0.64,
+        "maxAbs": 24.343
+      }
+    },
+    {
+      "projects": [
+        "UT_2023SaltLakeCo_C24",
+        "UT_Central_QL1_B2_2018"
+      ],
+      "seamSamples": 2527,
+      "unmeasured": 1,
+      "step": {
+        "samples": 2526,
+        "median": 0.02,
+        "mean": 0.022,
+        "rms": 0.091,
+        "p95Abs": 0.19,
+        "maxAbs": 0.428
+      }
+    },
+    {
+      "projects": [
+        "UT_2023SaltLakeCo_C24",
+        "UT_GreatSaltLakeQL1_2016"
+      ],
+      "seamSamples": 1926,
+      "unmeasured": 2,
+      "step": {
+        "samples": 1924,
+        "median": 0.03,
+        "mean": -0.017,
+        "rms": 0.348,
+        "p95Abs": 0.47,
+        "maxAbs": 4.719
+      }
+    },
+    {
+      "projects": [
+        "UT_2023SaltLakeCo_C24",
+        "UT_Wasatch_L4_2013"
+      ],
+      "seamSamples": 19158,
+      "unmeasured": 0,
+      "step": {
+        "samples": 19158,
+        "median": -0.07,
+        "mean": -0.149,
+        "rms": 0.906,
+        "p95Abs": 1.11,
+        "maxAbs": 16.435
+      }
+    },
+    {
+      "projects": [
+        "UT_2023SaltLakeCo_C24",
+        "UT_Wasatch_L3_2013"
+      ],
+      "seamSamples": 8572,
+      "unmeasured": 0,
+      "step": {
+        "samples": 8572,
+        "median": 0.07,
+        "mean": 0.902,
+        "rms": 4.626,
+        "p95Abs": 6.04,
+        "maxAbs": 38.275
+      }
+    },
+    {
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_StatewideNCentral_2020_A20"
+      ],
+      "seamSamples": 33554,
+      "unmeasured": 26975,
+      "step": {
+        "samples": 6579,
+        "median": 0.04,
+        "mean": 0.035,
+        "rms": 0.672,
+        "p95Abs": 0.98,
+        "maxAbs": 9.624
+      }
+    },
+    {
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_FEMAHQ_2018_D18"
+      ],
+      "seamSamples": 56865,
+      "unmeasured": 1,
+      "step": {
+        "samples": 56864,
+        "median": 0.12,
+        "mean": -0.586,
+        "rms": 1.806,
+        "p95Abs": 4.58,
+        "maxAbs": 10.764
+      }
+    },
+    {
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_Central_QL1_B1_2018"
+      ],
+      "seamSamples": 23118,
+      "unmeasured": 0,
+      "step": {
+        "samples": 23118,
+        "median": 0.07,
+        "mean": 0.034,
+        "rms": 0.347,
+        "p95Abs": 0.41,
+        "maxAbs": 20.12
+      }
+    },
+    {
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_Central_QL1_B2_2018"
+      ],
+      "seamSamples": 3246,
+      "unmeasured": 0,
+      "step": {
+        "samples": 3246,
+        "median": 0.09,
+        "mean": 0.077,
+        "rms": 0.236,
+        "p95Abs": 0.41,
+        "maxAbs": 2.43
+      }
+    },
+    {
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_Wasatch_L5_2014"
+      ],
+      "seamSamples": 9058,
+      "unmeasured": 0,
+      "step": {
+        "samples": 9058,
+        "median": 0.05,
+        "mean": 0.862,
+        "rms": 4.715,
+        "p95Abs": 2.93,
+        "maxAbs": 37.59
+      }
+    },
+    {
+      "projects": [
+        "NV_USFSR4_D23",
+        "UT_Wasatch_L3_2013"
+      ],
+      "seamSamples": 25128,
+      "unmeasured": 0,
+      "step": {
+        "samples": 25128,
+        "median": 0.09,
+        "mean": 0.168,
+        "rms": 1.571,
+        "p95Abs": 1.52,
+        "maxAbs": 23.669
+      }
+    },
+    {
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_FEMA_FS_FlamingGorge_2020_B20"
+      ],
+      "seamSamples": 49714,
+      "unmeasured": 0,
+      "step": {
+        "samples": 49714,
+        "median": -0.09,
+        "mean": -0.11,
+        "rms": 0.309,
+        "p95Abs": 0.32,
+        "maxAbs": 18.691
+      }
+    },
+    {
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_FEMAHQ_2018_D18"
+      ],
+      "seamSamples": 5627,
+      "unmeasured": 0,
+      "step": {
+        "samples": 5627,
+        "median": 0.0,
+        "mean": 0.005,
+        "rms": 0.061,
+        "p95Abs": 0.13,
+        "maxAbs": 0.397
+      }
+    },
+    {
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_Central_QL1_B1_2018"
+      ],
+      "seamSamples": 20880,
+      "unmeasured": 0,
+      "step": {
+        "samples": 20880,
+        "median": -0.01,
+        "mean": -0.005,
+        "rms": 0.294,
+        "p95Abs": 0.33,
+        "maxAbs": 5.133
+      }
+    },
+    {
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_Northern_QL1_2018"
+      ],
+      "seamSamples": 61273,
+      "unmeasured": 0,
+      "step": {
+        "samples": 61273,
+        "median": -0.07,
+        "mean": -0.057,
+        "rms": 0.304,
+        "p95Abs": 0.52,
+        "maxAbs": 18.028
+      }
+    },
+    {
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_BearLake_Cache_2016"
+      ],
+      "seamSamples": 37573,
+      "unmeasured": 0,
+      "step": {
+        "samples": 37573,
+        "median": -0.07,
+        "mean": -0.284,
+        "rms": 0.903,
+        "p95Abs": 3.53,
+        "maxAbs": 3.53
+      }
+    },
+    {
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_Wasatch_L4_2013"
+      ],
+      "seamSamples": 14767,
+      "unmeasured": 0,
+      "step": {
+        "samples": 14767,
+        "median": -0.23,
+        "mean": -0.234,
+        "rms": 0.358,
+        "p95Abs": 0.65,
+        "maxAbs": 4.266
+      }
+    },
+    {
+      "projects": [
+        "UT_StatewideNCentral_2020_A20",
+        "UT_Area1WasatchFault_2013"
+      ],
+      "seamSamples": 44080,
+      "unmeasured": 0,
+      "step": {
+        "samples": 44080,
+        "median": -0.23,
+        "mean": -0.262,
+        "rms": 0.53,
+        "p95Abs": 0.62,
+        "maxAbs": 18.629
+      }
+    },
+    {
+      "projects": [
+        "UT_FEMA_FS_FlamingGorge_2020_B20",
+        "UT_Northern_QL1_2018"
+      ],
+      "seamSamples": 9195,
+      "unmeasured": 0,
+      "step": {
+        "samples": 9195,
+        "median": -0.03,
+        "mean": -0.029,
+        "rms": 0.131,
+        "p95Abs": 0.24,
+        "maxAbs": 3.163
+      }
+    },
+    {
+      "projects": [
+        "UT_FEMA_FS_FlamingGorge_2020_B20",
+        "UT_BearLake_Cache_2016"
+      ],
+      "seamSamples": 31646,
+      "unmeasured": 0,
+      "step": {
+        "samples": 31646,
+        "median": 0.04,
+        "mean": 0.045,
+        "rms": 0.112,
+        "p95Abs": 0.2,
+        "maxAbs": 2.153
+      }
+    },
+    {
+      "projects": [
+        "UT_FEMAHQ_2018_D18",
+        "UT_Central_QL1_B1_2018"
+      ],
+      "seamSamples": 12134,
+      "unmeasured": 0,
+      "step": {
+        "samples": 12134,
+        "median": 0.01,
+        "mean": -0.002,
+        "rms": 0.192,
+        "p95Abs": 0.35,
+        "maxAbs": 3.035
+      }
+    },
+    {
+      "projects": [
+        "UT_FEMAHQ_2018_D18",
+        "UT_Central_QL1_B2_2018"
+      ],
+      "seamSamples": 11792,
+      "unmeasured": 0,
+      "step": {
+        "samples": 11792,
+        "median": -0.29,
+        "mean": -0.277,
+        "rms": 0.402,
+        "p95Abs": 0.73,
+        "maxAbs": 1.928
+      }
+    },
+    {
+      "projects": [
+        "UT_Central_QL1_B2_2018",
+        "UT_Wasatch_L3_2013"
+      ],
+      "seamSamples": 6794,
+      "unmeasured": 0,
+      "step": {
+        "samples": 6794,
+        "median": -0.01,
+        "mean": 0.001,
+        "rms": 0.079,
+        "p95Abs": 0.17,
+        "maxAbs": 0.594
+      }
+    },
+    {
+      "projects": [
+        "UT_Northern_QL1_2018",
+        "UT_GreatSaltLakeQL1_2016"
+      ],
+      "seamSamples": 11597,
+      "unmeasured": 0,
+      "step": {
+        "samples": 11597,
+        "median": -0.01,
+        "mean": 0.002,
+        "rms": 0.165,
+        "p95Abs": 0.26,
+        "maxAbs": 1.688
+      }
+    },
+    {
+      "projects": [
+        "UT_Northern_QL1_2018",
+        "UT_BearLake_Cache_2016"
+      ],
+      "seamSamples": 3569,
+      "unmeasured": 0,
+      "step": {
+        "samples": 3569,
+        "median": 0.09,
+        "mean": 0.1,
+        "rms": 0.145,
+        "p95Abs": 0.28,
+        "maxAbs": 0.708
+      }
+    },
+    {
+      "projects": [
+        "UT_Northern_QL1_2018",
+        "UT_Area1WasatchFault_2013"
+      ],
+      "seamSamples": 67185,
+      "unmeasured": 0,
+      "step": {
+        "samples": 67185,
+        "median": -0.01,
+        "mean": -0.091,
+        "rms": 0.965,
+        "p95Abs": 0.59,
+        "maxAbs": 19.983
+      }
+    },
+    {
+      "projects": [
+        "UT_GreatSaltLakeQL1_2016",
+        "UT_GreatSaltLakeQL2_2016"
+      ],
+      "seamSamples": 6758,
+      "unmeasured": 13,
+      "step": {
+        "samples": 6745,
+        "median": 0.0,
+        "mean": -0.0,
+        "rms": 0.007,
+        "p95Abs": 0.01,
+        "maxAbs": 0.151
+      }
+    },
+    {
+      "projects": [
+        "UT_GreatSaltLakeQL1_2016",
+        "UT_Wasatch_L4_2013"
+      ],
+      "seamSamples": 13822,
+      "unmeasured": 0,
+      "step": {
+        "samples": 13822,
+        "median": 0.02,
+        "mean": -0.026,
+        "rms": 0.315,
+        "p95Abs": 0.37,
+        "maxAbs": 6.27
+      }
+    },
+    {
+      "projects": [
+        "UT_GreatSaltLakeQL1_2016",
+        "UT_Wasatch_L3_2013"
+      ],
+      "seamSamples": 22686,
+      "unmeasured": 0,
+      "step": {
+        "samples": 22686,
+        "median": 0.02,
+        "mean": 0.001,
+        "rms": 0.22,
+        "p95Abs": 0.33,
+        "maxAbs": 3.253
+      }
+    },
+    {
+      "projects": [
+        "UT_GreatSaltLakeQL1_2016",
+        "UT_Area1WasatchFault_2013"
+      ],
+      "seamSamples": 4007,
+      "unmeasured": 0,
+      "step": {
+        "samples": 4007,
+        "median": 0.01,
+        "mean": 0.021,
+        "rms": 0.238,
+        "p95Abs": 0.56,
+        "maxAbs": 1.908
+      }
+    },
+    {
+      "projects": [
+        "UT_GreatSaltLakeQL2_2016",
+        "UT_Wasatch_L4_2013"
+      ],
+      "seamSamples": 3124,
+      "unmeasured": 0,
+      "step": {
+        "samples": 3124,
+        "median": 0.02,
+        "mean": -0.049,
+        "rms": 0.359,
+        "p95Abs": 0.69,
+        "maxAbs": 6.126
+      }
+    },
+    {
+      "projects": [
+        "UT_GreatSaltLakeQL2_2016",
+        "UT_Area1WasatchFault_2013"
+      ],
+      "seamSamples": 608,
+      "unmeasured": 0,
+      "step": {
+        "samples": 608,
+        "median": 0.03,
+        "mean": 0.005,
+        "rms": 0.22,
+        "p95Abs": 0.44,
+        "maxAbs": 1.757
+      }
+    },
+    {
+      "projects": [
+        "UT_Wasatch_L5_2014",
+        "UT_Wasatch_L3_2013"
+      ],
+      "seamSamples": 8352,
+      "unmeasured": 0,
+      "step": {
+        "samples": 8352,
+        "median": 0.0,
+        "mean": -0.005,
+        "rms": 0.04,
+        "p95Abs": 0.07,
+        "maxAbs": 0.581
+      }
+    },
+    {
+      "projects": [
+        "UT_Wasatch_L4_2013",
+        "UT_Area1WasatchFault_2013"
+      ],
+      "seamSamples": 3035,
+      "unmeasured": 3035,
+      "step": null
+    }
+  ],
+  "overlaps": [
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "NV_USFSR4_D23",
+      "secondMinusFirst": {
+        "samples": 106019272,
+        "median": -0.02,
+        "mean": -0.018,
+        "rms": 0.338,
+        "p95Abs": 0.32,
+        "maxAbs": 39.217,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 17471086,
+            "median": -0.02
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 37585591,
+            "median": -0.03
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 24376384,
+            "median": -0.02
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 14172995,
+            "median": 0.01
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 8428978,
+            "median": 0.03
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 3688882,
+            "median": 0.03
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 295356,
+            "median": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "UT_StatewideNCentral_2020_A20",
+      "secondMinusFirst": {
+        "samples": 8276657,
+        "median": 0.22,
+        "mean": 0.236,
+        "rms": 0.431,
+        "p95Abs": 0.6,
+        "maxAbs": 27.166,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 808171,
+            "median": 0.23
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 2448761,
+            "median": 0.22
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 2505478,
+            "median": 0.25
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 2109286,
+            "median": 0.19
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 310630,
+            "median": 0.22
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 94331,
+            "median": 0.15
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "UT_Central_QL1_B1_2018",
+      "secondMinusFirst": {
+        "samples": 983035,
+        "median": 0.12,
+        "mean": 0.133,
+        "rms": 0.26,
+        "p95Abs": 0.42,
+        "maxAbs": 10.792,
+        "byElevation": [
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 30918,
+            "median": 0.06
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 364766,
+            "median": 0.13
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 587351,
+            "median": 0.11
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "UT_Central_QL1_B2_2018",
+      "secondMinusFirst": {
+        "samples": 3738928,
+        "median": 0.06,
+        "mean": 0.065,
+        "rms": 0.138,
+        "p95Abs": 0.23,
+        "maxAbs": 6.9,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 3052261,
+            "median": 0.06
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 686667,
+            "median": 0.06
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "UT_GreatSaltLakeQL1_2016",
+      "secondMinusFirst": {
+        "samples": 178336,
+        "median": 0.02,
+        "mean": 0.033,
+        "rms": 0.121,
+        "p95Abs": 0.21,
+        "maxAbs": 4.719,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 178336,
+            "median": 0.02
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "UT_GreatSaltLakeQL2_2016",
+      "secondMinusFirst": {
+        "samples": 181101,
+        "median": 0.02,
+        "mean": 0.032,
+        "rms": 0.12,
+        "p95Abs": 0.21,
+        "maxAbs": 4.707,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 181101,
+            "median": 0.02
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "UT_Wasatch_L4_2013",
+      "secondMinusFirst": {
+        "samples": 662334059,
+        "median": 0.04,
+        "mean": 0.032,
+        "rms": 1.178,
+        "p95Abs": 0.59,
+        "maxAbs": 83.161,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 475066051,
+            "median": 0.04
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 78506080,
+            "median": 0.02
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 59962154,
+            "median": 0.04
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 34609223,
+            "median": 0.06
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 11184353,
+            "median": 0.06
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 2661925,
+            "median": 0.02
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 344273,
+            "median": 0.11
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_2023SaltLakeCo_C24",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 17581777,
+        "median": 0.06,
+        "mean": 1.395,
+        "rms": 7.472,
+        "p95Abs": 13.53,
+        "maxAbs": 93.05,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 10230733,
+            "median": 0.06
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 7292097,
+            "median": 0.07
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 58947,
+            "median": 0.04
+          }
+        ]
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_StatewideNCentral_2020_A20",
+      "secondMinusFirst": {
+        "samples": 5474,
+        "median": 0.12,
+        "mean": 0.119,
+        "rms": 0.819,
+        "p95Abs": 1.01,
+        "maxAbs": 12.405,
+        "byElevation": [
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 1408,
+            "median": 0.07
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 1251,
+            "median": 0.13
+          }
+        ]
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_FEMAHQ_2018_D18",
+      "secondMinusFirst": {
+        "samples": 226148180,
+        "median": 0.19,
+        "mean": 0.133,
+        "rms": 0.58,
+        "p95Abs": 0.43,
+        "maxAbs": 63.142,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 30645548,
+            "median": 0.16
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 68630353,
+            "median": 0.19
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 53899403,
+            "median": 0.2
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 36420702,
+            "median": 0.19
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 23456361,
+            "median": 0.18
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 11323616,
+            "median": 0.17
+          },
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 1772197,
+            "median": 0.14
+          }
+        ]
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_Central_QL1_B1_2018",
+      "secondMinusFirst": {
+        "samples": 417719890,
+        "median": 0.1,
+        "mean": 0.106,
+        "rms": 0.781,
+        "p95Abs": 0.36,
+        "maxAbs": 141.832,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 1180151,
+            "median": 0.15
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 12165596,
+            "median": 0.14
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 54382210,
+            "median": 0.11
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 102045616,
+            "median": 0.12
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 106827845,
+            "median": 0.09
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 84296701,
+            "median": 0.08
+          },
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 47325792,
+            "median": 0.1
+          },
+          {
+            "from": 3250,
+            "to": 3500,
+            "samples": 9310160,
+            "median": 0.12
+          },
+          {
+            "from": 3500,
+            "to": 3750,
+            "samples": 185819,
+            "median": 0.17
+          }
+        ]
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_Central_QL1_B2_2018",
+      "secondMinusFirst": {
+        "samples": 1299963,
+        "median": 0.12,
+        "mean": 0.12,
+        "rms": 0.2,
+        "p95Abs": 0.33,
+        "maxAbs": 10.322,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 599236,
+            "median": 0.12
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 560751,
+            "median": 0.12
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 102540,
+            "median": 0.13
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 37436,
+            "median": 0.04
+          }
+        ]
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_Wasatch_L5_2014",
+      "secondMinusFirst": {
+        "samples": 33745397,
+        "median": 0.01,
+        "mean": 0.04,
+        "rms": 1.443,
+        "p95Abs": 0.66,
+        "maxAbs": 51.257,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 788438,
+            "median": 0.03
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 18731180,
+            "median": 0.03
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 8958553,
+            "median": -0.03
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 4737225,
+            "median": -0.05
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 529880,
+            "median": -0.11
+          }
+        ]
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_Wasatch_L4_2013",
+      "secondMinusFirst": {
+        "samples": 88401862,
+        "median": -0.01,
+        "mean": -0.012,
+        "rms": 1.613,
+        "p95Abs": 0.82,
+        "maxAbs": 82.669,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 17130231,
+            "median": 0.04
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 32456144,
+            "median": -0.02
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 21084617,
+            "median": -0.04
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 9205905,
+            "median": -0.12
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 5724399,
+            "median": -0.08
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 2504797,
+            "median": -0.07
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 295769,
+            "median": 0.02
+          }
+        ]
+      }
+    },
+    {
+      "first": "NV_USFSR4_D23",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 49426532,
+        "median": 0.06,
+        "mean": 0.362,
+        "rms": 4.037,
+        "p95Abs": 0.79,
+        "maxAbs": 100.785,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 6892508,
+            "median": 0.06
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 23240993,
+            "median": 0.06
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 14332852,
+            "median": 0.08
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 4382964,
+            "median": 0.06
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 527201,
+            "median": -0.08
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 50014,
+            "median": 0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_FEMA_FS_FlamingGorge_2020_B20",
+      "secondMinusFirst": {
+        "samples": 8616086,
+        "median": -0.09,
+        "mean": -0.101,
+        "rms": 0.18,
+        "p95Abs": 0.24,
+        "maxAbs": 19.012,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 237771,
+            "median": -0.09
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 2472538,
+            "median": -0.09
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 3199910,
+            "median": -0.1
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 2216580,
+            "median": -0.09
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 489287,
+            "median": -0.09
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_FEMAHQ_2018_D18",
+      "secondMinusFirst": {
+        "samples": 482159,
+        "median": -0.01,
+        "mean": -0.005,
+        "rms": 0.044,
+        "p95Abs": 0.08,
+        "maxAbs": 0.853,
+        "byElevation": [
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 482159,
+            "median": -0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_Central_QL1_B1_2018",
+      "secondMinusFirst": {
+        "samples": 6686128,
+        "median": -0.01,
+        "mean": -0.015,
+        "rms": 0.24,
+        "p95Abs": 0.33,
+        "maxAbs": 15.746,
+        "byElevation": [
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 575318,
+            "median": -0.01
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 638434,
+            "median": -0.01
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 1186301,
+            "median": 0.0
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 1537228,
+            "median": -0.02
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 1769562,
+            "median": -0.02
+          },
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 921095,
+            "median": -0.01
+          },
+          {
+            "from": 3250,
+            "to": 3500,
+            "samples": 58190,
+            "median": 0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_Northern_QL1_2018",
+      "secondMinusFirst": {
+        "samples": 5210629,
+        "median": -0.06,
+        "mean": -0.07,
+        "rms": 0.283,
+        "p95Abs": 0.47,
+        "maxAbs": 23.518,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 2169,
+            "median": -0.1
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 1051672,
+            "median": -0.09
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 2564732,
+            "median": -0.07
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 1066090,
+            "median": -0.01
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 425737,
+            "median": -0.02
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 100229,
+            "median": -0.05
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_BearLake_Cache_2016",
+      "secondMinusFirst": {
+        "samples": 3369335,
+        "median": -0.08,
+        "mean": -0.29,
+        "rms": 0.894,
+        "p95Abs": 3.53,
+        "maxAbs": 5.205,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 255556,
+            "median": -3.53
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 1042814,
+            "median": -0.03
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 1608331,
+            "median": -0.09
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 250071,
+            "median": -0.11
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 80146,
+            "median": -0.08
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 132417,
+            "median": -0.06
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_Wasatch_L4_2013",
+      "secondMinusFirst": {
+        "samples": 7483407,
+        "median": -0.12,
+        "mean": -0.153,
+        "rms": 0.583,
+        "p95Abs": 0.86,
+        "maxAbs": 27.631,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 2814835,
+            "median": -0.11
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 2384498,
+            "median": -0.13
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 1278462,
+            "median": -0.1
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 813694,
+            "median": -0.13
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 143241,
+            "median": -0.11
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 48677,
+            "median": -0.18
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_StatewideNCentral_2020_A20",
+      "second": "UT_Area1WasatchFault_2013",
+      "secondMinusFirst": {
+        "samples": 3909952,
+        "median": -0.18,
+        "mean": -0.211,
+        "rms": 0.47,
+        "p95Abs": 0.47,
+        "maxAbs": 34.409,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 89937,
+            "median": -0.18
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 549635,
+            "median": -0.14
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 2274374,
+            "median": -0.18
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 952646,
+            "median": -0.21
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 43360,
+            "median": -0.07
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_FEMA_FS_FlamingGorge_2020_B20",
+      "second": "UT_Northern_QL1_2018",
+      "secondMinusFirst": {
+        "samples": 1602849,
+        "median": -0.02,
+        "mean": -0.026,
+        "rms": 0.137,
+        "p95Abs": 0.25,
+        "maxAbs": 8.6,
+        "byElevation": [
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 262726,
+            "median": 0.01
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 638308,
+            "median": 0.0
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 327477,
+            "median": -0.04
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 374338,
+            "median": -0.06
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_FEMA_FS_FlamingGorge_2020_B20",
+      "second": "UT_BearLake_Cache_2016",
+      "secondMinusFirst": {
+        "samples": 2954742,
+        "median": 0.04,
+        "mean": 0.042,
+        "rms": 0.127,
+        "p95Abs": 0.21,
+        "maxAbs": 7.062,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 310637,
+            "median": 0.12
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 840925,
+            "median": 0.07
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 841780,
+            "median": -0.01
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 513127,
+            "median": 0.04
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 448273,
+            "median": 0.02
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_FEMAHQ_2018_D18",
+      "second": "UT_Central_QL1_B1_2018",
+      "secondMinusFirst": {
+        "samples": 6096695,
+        "median": -0.05,
+        "mean": -0.059,
+        "rms": 0.211,
+        "p95Abs": 0.27,
+        "maxAbs": 24.929,
+        "byElevation": [
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 498493,
+            "median": -0.03
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 1323679,
+            "median": -0.02
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 2035500,
+            "median": -0.05
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 1338952,
+            "median": -0.08
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 690909,
+            "median": -0.08
+          },
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 209162,
+            "median": -0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_FEMAHQ_2018_D18",
+      "second": "UT_Central_QL1_B2_2018",
+      "secondMinusFirst": {
+        "samples": 1371012,
+        "median": -0.13,
+        "mean": -0.145,
+        "rms": 0.206,
+        "p95Abs": 0.37,
+        "maxAbs": 8.48,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 80089,
+            "median": -0.06
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 174990,
+            "median": -0.12
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 418242,
+            "median": -0.1
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 439153,
+            "median": -0.14
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 215882,
+            "median": -0.21
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 42656,
+            "median": -0.24
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_FEMAHQ_2018_D18",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 7168464,
+        "median": -0.08,
+        "mean": -0.11,
+        "rms": 0.452,
+        "p95Abs": 0.66,
+        "maxAbs": 62.865,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 1643330,
+            "median": -0.14
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 4622747,
+            "median": -0.06
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 887294,
+            "median": -0.03
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 15093,
+            "median": -0.02
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Central_QL1_B1_2018",
+      "second": "UT_Wasatch_L5_2014",
+      "secondMinusFirst": {
+        "samples": 1499371,
+        "median": -0.17,
+        "mean": -0.175,
+        "rms": 0.701,
+        "p95Abs": 0.61,
+        "maxAbs": 38.249,
+        "byElevation": [
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 59440,
+            "median": -0.06
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 159402,
+            "median": -0.06
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 976604,
+            "median": -0.17
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 303803,
+            "median": -0.22
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Central_QL1_B1_2018",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 763611,
+        "median": -0.09,
+        "mean": -0.096,
+        "rms": 0.526,
+        "p95Abs": 0.75,
+        "maxAbs": 22.84,
+        "byElevation": [
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 113926,
+            "median": 0.0
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 503343,
+            "median": -0.11
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 129919,
+            "median": 0.01
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 16423,
+            "median": -0.13
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Central_QL1_B2_2018",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 799914,
+        "median": 0.01,
+        "mean": 0.018,
+        "rms": 0.126,
+        "p95Abs": 0.26,
+        "maxAbs": 1.74,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 231667,
+            "median": -0.01
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 568247,
+            "median": 0.04
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Northern_QL1_2018",
+      "second": "UT_GreatSaltLakeQL1_2016",
+      "secondMinusFirst": {
+        "samples": 922536,
+        "median": -0.01,
+        "mean": -0.009,
+        "rms": 0.13,
+        "p95Abs": 0.21,
+        "maxAbs": 3.226,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 922536,
+            "median": -0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Northern_QL1_2018",
+      "second": "UT_GreatSaltLakeQL2_2016",
+      "secondMinusFirst": {
+        "samples": 923360,
+        "median": -0.01,
+        "mean": -0.009,
+        "rms": 0.13,
+        "p95Abs": 0.21,
+        "maxAbs": 3.249,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 923360,
+            "median": -0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Northern_QL1_2018",
+      "second": "UT_BearLake_Cache_2016",
+      "secondMinusFirst": {
+        "samples": 308087,
+        "median": 0.07,
+        "mean": 0.074,
+        "rms": 0.128,
+        "p95Abs": 0.23,
+        "maxAbs": 2.761,
+        "byElevation": [
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 1830,
+            "median": 0.13
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 276500,
+            "median": 0.07
+          },
+          {
+            "from": 2750,
+            "to": 3000,
+            "samples": 29757,
+            "median": 0.08
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Northern_QL1_2018",
+      "second": "UT_Area1WasatchFault_2013",
+      "secondMinusFirst": {
+        "samples": 9408467,
+        "median": 0.0,
+        "mean": -0.05,
+        "rms": 0.818,
+        "p95Abs": 0.45,
+        "maxAbs": 38.836,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 7782991,
+            "median": 0.01
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 338341,
+            "median": -0.05
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 200971,
+            "median": -0.07
+          },
+          {
+            "from": 2000,
+            "to": 2250,
+            "samples": 700337,
+            "median": -0.05
+          },
+          {
+            "from": 2250,
+            "to": 2500,
+            "samples": 324881,
+            "median": -0.03
+          },
+          {
+            "from": 2500,
+            "to": 2750,
+            "samples": 60946,
+            "median": -0.02
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_GreatSaltLakeQL1_2016",
+      "second": "UT_GreatSaltLakeQL2_2016",
+      "secondMinusFirst": {
+        "samples": 91287494,
+        "median": 0.0,
+        "mean": 0.0,
+        "rms": 0.006,
+        "p95Abs": 0.01,
+        "maxAbs": 1.518,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 91287494,
+            "median": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_GreatSaltLakeQL1_2016",
+      "second": "UT_Wasatch_L4_2013",
+      "secondMinusFirst": {
+        "samples": 2963703,
+        "median": 0.03,
+        "mean": 0.011,
+        "rms": 0.31,
+        "p95Abs": 0.55,
+        "maxAbs": 6.896,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 2963703,
+            "median": 0.03
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_GreatSaltLakeQL1_2016",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 16992647,
+        "median": 0.57,
+        "mean": 0.487,
+        "rms": 0.688,
+        "p95Abs": 0.95,
+        "maxAbs": 5.436,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 16992647,
+            "median": 0.57
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_GreatSaltLakeQL1_2016",
+      "second": "UT_Area1WasatchFault_2013",
+      "secondMinusFirst": {
+        "samples": 2321191,
+        "median": 0.01,
+        "mean": 0.008,
+        "rms": 0.222,
+        "p95Abs": 0.41,
+        "maxAbs": 2.858,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 2321191,
+            "median": 0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_GreatSaltLakeQL2_2016",
+      "second": "UT_Wasatch_L4_2013",
+      "secondMinusFirst": {
+        "samples": 2966920,
+        "median": 0.03,
+        "mean": 0.011,
+        "rms": 0.31,
+        "p95Abs": 0.55,
+        "maxAbs": 6.89,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 2966920,
+            "median": 0.03
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_GreatSaltLakeQL2_2016",
+      "second": "UT_Area1WasatchFault_2013",
+      "secondMinusFirst": {
+        "samples": 2320910,
+        "median": 0.01,
+        "mean": 0.008,
+        "rms": 0.221,
+        "p95Abs": 0.41,
+        "maxAbs": 2.832,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 2320910,
+            "median": 0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Wasatch_L5_2014",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 14001,
+        "median": -0.01,
+        "mean": -0.056,
+        "rms": 0.137,
+        "p95Abs": 0.37,
+        "maxAbs": 1.088,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 6307,
+            "median": 0.0
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 5910,
+            "median": -0.01
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Wasatch_L4_2013",
+      "second": "UT_Wasatch_L3_2013",
+      "secondMinusFirst": {
+        "samples": 16000,
+        "median": -0.01,
+        "mean": -0.043,
+        "rms": 0.214,
+        "p95Abs": 0.43,
+        "maxAbs": 1.024,
+        "byElevation": [
+          {
+            "from": 1250,
+            "to": 1500,
+            "samples": 5265,
+            "median": 0.02
+          },
+          {
+            "from": 1500,
+            "to": 1750,
+            "samples": 5606,
+            "median": -0.06
+          },
+          {
+            "from": 1750,
+            "to": 2000,
+            "samples": 5129,
+            "median": -0.09
+          }
+        ]
+      }
+    }
+  ]
+}
