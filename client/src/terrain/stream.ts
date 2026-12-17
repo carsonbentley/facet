@@ -9,6 +9,7 @@
 // worked out again off the page's thread before it is back on screen.
 
 import { LAPTOP_TILE_BUDGET } from "./budget";
+import { CORNERS, groundBeyond } from "./corners";
 import { bakeNormalsInWorker, loadTileInWorker, type NormalBaker } from "./decode-pool";
 import { coarsenessAfter, EASE_MS } from "./ease";
 import { EDGES, finestMendable } from "./edges";
@@ -153,6 +154,12 @@ export interface StreamOptions {
   skirtCells?: number;
   /** False leaves the ground open where it ends, with no wall down to the floor. */
   walls?: boolean;
+  /**
+   * False tells no tile the ground past its corners (corners.ts), so the
+   * walls at an inside corner of the built area cross, as they did before
+   * tiles were told. For tests.
+   */
+  closeCorners?: boolean;
   /** The most the loaded tiles may take, in bytes. See budget.ts. */
   budget?: number;
   /** Frames off screen before a tile in use loses its heightmap texture, in place of IDLE_FRAMES. */
@@ -197,6 +204,16 @@ interface Held {
   fresh: boolean;
   /** What has been freed of its textures since it was last drawn. */
   released: "nothing" | "heights" | "all";
+  /**
+   * For each corner of CORNERS (corners.ts), whether a wall of the tile
+   * may end on ground past it: the tile has walls, and no tile beside it
+   * on that corner's edge.
+   */
+  cornered: readonly boolean[];
+  /** How many tiles had arrived when the ground past its corners was last looked for. */
+  corneredAt: number;
+  /** What the tile was then told of that ground, to tell it again only what has changed. */
+  beyond: Float32Array | undefined;
   /** How many tiles had arrived when the tiles beside this one were last looked for. */
   mendedAt: number;
   /** Whether a loaded tile then had samples its edge normals have not been measured with. */
@@ -230,6 +247,7 @@ export function createStreamedTerrain(
     bake = bakeNormalsInWorker,
     skirtCells = SKIRT_CELLS,
     walls = true,
+    closeCorners: closing = true,
     budget = LAPTOP_TILE_BUDGET,
     idleFrames = IDLE_FRAMES,
     longIdleFrames = LONG_IDLE_FRAMES,
@@ -317,13 +335,15 @@ export function createStreamedTerrain(
   };
 
   /**
-   * The loaded heightmap that holds the ground across one edge of a tile:
-   * the neighbor of its own level, or else the finest loaded tile above
-   * that neighbor. Every tile above a drawn tile is loaded, so beside a
-   * drawn tile of another level there is always one to find.
+   * The loaded heightmap that holds the ground of the tile `east` columns
+   * and `south` rows from a tile: that tile itself, or else the finest
+   * loaded tile above it. Every tile above a drawn tile is loaded, so
+   * beside a drawn tile of another level there is always one to find.
    */
-  const acrossFrom = (id: TileId, edge: number): Heightmap | undefined => {
-    const [east, south] = ACROSS[edge] as (typeof ACROSS)[number];
+  const loadedAt = (
+    id: TileId,
+    [east, south]: readonly [number, number],
+  ): Heightmap | undefined => {
     let column = id.column + east;
     let row = id.row + south;
     for (let level = id.level; level <= topLevel; level++, column >>= 1, row >>= 1) {
@@ -331,6 +351,31 @@ export function createStreamedTerrain(
       if (held) return held.tile.heightmap;
     }
     return undefined;
+  };
+
+  /** The loaded heightmap that holds the ground across one edge of a tile. */
+  const acrossFrom = (id: TileId, edge: number): Heightmap | undefined =>
+    loadedAt(id, ACROSS[edge] as (typeof ACROSS)[number]);
+
+  /**
+   * Tells a tile the ground past its corners (corners.ts), if a tile that
+   * has arrived since it was last looked at may hold more of it. A handful
+   * of samples, so it is not counted against the frame's time.
+   */
+  const closeCorners = (held: Held) => {
+    if (held.corneredAt === arrived || !held.cornered.includes(true)) return;
+    held.corneredAt = arrived;
+    const beyond = groundBeyond(
+      held.tile.heightmap,
+      CORNERS.map(({ across }, corner) =>
+        held.cornered[corner] ? loadedAt(held.id, across) : undefined,
+      ),
+    );
+    // The tile is told only what is new. Object.is, because NaN is not equal to itself.
+    const before = held.beyond;
+    if (before && beyond.every((height, at) => Object.is(height, before[at]))) return;
+    held.beyond = beyond;
+    held.tile.closeCorners(beyond);
   };
 
   /**
@@ -499,6 +544,9 @@ export function createStreamedTerrain(
           easeStart: 0,
           fresh: true,
           released: "nothing",
+          cornered: CORNERS.map(({ edge }) => walls && closing && open[edge] === true),
+          corneredAt: -1,
+          beyond: undefined,
           mendedAt: -1,
           toMend: false,
         });
@@ -560,6 +608,7 @@ export function createStreamedTerrain(
         stopBaking(held);
         held.released = "nothing";
         held.fresh = false;
+        closeCorners(held);
         held.tile.upload();
         if (easeMs > 0) {
           // A tile new on screen starts where the frame before left the

@@ -6,8 +6,9 @@
 import type { Mat4 } from "wgpu-matrix";
 import { DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, type FrameTarget } from "../gpu/targets";
 import shaderSource from "../shaders/terrain.wgsl?raw";
-import { heightsInMeters, type Heightmap } from "./heightmap";
+import { BEYOND_COUNT, CORNERS } from "./corners";
 import { EDGES, mendEdges, UNMENDED, type Beside } from "./edges";
+import { heightsInMeters, type Heightmap } from "./heightmap";
 import { bakeNormals, normalBytes, normalLayout, NORMAL_TEXEL_BYTES } from "./normals";
 
 /** What changes from one frame to the next. */
@@ -108,6 +109,15 @@ export interface TerrainTile {
    */
   mendEdges(beside: Beside): boolean;
   /**
+   * Tells the tile the ground past its north-east and its south-west
+   * corner, which a wall on its east or west edge ends on where the built
+   * area has an inside corner there: the list `groundBeyond` in corners.ts
+   * makes, heights in meters with NaN where there is no ground. Kept until
+   * it is set again. A tile that was never told draws such a wall as if
+   * nothing were across its corners.
+   */
+  closeCorners(beyond: Float32Array): void;
+  /**
    * For each edge (north, east, south, west), the finest level of the
    * tile's normals that is measured across it now: 0 once a tile of the
    * same level has supplied the samples, which is as good as it gets, and
@@ -133,8 +143,14 @@ const SUN_DIRECTION_OFFSET = 64;
 /** Where the camera position starts. The distance that follows it fills the vec3f's padding. */
 const EYE_OFFSET = 80;
 const INVERSE_FULL_DETAIL_DISTANCE_OFFSET = 92;
+/** Where the heights past a tile's corners start in the per-tile uniform block. */
+const BEYOND_OFFSET = 48;
+/** How many of those heights there are. */
+const BEYOND_HEIGHTS = CORNERS.length * BEYOND_COUNT;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
-const TILE_UNIFORM_SIZE = 48;
+const TILE_UNIFORM_SIZE = BEYOND_OFFSET + BEYOND_HEIGHTS * Float32Array.BYTES_PER_ELEMENT;
+/** The height the shader reads as "no ground here". NO_DATA_HEIGHT in terrain.wgsl. */
+const NO_DATA_HEIGHT = -100000;
 /** Where a tile's coarseness is in that block. It is the one part that changes after the tile is made. */
 const COARSENESS_OFFSET = 36;
 /** Bytes a height takes in the heightmap texture: the 16-bit number the tile's file holds. */
@@ -333,6 +349,8 @@ export function createTerrainRenderer(
     bindGroup: GPUBindGroup | undefined;
     grid: Grid;
     coarseness: number;
+    /** What `closeCorners` was last told. */
+    beyond: Float32Array | undefined;
     /** For each edge, the finest level of normals that is measured across it. See `mendEdges` in edges.ts. */
     mendedFrom: number[];
   }
@@ -380,10 +398,20 @@ export function createTerrainRenderer(
     return texture;
   };
 
+  /** The heights past a tile's corners as the shader reads them. */
+  const beyondForShader = (beyond: Float32Array | undefined): Float32Array<ArrayBuffer> => {
+    const data = new Float32Array(BEYOND_HEIGHTS).fill(NO_DATA_HEIGHT);
+    beyond?.forEach((height, at) => {
+      if (!Number.isNaN(height)) data[at] = height;
+    });
+    return data;
+  };
+
   const uploadUniforms = (
     heightmap: Heightmap,
     options: TileOptions,
     coarseness: number,
+    beyond: Float32Array | undefined,
   ): GPUBuffer => {
     const [low, high] = options.colorRange ?? [heightmap.minHeight, heightmap.maxHeight];
     const data = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
@@ -406,6 +434,7 @@ export function createTerrainRenderer(
       });
     }
     data.setUint32(44, walls, true);
+    new Float32Array(data.buffer, BEYOND_OFFSET).set(beyondForShader(beyond));
     const uniforms = device.createBuffer({
       label: "tile uniforms",
       size: TILE_UNIFORM_SIZE,
@@ -426,6 +455,7 @@ export function createTerrainRenderer(
         bindGroup: undefined,
         grid: gridFor(size),
         coarseness: 0,
+        beyond: undefined,
         mendedFrom: EDGES.map(() => UNMENDED),
         get gpuBytes() {
           return (
@@ -439,7 +469,7 @@ export function createTerrainRenderer(
           tile.normals ??= uploadNormals(heightmap);
           if (what === "normals") return;
           tile.heights = uploadHeights(heightmap);
-          tile.uniforms ??= uploadUniforms(heightmap, options, tile.coarseness);
+          tile.uniforms ??= uploadUniforms(heightmap, options, tile.coarseness, tile.beyond);
           tile.bindGroup = device.createBindGroup({
             label: "tile",
             layout: tileLayout,
@@ -473,6 +503,12 @@ export function createTerrainRenderer(
             COARSENESS_OFFSET,
             new Float32Array([coarseness]),
           );
+        },
+        closeCorners(beyond) {
+          tile.beyond = beyond;
+          // A tile with no uniform block yet is given the heights when it gets one.
+          if (!tile.uniforms) return;
+          device.queue.writeBuffer(tile.uniforms, BEYOND_OFFSET, beyondForShader(beyond));
         },
         mendEdges(beside) {
           if (!tile.normals) return false;

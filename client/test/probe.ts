@@ -995,6 +995,7 @@ function countingRenderer(): TerrainRenderer {
           heightmap.normals = undefined;
         },
         ease() {},
+        closeCorners() {},
         // Mended already, as far as the stream can tell: nothing here has normals.
         mendedFrom: [0, 0, 0, 0],
         mendEdges: () => true,

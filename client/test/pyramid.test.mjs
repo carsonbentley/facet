@@ -1406,7 +1406,7 @@ const above = (x, y) => ({
 });
 // Four spots far enough apart that no two share a 1 m tile.
 /** One tile with its textures: 16-bit heights on the CPU and the GPU, the normals, the uniform block. */
-const TILE_BYTES = 513 * 513 * 4 + 770 * 520 * 2 + 48;
+const TILE_BYTES = 513 * 513 * 4 + 770 * 520 * 2 + 128;
 /** One tile with its heights only. */
 const BARE_BYTES = 513 * 513 * 2;
 /** A stream that never frees the textures of a tile it still uses, to test dropping on its own. */
@@ -1432,7 +1432,7 @@ test("a drawn tile costs its 16-bit heights twice over and its normals once, and
   // Two bytes a sample on the CPU, two in the texture, the normals and the
   // uniform block. Every tile here was on screen a few frames ago at most.
   const { tiles, textured, bytes } = frame.memory;
-  assert.equal(TILE_BYTES, samples * 4 + normals + 48);
+  assert.equal(TILE_BYTES, samples * 4 + normals + 128);
   assert.equal(BARE_BYTES, samples * 2);
   assert.equal(bytes, tiles * TILE_BYTES);
   assert.equal(textured, tiles);
