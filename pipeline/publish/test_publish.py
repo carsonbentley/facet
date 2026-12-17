@@ -259,17 +259,29 @@ def test_no_answer_from_cloudflare_is_an_error_not_a_pass():
         usage_module.read_usage("a", "t", NOW, call=lambda *_: {"data": {"viewer": {"accounts": []}}})
 
 
-def test_shut_off_turns_off_both_public_addresses():
+def test_shut_off_takes_the_worker_down_and_the_dev_address():
     asked = []
 
     def call(method, url, token, body):
         asked.append((method, url.removeprefix(usage_module.API), body))
         return {"success": True}
 
-    usage_module.shut_off("acct", "t", "facet-tiles", "tiles.example.com", call=call)
+    usage_module.shut_off("acct", "t", "facet-tiles", "facet-tiles", call=call)
     assert asked == [
-        ("PUT", "/accounts/acct/r2/buckets/facet-tiles/domains/custom/tiles.example.com", {"enabled": False}),
+        ("POST", "/accounts/acct/workers/scripts/facet-tiles/subdomain", {"enabled": False, "previews_enabled": False}),
         ("PUT", "/accounts/acct/r2/buckets/facet-tiles/domains/managed", {"enabled": False}),
     ]
+
+
+def test_a_failed_shut_off_is_an_error_and_still_tries_the_rest():
+    asked = []
+
+    def call(method, url, token, body):
+        asked.append(url)
+        if "workers" in url:
+            raise OSError("timed out")
+        return {"success": True}
+
     with pytest.raises(RuntimeError):
-        usage_module.shut_off("acct", "t", "b", "d", call=lambda *_: {"success": False, "errors": ["no"]})
+        usage_module.shut_off("acct", "t", "b", "w", call=call)
+    assert len(asked) == 2

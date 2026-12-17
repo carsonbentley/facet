@@ -6,12 +6,17 @@ whole account, and compares them with the free allowance:
 
 - under half of every allowance: exits 0.
 - half or more of any: exits 1, so the workflow fails and GitHub sends mail.
-- four fifths or more of any: also turns off public reading of the bucket,
-  if --shut-off names its domain. The page then shows its stand-in hills.
+- four fifths or more of any: also takes the tile Worker off its public
+  address, which is the only way the public reads the bucket. The page
+  then shows its stand-in hills.
+
+With --report-only it turns nothing off and fails only at four fifths. The
+Worker's deploy runs it that way first, so a deploy cannot put back a
+Worker that the monitor took down.
 
 It reads R2_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from the environment. The
-token needs Account Analytics: Read, and Workers R2 Storage: Edit for the
-shut-off. See docs/architecture/pipelines/free-tier-budget.md.
+token needs Account Analytics: Read, Workers Scripts: Edit and Workers R2
+Storage: Edit. See docs/architecture/pipelines/free-tier-budget.md.
 """
 
 from __future__ import annotations
@@ -81,19 +86,33 @@ def read_usage(account: str, token: str, now: datetime, call=call) -> Usage:
     return usage_from(accounts[0]["operations"], accounts[0]["storage"])
 
 
-def shut_off(account: str, token: str, bucket: str, domain: str, call=call) -> None:
-    """Stops the public from reading the bucket, at its own domain and at r2.dev."""
-    base = f"{API}/accounts/{account}/r2/buckets/{bucket}/domains"
-    for url in (f"{base}/custom/{domain}", f"{base}/managed"):
-        answer = call("PUT", url, token, {"enabled": False})
-        if not answer.get("success"):
-            raise RuntimeError(f"Cloudflare refused to turn off {url}: {answer.get('errors')}")
+def shut_off(account: str, token: str, bucket: str, worker: str, call=call) -> None:
+    """Stops the public from reading the bucket.
+
+    Takes the Worker off workers.dev, and turns off the bucket's own r2.dev
+    address in case someone turned it on.
+    """
+    requests = (
+        ("POST", f"{API}/accounts/{account}/workers/scripts/{worker}/subdomain", {"enabled": False, "previews_enabled": False}),
+        ("PUT", f"{API}/accounts/{account}/r2/buckets/{bucket}/domains/managed", {"enabled": False}),
+    )
+    failures = []
+    for method, url, body in requests:
+        try:
+            answer = call(method, url, token, body)
+            if not answer.get("success"):
+                failures.append(f"{url}: {answer.get('errors')}")
+        except Exception as error:  # try the second even if the first fails
+            failures.append(f"{url}: {error}")
+    if failures:
+        raise RuntimeError("Cloudflare did not turn off: " + "; ".join(failures))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--bucket", default="facet-tiles")
-    parser.add_argument("--shut-off", metavar="DOMAIN", help="the bucket's public domain, turned off at four fifths")
+    parser.add_argument("--worker", default="facet-tiles", help="the tile Worker's name")
+    parser.add_argument("--report-only", action="store_true", help="turn nothing off, fail only at four fifths")
     args = parser.parse_args()
     account, token = os.environ["R2_ACCOUNT_ID"], os.environ["CLOUDFLARE_API_TOKEN"]
 
@@ -104,14 +123,14 @@ def main() -> int:
         print(f"- {line}")
     if level == "ok":
         return 0
-    if level == "shut-off":
-        if args.shut_off:
-            shut_off(account, token, args.bucket, args.shut_off)
-            print(f"::error::Past four fifths of a free allowance. Public reading of {args.bucket} is now OFF.")
-        else:
-            print("::error::Past four fifths of a free allowance, and no domain was given to turn off.")
-    else:
+    if level == "warn":
         print("::error::Past half of a free allowance. Nothing was turned off.")
+        return 0 if args.report_only else 1
+    if args.report_only:
+        print("::error::Past four fifths of a free allowance.")
+        return 1
+    shut_off(account, token, args.bucket, args.worker)
+    print(f"::error::Past four fifths of a free allowance. The {args.worker} Worker is now OFF its public address.")
     return 1
 
 
