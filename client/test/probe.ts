@@ -22,6 +22,7 @@ import {
   tileBudgetFor,
   type DeviceHints,
 } from "../src/terrain/budget";
+import { groundBeyond } from "../src/terrain/corners";
 import { createDecodePool, loadTileInWorker, type NormalBaker } from "../src/terrain/decode-pool";
 import { coarsenessAfter, EASE_MS } from "../src/terrain/ease";
 import { EDGES, mendEdges, UNMENDED, type NormalStrip } from "../src/terrain/edges";
@@ -30,6 +31,7 @@ import {
   createSyntheticHeightmap,
   heightAt,
   heightsInMeters,
+  NO_DATA,
   storeHeights,
   type Heightmap,
 } from "../src/terrain/heightmap";
@@ -354,14 +356,120 @@ export async function renderFrame(
 
 const pyramids = new Map<string, Promise<Pyramid>>();
 
+/**
+ * A quarter of the world cut out of a pyramid: everything from a point on
+ * toward one of north-east, south-east, south-west and north-west. What is
+ * left of a square built area is an L, with an inside corner at the point.
+ */
+interface Cut {
+  x: number;
+  y: number;
+  /** 1 if the quarter lies east of the point, -1 if west, and the same for north and south. */
+  east: number;
+  north: number;
+}
+
+/** The cut of each pyramid that has one. */
+const cuts = new WeakMap<Pyramid, Cut>();
+
+/**
+ * A pyramid named "alta-dev without ne of 255.5,255.5" is alta-dev with the
+ * quarter north-east of world (255.5, 255.5) cut out, as a build of the rest
+ * alone would have made it. A tile with no cell outside the quarter is
+ * not in its manifest, and the others have no data inside it: `cutLoader`.
+ */
+const CUT_NAME = /^(.+) without (n|s)(e|w) of (-?[\d.]+),(-?[\d.]+)$/;
+
+async function cutPyramid(name: string, match: RegExpMatchArray): Promise<Pyramid> {
+  const [, from, north, east, x, y] = match as unknown as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  const whole = await getPyramid(from);
+  const cut = {
+    x: Number(x),
+    y: Number(y),
+    east: east === "e" ? 1 : -1,
+    north: north === "n" ? 1 : -1,
+  };
+  const inside = (id: TileId) => {
+    const { west, north: top, side } = whole.footprint(id);
+    return (
+      Math.min((west - cut.x) * cut.east, (west + side - cut.x) * cut.east) >= 0 &&
+      Math.min((top - cut.y) * cut.north, (top - side - cut.y) * cut.north) >= 0
+    );
+  };
+  const manifest = {
+    ...whole.manifest,
+    levels: whole.manifest.levels.map((level) => ({
+      ...level,
+      tiles: level.tiles.filter(([column, row]) => !inside({ level: level.level, column, row })),
+    })),
+  };
+  const pyramid = createPyramid(manifest, `/tiles/${from}/`);
+  if (name === from) throw new Error("A cut pyramid needs a name of its own");
+  cuts.set(pyramid, cut);
+  return pyramid;
+}
+
 function getPyramid(name: string): Promise<Pyramid> {
   let pyramid = pyramids.get(name);
   if (!pyramid) {
-    pyramid = loadPyramid(`/tiles/${name}/`);
+    const cut = name.match(CUT_NAME);
+    pyramid = cut ? cutPyramid(name, cut) : loadPyramid(`/tiles/${name}/`);
     pyramids.set(name, pyramid);
   }
   return pyramid;
 }
+
+/**
+ * Loads a tile of a cut pyramid as its file would have it: the samples
+ * inside the quarter that was cut out have no data, and the tile's lowest
+ * and highest height, its count of missing samples and its normals are
+ * those of what is left. A sample on the cut's own two lines keeps its
+ * height, as the edge sample of a tile beside the cut that it is.
+ */
+function cutLoader(load: TileLoader): TileLoader {
+  return async (pyramid, id, signal) => {
+    const heightmap = await load(pyramid, id, signal);
+    const cut = cuts.get(pyramid);
+    if (!cut) return heightmap;
+    const { size, spacing, west, north, stored, base, step } = heightmap;
+    let changed = false;
+    for (let row = 0; row < size; row++) {
+      if ((north - row * spacing - cut.y) * cut.north <= 0) continue;
+      for (let column = 0; column < size; column++) {
+        if ((west + column * spacing - cut.x) * cut.east <= 0) continue;
+        stored[row * size + column] = NO_DATA;
+        changed = true;
+      }
+    }
+    if (!changed) return heightmap;
+    let low = NO_DATA;
+    let high = 0;
+    let missing = 0;
+    for (const value of stored) {
+      if (value === NO_DATA) missing++;
+      else {
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+    }
+    if (missing === stored.length) throw new Error(`Tile ${tileKey(id)} is all cut away`);
+    heightmap.minHeight = base + low * step;
+    heightmap.maxHeight = base + high * step;
+    heightmap.missing = missing;
+    heightmap.normals = bakeNormals(heightsInMeters(heightmap), size, spacing);
+    return heightmap;
+  };
+}
+
+const loadCutTile = cutLoader(loadPyramidTile);
+const loadCutTileInWorker = cutLoader(loadTileInWorker);
 
 /** What the app worked out from a pyramid's manifest. */
 export async function pyramidInfo(name: string) {
@@ -402,7 +510,7 @@ export async function pyramidTileError(name: string, id: TileId): Promise<string
 
 /** One tile as the app's loader decodes it, placed in the world. */
 export async function pyramidTile(name: string, id: TileId): Promise<ProbeTerrain> {
-  const heightmap = await loadPyramidTile(await getPyramid(name), id);
+  const heightmap = await loadCutTile(await getPyramid(name), id);
   return forTest(heightmap);
 }
 
@@ -411,6 +519,8 @@ export interface PyramidShotOptions {
   skirtCells?: number;
   /** False leaves the ground open where it ends, as it was before it had walls. */
   walls?: boolean;
+  /** False tells no tile the ground past its corners, as it was before issue 95. */
+  closeCorners?: boolean;
   /** Tiles finer than this level fail to load, as if the network dropped them. */
   finestLevel?: number;
   /** Stop after this many rounds of fetching, to see a view before it is final. */
@@ -559,13 +669,14 @@ function watchedStream(
   const {
     skirtCells,
     walls,
+    closeCorners,
     finestLevel = 0,
     budget,
     idleFrames,
     longIdleFrames,
     easeMs = 0,
   } = options;
-  const streamKey = `${name} ${skirtCells} ${walls} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.mendEdges} ${options.mendMsPerFrame} ${options.bakeAhead} ${options.session}`;
+  const streamKey = `${name} ${skirtCells} ${walls} ${closeCorners} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.mendEdges} ${options.mendMsPerFrame} ${options.bakeAhead} ${options.session}`;
   let watched = streams.get(streamKey);
   if (!watched) {
     const live = new Set<string>();
@@ -579,6 +690,7 @@ function watchedStream(
       {
         skirtCells,
         walls,
+        closeCorners,
         budget,
         idleFrames,
         longIdleFrames,
@@ -592,7 +704,7 @@ function watchedStream(
           fetched.push(tileKey(id));
           return id.level < finestLevel
             ? Promise.reject(new Error("dropped by the test"))
-            : loadTileInWorker(from, id, signal);
+            : loadCutTileInWorker(from, id, signal);
         },
       },
     );
@@ -1171,6 +1283,24 @@ export function mendedNormals(tiles: PatchOfGround[], steps: (number | null)[][]
     };
   });
   return { ...normalLayout(own.size), bytes: Array.from(bytes), log };
+}
+
+/**
+ * What the first of `tiles` is told of the ground past its north-east and
+ * its south-west corner (`groundBeyond` in corners.ts), with null for no
+ * ground. `across` names the tile that covers the ground across each of
+ * the two corners by its place in `tiles`, with null for none.
+ */
+export function groundPastCorners(tiles: PatchOfGround[], across: (number | null)[]) {
+  const heightmaps = tiles.map(({ heights, ...placed }): Heightmap => ({
+    ...placed,
+    ...storeHeights(Float32Array.from(heights, (height) => height ?? NaN)),
+  }));
+  const beyond = groundBeyond(
+    heightmaps[0] as Heightmap,
+    across.map((index) => (index === null ? undefined : heightmaps[index])),
+  );
+  return Array.from(beyond, (height) => (Number.isNaN(height) ? null : height));
 }
 
 /**

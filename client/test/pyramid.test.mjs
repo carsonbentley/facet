@@ -95,6 +95,14 @@ async function draw(name, camera, options, [width, height] = [WIDTH, HEIGHT]) {
   return { frame, heightmaps, tiles };
 }
 
+/** Draws a frame of another pyramid than the test area's, at the size of the level-change frames, and saves it. */
+async function drawOf(pyramid, name, camera, options) {
+  const frame = await renderPyramid(harness.page, pyramid, camera, ...SEAM_SIZE, options);
+  writePng(frame, `${OUTPUT_DIR}pyramid-${name}.png`);
+  assert.deepEqual(frame.errors, [], "WebGPU reported errors");
+  return frame;
+}
+
 const levelOf = (key) => Number(key.split("/")[0]);
 const parse = (key) => key.split("/").map(Number);
 
@@ -507,6 +515,29 @@ function columnFeet(frame) {
   return { onFloor, above };
 }
 
+/**
+ * How many sky pixels of the columns from `first` to `last` have something
+ * drawn both above and below them. The built area is a solid block seen
+ * from outside, so there are none unless the camera sees through it.
+ */
+function skyInside(frame, first = 0, last = frame.width - 1) {
+  let inside = 0;
+  for (let column = first; column <= last; column++) {
+    let seen = false;
+    let run = 0;
+    for (let row = 0; row < frame.height; row++) {
+      if (depthAt(frame, column, row) === 0) {
+        if (seen) run++;
+      } else {
+        inside += run;
+        run = 0;
+        seen = true;
+      }
+    }
+  }
+  return inside;
+}
+
 test("where the ground ends, a wall of one color closes it down to the floor", async () => {
   // The two views that see the edge of the built area from low down: tile
   // edges with no tile beyond them, and ground that ends inside a tile.
@@ -690,10 +721,14 @@ function frameDifference(a, b) {
   return { clearShare: clear / pixels, mean: sum / pixels };
 }
 
-/** How many pixels are sky in one frame and not in the other. */
-function skyChange(a, b) {
+/** How many pixels are sky in one frame and not in the other, in the columns from `first` to `last`. */
+function skyChange(a, b, first = 0, last = a.width - 1) {
   let changed = 0;
-  for (let i = 0; i < a.depth.length; i++) if ((a.depth[i] === 0) !== (b.depth[i] === 0)) changed++;
+  for (let i = 0; i < a.depth.length; i++) {
+    const column = i % a.width;
+    if (column < first || column > last) continue;
+    if ((a.depth[i] === 0) !== (b.depth[i] === 0)) changed++;
+  }
   return changed;
 }
 
@@ -719,10 +754,10 @@ const APPROACHES = [
  * just before the change and just after it, the tiles drawn at each, the
  * one tile that gave way and the finer tiles that came.
  */
-async function findLevelChange(name, from, camera, session) {
+async function findLevelChange(name, from, camera, session, pyramid = NAME) {
   const at = (distance) => ({ ...camera, distance });
   const selected = (distance) =>
-    callProbe(harness.page, "selectPyramid", NAME, at(distance), ...SEAM_SIZE, { session });
+    callProbe(harness.page, "selectPyramid", pyramid, at(distance), ...SEAM_SIZE, { session });
   let far = from;
   const before = await selected(far);
   const same = async (distance) => (await selected(distance)).join() === before.join();
@@ -751,12 +786,16 @@ async function findLevelChange(name, from, camera, session) {
  * Draws the frame just before a level change and the frame just after it,
  * and returns both with how far apart they are.
  */
-async function drawLevelChange(label, { at, far, near, before, after }, options) {
-  const a = await draw(`change-${label}-before`, at(far), options, SEAM_SIZE);
-  const b = await draw(`change-${label}-after`, at(near), options, SEAM_SIZE);
-  assert.deepEqual(a.frame.drawn, before);
-  assert.deepEqual(b.frame.drawn, after);
-  return { a: a.frame, b: b.frame, ...frameDifference(a.frame, b.frame) };
+async function drawLevelChange(label, { at, far, near, before, after }, options, pyramid = NAME) {
+  const shot = async (step, distance) =>
+    pyramid === NAME
+      ? (await draw(`change-${label}-${step}`, at(distance), options, SEAM_SIZE)).frame
+      : drawOf(pyramid, `change-${label}-${step}`, at(distance), options);
+  const a = await shot("before", far);
+  const b = await shot("after", near);
+  assert.deepEqual(a.drawn, before);
+  assert.deepEqual(b.drawn, after);
+  return { a, b, ...frameDifference(a, b) };
 }
 
 test("a frame just before a level change and a frame just after it differ by less than the threshold", async () => {
@@ -944,12 +983,264 @@ test("a level change at the edge of the data does not move the wall that closes 
   }
 });
 
-// Tiles that arrive late.
-
 /** One level of an ease, in milliseconds. EASE_MS in src/terrain/ease.ts. */
 const EASE_MS = 250;
 /** Long enough for any ease to be over. */
 const LONG_MS = 20 * EASE_MS;
+
+// Inside corners of the built area.
+//
+// The test area is a square, so it has none. The probe cuts a quarter out
+// of it (`cutPyramid` in probe.ts): everything from the middle of tile
+// 1/26/90 on, toward one of the four diagonals. What is left is an L with
+// its inside corner on the corner that three 1 m tiles share, and the 2 m
+// tile has that corner inside it.
+const INSIDE_CORNER = [255.5, 255.5];
+/** The quarters that can be cut out, each with the direction it lies in from the corner and the 1 m tile it takes. */
+const QUARTERS = [
+  { quarter: "ne", azimuth: 45 * DEGREES, taken: "0/53/180" },
+  { quarter: "se", azimuth: 135 * DEGREES, taken: "0/53/181" },
+  { quarter: "sw", azimuth: 225 * DEGREES, taken: "0/52/181" },
+  { quarter: "nw", azimuth: 315 * DEGREES, taken: "0/52/180" },
+];
+const HOLDS_CORNER = "1/26/90";
+const AROUND_CORNER = ["0/52/180", "0/53/180", "0/52/181", "0/53/181"];
+const cutName = (quarter) => `${NAME} without ${quarter} of ${INSIDE_CORNER.join(",")}`;
+
+/** The height of the ground at the inside corner. */
+async function cornerHeight() {
+  const southWest = await appTile("0/52/181");
+  return southWest.heights[CELLS];
+}
+
+test("a pyramid cut to an L is what a build of the L alone would be", async () => {
+  for (const { quarter, taken } of QUARTERS) {
+    const cut = await pyramidInfo(harness.page, cutName(quarter));
+    // Of the four 1 m tiles around the corner one is gone, and the 2 m tile over them is there.
+    for (const key of AROUND_CORNER) {
+      assert.equal(key in cut.footprints, key !== taken, `${quarter}: ${key}`);
+    }
+    assert.ok(HOLDS_CORNER in cut.footprints);
+    const east = quarter[1] === "e" ? 1 : -1;
+    const south = quarter[0] === "s" ? 1 : -1;
+    // Of the 9 by 9 1 m tiles, 4 columns lie east of the corner and 5 rows south of it.
+    const left = Object.keys(cut.footprints).filter((key) => levelOf(key) === 0).length;
+    const gone = (east > 0 ? 4 : 5) * (south > 0 ? 5 : 4);
+    assert.equal(left, 81 - gone, `${quarter}: ${left} 1 m tiles`);
+
+    // The 2 m tile has no ground in the quarter, and all it had on the two lines that bound it.
+    const whole = await appTile(HOLDS_CORNER);
+    const tile = await pyramidTile(harness.page, cutName(quarter), HOLDS_CORNER);
+    const half = CELLS / 2;
+    let missing = 0;
+    for (let row = 0; row <= CELLS; row++) {
+      for (let column = 0; column <= CELLS; column++) {
+        const height = tile.heights[row * tile.size + column];
+        if ((column - half) * east > 0 && (row - half) * south > 0) {
+          assert.ok(Number.isNaN(height), `${quarter}: ground left at ${column}, ${row}`);
+          missing++;
+        } else {
+          assert.equal(height, whole.heights[row * tile.size + column]);
+        }
+      }
+    }
+    assert.equal(missing, half * half);
+    assert.equal(tile.missing, missing, `${quarter}: the tile counts ${tile.missing} missing`);
+    // Its lowest and highest ground are those of what is left.
+    const ground = tile.heights.filter((value) => !Number.isNaN(value));
+    assert.ok(Math.abs(tile.minHeight - ground.reduce((a, b) => Math.min(a, b))) < 0.01);
+    assert.ok(Math.abs(tile.maxHeight - ground.reduce((a, b) => Math.max(a, b))) < 0.01);
+  }
+});
+
+test("at an inside corner of the built area the ground is closed, and a level change moves nothing", async () => {
+  const height = await cornerHeight();
+  for (const { quarter, azimuth, taken } of QUARTERS) {
+    const name = `inside corner ${quarter}`;
+    const session = "inside corner";
+    // From the quarter that was cut out, low, looking into the corner the
+    // two walls make, with the foot of the corner in the frame.
+    const camera = { target: [...INSIDE_CORNER, height - 120], elevation: 0.14, azimuth };
+    const change = await findLevelChange(name, 1500, camera, session, cutName(quarter));
+    assert.equal(change.gone, HOLDS_CORNER, `${name}: ${change.gone} gave way`);
+    assert.deepEqual(
+      [...change.came].sort(),
+      AROUND_CORNER.filter((key) => key !== taken).sort(),
+      `${name}: ${change.came} came`,
+    );
+
+    const walled = await drawLevelChange(name, change, { session }, cutName(quarter));
+    // The corner is in the middle of the frame. Farther along either wall,
+    // where a 1 m tile's wall meets the wall inside a 2 m tile, a line of
+    // single sky pixels can show between the two in one frame and not in
+    // the other (issue 98). So sky is counted in the middle only.
+    const middle = [walled.a.width / 2 - 100, walled.a.width / 2 + 100];
+    const outline = skyChange(walled.a, walled.b, ...middle);
+    const holes = [skyInside(walled.a, ...middle), skyInside(walled.b, ...middle)];
+    let wall = 0;
+    for (let pixel = 0; pixel < walled.b.depth.length; pixel++) if (isWall(walled.b, pixel)) wall++;
+    const feet = [columnFeet(walled.a), columnFeet(walled.b)];
+    if (process.env.RENDER_TEST_VERBOSE) {
+      const { clearShare, mean } = walled;
+      console.log(name, change.far, { clearShare, mean, outline, wall }, feet, holes);
+    }
+    assert.ok(wall >= 0.1 * walled.b.depth.length, `${name}: only ${wall} pixels of wall`);
+    // Nobody sees under the ground, from the coarse tile or from the three finer ones.
+    for (const { onFloor, above } of feet) {
+      assert.ok(onFloor >= 100, `${name}: only ${onFloor} columns reach the floor`);
+      assert.ok(above <= 4, `${name}: ${above} columns end above the floor`);
+    }
+    assert.deepEqual(holes, [0, 0], `${name}: sky shows through the corner`);
+    assert.ok(
+      walled.clearShare <= MAX_CLEAR_SHARE && walled.mean <= MAX_MEAN_STEPS,
+      `${name}: when ${change.gone} gives way, ${(walled.clearShare * 100).toFixed(3)}% of the pixels change clearly, ${walled.mean.toFixed(3)} steps on average`,
+    );
+    assert.ok(
+      outline <= MAX_SKY_CHANGE,
+      `${name}: ${outline} pixels turn from sky to wall or ground or back`,
+    );
+  }
+});
+
+/**
+ * How many pixels within `reach` pixels of a world point show a surface
+ * in one frame that is more than `meters` higher or lower than in the
+ * other, or sky in one and not in the other.
+ */
+function surfaceMoved(a, b, point, reach = 40, meters = 3) {
+  const [x, y] = project(a, point).map(Math.round);
+  let moved = 0;
+  for (let row = Math.max(0, y - reach); row <= Math.min(a.height - 1, y + reach); row++) {
+    for (
+      let column = Math.max(0, x - reach);
+      column <= Math.min(a.width - 1, x + reach);
+      column++
+    ) {
+      const before = shownAt(a, column, row);
+      const after = shownAt(b, column, row);
+      if (before === null || after === null) {
+        if (before !== after) moved++;
+      } else if (Math.abs(before[2] - after[2]) > meters) moved++;
+    }
+  }
+  return moved;
+}
+
+test("late tiles at an inside corner start with the corner as the coarser tile closed it", async () => {
+  // A level change by distance cannot show what is at stake here: the
+  // cells of a wall are those of the level its foot's distance calls for,
+  // a pixel or two wide, and the corner is one cell. So the camera is put
+  // close over the corner, looking down into it from the quarter that was
+  // cut out, while only 4 m tiles have arrived. The corner is then a cell
+  // of 4 m. The 1 m tiles arrive all at once and start in the shape of
+  // the 4 m tile, corner and all.
+  const height = await cornerHeight();
+  const corner = [...INSIDE_CORNER, height];
+  for (const { quarter, azimuth } of QUARTERS) {
+    const camera = {
+      target: [INSIDE_CORNER[0], INSIDE_CORNER[1], height + 60],
+      distance: 300,
+      elevation: 1,
+      azimuth,
+    };
+    const late = async (label, options) => {
+      const session = `late corner ${label}`;
+      const shot = (step, more) =>
+        drawOf(cutName(quarter), `corner-${quarter}-${label}-${step}`, camera, {
+          session,
+          easeMs: EASE_MS,
+          ...options,
+          ...more,
+        });
+      await shot("loading", { rounds: 6 });
+      const before = await shot("before", { rounds: 0, landed: true, waitMs: LONG_MS });
+      const arrived = await shot("arrived", {});
+      assert.ok(
+        before.drawn.every((key) => levelOf(key) === 2),
+        `${quarter}: ${before.drawn}`,
+      );
+      assert.ok(
+        arrived.drawn.some((key) => AROUND_CORNER.includes(key)),
+        `${quarter}: ${arrived.drawn}`,
+      );
+      return surfaceMoved(before, arrived, corner);
+    };
+    const moved = await late("told", {});
+    const untold = await late("untold", { closeCorners: false });
+    if (process.env.RENDER_TEST_VERBOSE)
+      console.log("late at inside corner", quarter, { moved, untold });
+    assert.ok(moved <= 5, `${quarter}: the surface moves at ${moved} pixels by the corner`);
+    // The quarter lies along the cells' diagonal or across it. Along it,
+    // each tile's wall lies inside the other's, and nothing has to be told.
+    // Across it, a tile that is not told the ground past its corner leaves
+    // a notch where the coarser tile had ground.
+    if (quarter === "se" || quarter === "nw") {
+      assert.ok(untold >= 100, `${quarter}: untold, the surface moves at only ${untold} pixels`);
+    } else {
+      assert.ok(untold <= 5, `${quarter}: untold, the surface moves at ${untold} pixels`);
+    }
+  }
+});
+
+test("a tile is told the ground past its corners from whatever tile holds it", async () => {
+  // Three tiles of 9 samples a side around the south-east end of an L:
+  // the tile itself, the tile across its north-east corner at its own
+  // spacing, and a tile of twice the spacing that covers the same ground.
+  const size = 9;
+  const ground = (x, y) => 100 + 3 * x - 2 * y + 0.01 * x * y;
+  const patch = (spacing, west, north, has = () => true) => ({
+    size,
+    spacing,
+    west,
+    north,
+    heights: Array.from({ length: size * size }, (_, i) => {
+      const x = west + (i % size) * spacing;
+      const y = north - Math.floor(i / size) * spacing;
+      return has(x, y) ? ground(x, y) : null;
+    }),
+  });
+  const own = patch(1, 0, 0);
+  const across = patch(1, 8, 8);
+  // The coarser tile has no ground east of the tile, as where the tile beside it there was never built.
+  const coarser = patch(2, 0, 8, (x, y) => !(x > 8 && y < 0));
+  const told = (tiles, from) => callProbe(harness.page, "groundPastCorners", tiles, from);
+  const COUNT = 10;
+  const close = (a, b) => a !== null && Math.abs(a - b) < 0.02;
+
+  // Nothing loaded across: nothing is known.
+  assert.ok((await told([own], [null, null])).every((height) => height === null));
+
+  // The tile across at the same spacing gives the samples 1, 2, 4 and 8 east of the corner on the north row.
+  const exact = await told([own, across], [1, null]);
+  assert.equal(exact.length, 2 * COUNT);
+  for (const [level, out] of [1, 2, 4, 8].entries()) {
+    assert.ok(close(exact[level], ground(8 + out, 0)), `${out} out: ${exact[level]}`);
+  }
+  // Past the tile's own side there is nothing to ask for, and the other corner was not looked at.
+  assert.ok(exact.slice(4).every((height) => height === null));
+
+  // A coarser tile has every second sample. The one in between is on the line between two.
+  const fromCoarser = await told([own, coarser], [1, null]);
+  assert.ok(close(fromCoarser[0], (ground(8, 0) + ground(10, 0)) / 2), `1 out: ${fromCoarser[0]}`);
+  for (const [at, out] of [2, 4, 8].entries()) {
+    assert.ok(close(fromCoarser[at + 1], ground(8 + out, 0)), `${out} out: ${fromCoarser[at + 1]}`);
+  }
+
+  // The south-west corner: west of the tile, on its south row. No ground there is told as none.
+  const west = patch(1, -8, -8, (x) => x >= -3);
+  const southWest = await told([own, west], [null, 1]);
+  assert.ok(southWest.slice(0, COUNT).every((height) => height === null));
+  for (const [level, out] of [1, 2].entries()) {
+    assert.ok(
+      close(southWest[COUNT + level], ground(-out, -8)),
+      `${out} out: ${southWest[COUNT + level]}`,
+    );
+  }
+  assert.equal(southWest[COUNT + 2], null);
+  assert.equal(southWest[COUNT + 3], null);
+});
+
+// Tiles that arrive late.
 
 // Views whose finer tiles are held back: the camera is already where it
 // means to be, far closer than the distance morphing covers, when the
