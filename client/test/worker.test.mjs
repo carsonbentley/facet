@@ -115,6 +115,28 @@ test("when the workers cannot start, the page loads the tiles itself", async () 
   assert.ok(result.workers <= 2);
 });
 
+test("a worker works a held tile's normals out again to the page's own, and the page keeps the heights", async () => {
+  const keys = ONE_OF_EACH.slice(0, 3);
+  const result = await callProbe(harness.page, "workerBakes", NAME, keys.map(idOf));
+  assert.equal(result.tiles.length, keys.length);
+  for (const [i, tile] of result.tiles.entries()) {
+    assert.ok(tile.asOnPage, `${keys[i]}: the worker's normals differ from the page's`);
+    // The worker is sent a copy. The page's heights would be empty had they been moved.
+    assert.ok(tile.heightsKept, `${keys[i]}: the page lost the tile's heights`);
+    assert.ok(tile.arrivedWith, `${keys[i]}: the tile's own normals were replaced`);
+  }
+  assert.equal(result.replies, keys.length);
+  // Given up, a request ends at once, and one given up beforehand is not sent.
+  assert.equal(result.givenUp, "AbortError");
+  assert.equal(result.refused, "AbortError");
+  assert.equal(result.next, "baked");
+  assert.equal(result.bakes, keys.length + 2);
+  // Without workers nobody works normals out ahead of time: the frame
+  // that draws the tile does it.
+  assert.match(result.withoutWorkers, /workers are not running/);
+  assert.match(result.afterwards, /workers are not running/);
+});
+
 test("tiles on their way are given up when the camera leaves them, and fetched again when it returns", async () => {
   // Two spots of the test area far enough apart to share no 1 m tile.
   const above = (x, y) => ({
