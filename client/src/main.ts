@@ -10,6 +10,7 @@ import { initGpu } from "./gpu/device";
 import { createCanvasTargets } from "./gpu/targets";
 import { attachSunControls } from "./lighting/controls";
 import { createDefaultSun, sunDirection } from "./lighting/sun";
+import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid } from "./terrain/pyramid";
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
@@ -46,8 +47,8 @@ interface Terrain {
   caption: string;
 }
 
-/** "12 tiles, 1 m to 8 m between samples, 3 more loading". */
-function describe({ drawnByLevel, tiles, waiting }: StreamedFrame): string {
+/** "12 tiles, 1 m to 8 m between samples, 3 more loading. 41 tiles in memory, 86 MB of 384 MB". */
+function describe({ drawnByLevel, tiles, waiting, memory }: StreamedFrame): string {
   if (tiles.length === 0) return waiting > 0 ? "Loading terrain" : "No terrain could be loaded";
   const levels = drawnByLevel.flatMap((count, level) => (count > 0 ? [level] : []));
   const finest = 2 ** Math.min(...levels);
@@ -55,7 +56,8 @@ function describe({ drawnByLevel, tiles, waiting }: StreamedFrame): string {
   const spacing = finest === coarsest ? `${finest} m` : `${finest} m to ${coarsest} m`;
   const count = tiles.length === 1 ? "1 tile" : `${tiles.length} tiles`;
   const loading = waiting > 0 ? `, ${waiting} more loading` : "";
-  return `${count}, ${spacing} between samples${loading}`;
+  const held = `${memory.tiles} in memory, ${formatMegabytes(memory.bytes)} of ${formatMegabytes(memory.budget)}`;
+  return `${count}, ${spacing} between samples${loading}. ${held}`;
 }
 
 /**
@@ -67,7 +69,11 @@ function describe({ drawnByLevel, tiles, waiting }: StreamedFrame): string {
 async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Promise<Terrain> {
   try {
     const pyramid = await loadPyramid(PYRAMID_URL);
-    const streamed = createStreamedTerrain(pyramid, renderer, onChange);
+    const budget = tileBudgetFor({
+      deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory,
+      coarsePointer: window.matchMedia("(pointer: coarse)").matches,
+    });
+    const streamed = createStreamedTerrain(pyramid, renderer, onChange, { budget });
     const { built, license } = pyramid.manifest;
     return {
       extent: pyramid.extent,
