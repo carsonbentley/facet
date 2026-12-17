@@ -26,6 +26,13 @@ import { decodeTile } from "./fht1.mjs";
 import { depthAt, project, rayThrough, writePng } from "./image.mjs";
 
 const NAME = "alta-dev";
+/** The whole range's manifest. Its 30,308 tiles are not kept in the repo, so flights over it use made-up ground. */
+const RANGE_MANIFEST = JSON.parse(
+  readFileSync(
+    new URL("../../pipeline/pyramid/results/wasatch-1/manifest.json", import.meta.url),
+    "utf8",
+  ),
+);
 const PYRAMID_DIR = new URL(`../public/tiles/${NAME}/`, import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", PYRAMID_DIR), "utf8"));
 const CELLS = manifest.tileSamples - 1;
@@ -451,4 +458,211 @@ test("tiles drawn together are lit and colored as one piece of ground", async ()
     assert.ok(median <= 3, `${view.name}: half the pixels are more than ${median} steps off`);
     assert.ok(together >= 0.95, `${view.name}: brightness follows the model only ${together}`);
   }
+});
+
+// The memory budget.
+
+/** A camera close above a spot of the test area, looking almost straight down. */
+const above = (x, y) => ({
+  target: [x, y, 2900],
+  distance: 400,
+  elevation: 75 * DEGREES,
+  azimuth: 0,
+});
+// Four spots far enough apart that no two share a 1 m tile.
+const SPOTS = {
+  west: above(-1400, 1200),
+  south: above(0, -1400),
+  east: above(1400, 1200),
+  middle: above(1500, -300),
+};
+
+test("a tile costs its heights twice over, and the budget follows the device", async () => {
+  const { frame } = await draw("budget-cost", SPOTS.west, { session: "cost" });
+  const samples = manifest.tileSamples ** 2;
+  // Four bytes a sample on the CPU, four in the texture, and the uniform block.
+  assert.equal(frame.memory.bytes, frame.memory.tiles * (samples * 8 + 32));
+  assert.equal(frame.memory.tiles, frame.live.length);
+
+  const { laptop, phone, picked, text } = await callProbe(harness.page, "budgets", [
+    { deviceMemory: 8, coarsePointer: false },
+    { deviceMemory: 4, coarsePointer: false },
+    { deviceMemory: 8, coarsePointer: true },
+    { coarsePointer: true },
+    { coarsePointer: false },
+  ]);
+  assert.equal(frame.memory.budget, laptop, "a stream given no budget has the laptop's");
+  assert.deepEqual(picked, [laptop, phone, laptop, phone, laptop]);
+  assert.ok(phone < laptop);
+  assert.equal(text, `${laptop / 2 ** 20} MB`);
+});
+
+test("the tiles used longest ago are dropped, and load again when the camera returns", async () => {
+  // With no budget to speak of, the four spots leave this many tiles loaded.
+  const free = {};
+  for (const [name, camera] of Object.entries(SPOTS)) {
+    free[name] = (await draw(`budget-free-${name}`, camera, { session: "free" })).frame;
+  }
+  assert.equal(free.middle.memory.dropped, 0);
+  const tileBytes = free.west.memory.bytes / free.west.memory.tiles;
+  const newAtLast = free.middle.memory.tiles - free.east.memory.tiles;
+  assert.ok(newAtLast >= 4, `the last spot brought only ${newAtLast} new tiles`);
+
+  // A budget that the first three spots fill exactly: the fourth has to
+  // push out as many tiles as it brings.
+  const budget = free.east.memory.tiles * tileBytes;
+  const options = { session: "tight", budget };
+  const visit = async (name) => {
+    const shot = await draw(`budget-tight-${name}`, SPOTS[name], options);
+    const { frame } = shot;
+    assert.equal(frame.waiting, 0);
+    assert.ok(frame.memory.bytes <= budget, `${name}: ${frame.memory.bytes} bytes are held`);
+    // What is counted is what is on the GPU, and nothing drawn has been freed.
+    assert.equal(frame.live.length, frame.memory.tiles);
+    for (const key of frame.drawn) assert.ok(frame.live.includes(key), `${key} was freed`);
+    return shot;
+  };
+  const first = {};
+  for (const name of ["west", "south", "east"]) first[name] = (await visit(name)).frame;
+  assert.equal(first.east.memory.dropped, 0, "nothing is dropped while the budget holds");
+  const fetchedBefore = first.east.fetched.length;
+
+  const { frame: last, heightmaps } = await visit("middle");
+  assert.equal(last.memory.dropped, newAtLast);
+  assert.deepEqual(last.drawn, free.middle.drawn);
+  assertDepthMatchesRayCast(last, heightmaps);
+  // Only tiles loaded for the first spot went, and of those the finest
+  // first. The tiles of the two spots visited since still hold, with
+  // nothing fetched to draw them again.
+  const gone = first.east.live.filter((key) => !last.live.includes(key));
+  assert.equal(gone.length, newAtLast);
+  for (const key of gone) {
+    assert.ok(first.west.live.includes(key), `${key} was dropped, and is not the west spot's`);
+  }
+  const kept = first.west.live.filter((key) => last.live.includes(key));
+  const coarsestGone = Math.max(...gone.map(levelOf));
+  for (const key of kept) {
+    assert.ok(levelOf(key) >= coarsestGone, `${key} was kept, and a coarser tile dropped`);
+  }
+  assert.ok(gone.some((key) => first.west.drawn.includes(key)));
+  const fetchedAfter = fetchedBefore + newAtLast;
+  assert.equal(last.fetched.length, fetchedAfter);
+  for (const name of ["east", "south"]) {
+    const { frame } = await visit(name);
+    assert.equal(frame.fetched.length, fetchedAfter, `${name} had to fetch tiles again`);
+    assert.deepEqual(frame.drawn, first[name].drawn);
+  }
+
+  // Back at the first spot the dropped tiles are fetched again, and the
+  // picture is the one drawn the first time, byte for byte.
+  const { frame: back } = await visit("west");
+  assert.deepEqual(back.fetched.slice(fetchedAfter).sort(), [...gone].sort());
+  assert.deepEqual(back.drawn, first.west.drawn);
+  assert.ok(back.rgba.equals(first.west.rgba), "the picture changed after its tiles were reloaded");
+  assert.equal(back.memory.dropped, 2 * newAtLast);
+});
+
+test("a view that needs more than the budget keeps every tile it uses", async () => {
+  const { frame: free } = await draw("budget-free-south", SPOTS.south, { session: "free" });
+  const tileBytes = free.memory.bytes / free.memory.tiles;
+  const budget = 5 * tileBytes;
+  const { frame, heightmaps } = await draw("budget-small", SPOTS.south, {
+    session: "small",
+    budget,
+  });
+  // The view comes first: it is drawn in full, and holds only what it uses.
+  assert.equal(frame.waiting, 0);
+  assert.deepEqual(frame.drawn, free.drawn);
+  assert.ok(frame.rgba.equals(free.rgba));
+  assertDepthMatchesRayCast(frame, heightmaps);
+  assert.ok(frame.memory.bytes > budget);
+  assert.equal(frame.memory.tiles, frame.memory.inUse);
+  // Moving on, the tiles left behind are dropped at once.
+  const { frame: next } = await draw("budget-small-next", SPOTS.west, { session: "small", budget });
+  assert.equal(next.waiting, 0);
+  assert.equal(next.memory.tiles, next.memory.inUse);
+  for (const key of frame.drawn) assert.ok(!next.live.includes(key), `${key} is still held`);
+});
+
+// Flights along the crest of the whole range, 110 km in steps of 500 m.
+// The low ones look along the ground toward the horizon, which takes the
+// most tiles: fine ones in front and every coarser level behind them.
+const FLIGHTS = {
+  "low along the crest": { distance: 1500, elevation: 8 * DEGREES, azimuth: 180 * DEGREES },
+  "skimming the ground": { distance: 300, elevation: 2 * DEGREES, azimuth: 180 * DEGREES },
+  "over the shoulder": { distance: 6000, elevation: 30 * DEGREES, azimuth: 200 * DEGREES },
+  "looking down": { distance: 2500, elevation: 80 * DEGREES, azimuth: 0 },
+};
+const SCREENS = {
+  laptop: [2880, 1800],
+  phone: [1179, 2556],
+};
+
+function flightPath(camera, { andBack = false } = {}) {
+  const path = [];
+  for (let y = -55_000; y <= 55_000; y += 500) path.push({ ...camera, target: [2000, y, 2400] });
+  return andBack ? [...path, ...path.toReversed()] : path;
+}
+
+test("a flight across the whole range stays inside the laptop and the phone budget", async () => {
+  const budgets = await callProbe(harness.page, "budgets", []);
+  const peaks = [];
+  for (const [device, [width, height]] of Object.entries(SCREENS)) {
+    const budget = budgets[device];
+    for (const [name, camera] of Object.entries(FLIGHTS)) {
+      // Once resting at each step until the view is final, once moving on
+      // after a single round of fetches.
+      for (const roundsPerStep of [0, 1]) {
+        const log = await callProbe(harness.page, "fly", RANGE_MANIFEST, {
+          width,
+          height,
+          budget,
+          path: flightPath(camera),
+          roundsPerStep,
+        });
+        const label = `${device}, ${name}, ${roundsPerStep === 0 ? "resting" : "moving"}`;
+        assert.deepEqual(log.faults, [], label);
+        const peak = Math.max(...log.steps.map((step) => step.bytes));
+        const inUse = Math.max(...log.steps.map((step) => step.inUse));
+        assert.ok(peak <= budget, `${label}: ${peak} bytes were held, over ${budget}`);
+        // The budget is large enough that no view alone fills it past the brim.
+        assert.ok(inUse * log.tileBytes <= budget, `${label}: one view used ${inUse} tiles`);
+        // And it was needed: the flight fetched far more than it may hold.
+        assert.ok(log.fetched * log.tileBytes > 4 * budget, `${label}: ${log.fetched} fetched`);
+        assert.ok(log.steps.at(-1).dropped > 0, label);
+        if (roundsPerStep === 0) assert.equal(log.steps.at(-1).waiting, 0, label);
+        peaks.push(`${label}: ${inUse} tiles in one view, ${log.fetched} fetched`);
+      }
+    }
+  }
+  console.log(peaks.join("\n"));
+});
+
+test("flying out and back fetches the ground behind again, and no more than that", async () => {
+  const { laptop } = await callProbe(harness.page, "budgets", []);
+  const [width, height] = SCREENS.laptop;
+  const camera = FLIGHTS["looking down"];
+  const fly = (path, budget) =>
+    callProbe(harness.page, "fly", RANGE_MANIFEST, {
+      width,
+      height,
+      budget,
+      path,
+      roundsPerStep: 0,
+    });
+  const out = await fly(flightPath(camera), laptop);
+  const unlimited = await fly(flightPath(camera), Number.MAX_SAFE_INTEGER);
+  // Flying one way, a dropped tile is never one the flight comes to need.
+  assert.equal(out.fetched, unlimited.fetched);
+  assert.equal(unlimited.steps.at(-1).dropped, 0);
+
+  const outAndBack = await fly(flightPath(camera, { andBack: true }), laptop);
+  assert.deepEqual(outAndBack.faults, []);
+  assert.ok(outAndBack.fetched > out.fetched, "nothing was fetched again on the way back");
+  assert.ok(outAndBack.fetched <= 2 * out.fetched);
+  // The turn itself costs nothing: the ground just flown over is still held.
+  const turn = flightPath(camera).length;
+  const atTurn = outAndBack.steps[turn - 1];
+  const afterTurn = outAndBack.steps[turn + 20];
+  assert.equal(afterTurn.dropped, atTurn.dropped, "tiles were dropped just after turning back");
 });
