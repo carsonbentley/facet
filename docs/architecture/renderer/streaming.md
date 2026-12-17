@@ -95,7 +95,7 @@ The corner of the page says what is on screen: how many tiles, the range of samp
 
 The page has one thread for input, for choosing tiles and for telling the GPU what to draw. Work done there for a tile that happens to arrive is taken out of a frame.
 
-**Workers do the fetch, the gzip and the decode.** `decode-pool.ts` keeps two workers running `decode-worker.ts`. The page sends a worker a tile's URL. The worker downloads the file, undoes the compression, decodes FHT1, works out the tile's normals (`normals.ts`, about 3 ms) and sends back the 16-bit heights and the normal texture. The buffers are moved, not copied, so handing over 1.3 MB costs the page nothing. A tile goes to whichever worker has the fewest under way. One worker would keep up with six downloads. The second is there so that a tile landing while another is being decoded does not wait.
+**Workers do the fetch, the gzip and the decode.** `decode-pool.ts` keeps two workers running `decode-worker.ts`. The page sends a worker a tile's URL. The worker downloads the file, undoes the compression, decodes FHT1, works out the tile's normals (`normals.ts`, about 3 ms) and sends back the 16-bit heights and the normal texture. The buffers are moved, not copied, so handing over 1.3 MB costs the page nothing. A tile goes to whichever worker has the fewest under way. One worker would keep up with six downloads. The second is there so that a tile landing while another is being decoded does not wait. The same workers work out again the normals of a tile that [lost them](#normals-back-before-they-are-needed).
 
 - **Giving a tile up reaches the worker**, which aborts the download and sends no answer.
 - **If a worker cannot start**, the page loads tiles itself, as it did before, and says so in the console. The tiles the failed worker had are loaded again on the page.
@@ -155,10 +155,39 @@ The last column is measured, not estimated. The test flies the whole range's man
 
 - **A tile gets its textures in the first frame that asks about it after it arrives**, not when it arrives. A tile the camera has left by then is never uploaded.
 - **After 30 frames off screen a tile loses its heightmap texture.** That texture is a copy of the heights the tile keeps anyway, so one texture write brings it back, a fraction of a millisecond.
-- **After 600 frames off screen it loses its normals too.** Bringing those back means working them out again from the heights, on the page's thread, about 3 ms. That is why they are kept twenty times longer.
+- **After 600 frames in which it was neither on screen nor close to being, it loses its normals too.** Bringing those back means working them out again from the heights, about 3 ms. That is why they are kept twenty times longer.
 - **It is back on screen in the same frame it is needed.** The renderer makes again whatever a tile lacks before it draws it, and the picture is the one a tile that never lost anything gives, byte for byte.
 
-Frames are counted, not seconds, because the page draws only when something changes. While the camera moves, the tiles just above the drawn ones go on and off screen every few frames, and keep everything. The tiles that lose their normals are the coarse ones far above what is drawn, which come back rarely. Flying the four test flights in 10 m steps for 2,000 frames, normals were worked out again 18 times at most in a flight, never twice in one frame, and not once in the two low flights. That count was taken once by hand and is not in the tests.
+Frames are counted, not seconds, because the page draws only when something changes. While the camera moves, the tiles just above the drawn ones go on and off screen every few frames, and keep everything. The tiles that lose their normals are the coarse ones far above what is drawn, which come back rarely.
+
+### Normals back before they are needed
+
+A tile that has lost its normals and is needed on screen cannot wait for them: it is there because a finer tile is missing or the camera pulled away, and nothing else covers that ground. Working them out in the frame that draws it costs the page's thread about 3 ms, half of what a frame has for its tiles, and a zoom out brings several such tiles back together. From 300 m to 80 km over the whole range's manifest it happened 32 times on the laptop screen and up to 6 times in one frame ([issue 85](https://github.com/carsonbentley/facet/issues/85)).
+
+So the stream asks for them a little before. Selection names the tiles that are not drawn and that a small move of the camera would draw (`soon` in `select.ts`):
+
+- **A tile the camera has nearly pulled far enough away from**: it is drawn from the distance at which its cells are 2 px wide, and counts as close from three quarters of that distance (`NEARLY_FINE_ENOUGH`).
+- **A tile with a child just off screen that is not loaded.** A pan or a turn that way puts the tile back over its children until the child arrives.
+- **A tile just off screen that would be drawn there**, one of the ring [asked for ahead](#asked-for-ahead).
+
+Such a tile keeps its normals however long it waits. One that has lost them is sent to a decode worker: a copy of its 16-bit heights goes over, half a megabyte, and the normal texture comes back without a copy. The next frame that uses the tile puts the texture on the GPU, and its [edges are mended](#slopes-across-a-tiles-edge) then, so the frame that draws it has only its heights to upload. A tile that is drawn before the worker answers is worked out on the page as before, and the worker's answer is dropped. Without workers it is always so.
+
+Nothing is asked for that the budget has no room for. Tiles the view has left make way for the normals as they do for anything else, but when the tiles the view itself uses fill the budget, normals that came back would be freed again in the same frame.
+
+Measured over the whole range's manifest, with a worker taken to answer three frames after it is asked (a guess on the slow side: the work is 3 ms):
+
+| Normals worked out on the page | Laptop, before | Laptop, now | Phone, before | Phone, now |
+|---|---|---|---|---|
+| Zoom out, 2% a frame | 40 | 0 | 22 | 0 |
+| Zoom out, 10% a frame | 38 | 1 | 21 | 1 |
+| Zoom out, 25% a frame | 38 | 10 | 22 | 4 |
+| Turn on the spot, 1 degree a frame | 18 | 0 | 9 | 0 |
+| Pan, 20 m a frame at 400 m | 4 | 0 | 0 | 0 |
+| The four flights, 10 m a frame | 5 at most | 0 | 3 at most | 0 |
+
+A wheel notch is 10%, so 2% a frame is a wheel turned steadily, and 25% a frame goes from 300 m to 80 km in under half a second. Most of the gain in the flights, the turn and the pan is from tiles that keep their normals because they are close to being drawn, and the zoom out's is from the workers: with the workers off and the keeping on, the 2% zoom out still works 32 out on the page.
+
+It costs memory: at the zoom out's worst view the tiles in use take 192 MB on the laptop screen where they took 178 MB, and 121 MB for 115 MB on the phone. The low flights, which are the views that come closest to the budgets, are unchanged at 309 MB and 228 MB. The pan benchmark's worst frame is 5.2 ms where the code before measured 5.1 ms, 21 runs of each taken in turn on one machine (`pan-rebake.json` has seven of them). A pan of five seconds frees no normals, so this only says that naming the close tiles costs nothing that shows.
 
 With textures on every tile the worst laptop view would hold 327 MB and the worst phone view 258 MB, which is more than the phone's budget. They need 240 MB and 175 MB, a quarter to a third less.
 
@@ -391,12 +420,14 @@ The camera orbits a target point, and panning slides that point over the ground 
 - While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
 - Frames of mixed levels match the ray cast in depth and the shading model in color, and with the ground left open, missing ground is sky.
 - A tile's counted cost is its 16-bit heights twice over and its normal texture, and the count equals the tiles the renderer has made and not freed.
-- A tile the view uses and does not draw loses its heightmap texture after the set number of frames, and its normals after the longer one, and the bytes counted are exactly what is left. When the camera pulls away, the coarse tiles that lost them are on screen in the same frame, and the picture and the depth are those of a stream that has drawn nothing else, byte for byte. Normals are worked out again once for each tile that had lost them, and not at all for a tile that had lost only its heightmap texture.
+- A tile the view uses and does not draw loses its heightmap texture after the set number of frames, and its normals after the longer one, and the bytes counted are exactly what is left. When the camera pulls away, the coarse tiles that lost them are on screen in the same frame, and the picture and the depth are those of a stream that has drawn nothing else, byte for byte. Normals are worked out again once for each tile that had lost them, and not at all for a tile that had lost only its heightmap texture. A tile close to being drawn keeps its normals.
+- Pulling back to just short of a view, the tiles that view draws are named as close, a worker gives them their normals back, and the bytes counted grow by a normal texture each. In the view itself they are on screen in the same frame with the picture and the depth of a stream that has drawn nothing else, byte for byte, and the page has worked out none. With the workers' part switched off the same frames give the same picture, and the page works out one for each.
+- Over the whole range's manifest at both screen sizes, a flight in 10 m steps, a zoom out from 300 m to 80 km at 2% a frame and a full turn at a degree a frame work no normals out on the page, with a worker's answer taken to come three frames late. The same zoom out with no workers works out ten or more, and one at 25% a frame still does some, fewer than with no workers.
 - A view given a budget with room for the textures of its drawn tiles and the heights of the rest fits it exactly, with no tile dropped and the same picture.
 - With a budget that three spots of the test area fill exactly, a fourth spot pushes out as many tiles as it brings: only tiles of the spot visited longest ago, finest first. The two spots visited since are drawn again with nothing fetched. Back at the first spot the dropped tiles are fetched again and the picture is the first one, byte for byte.
 - A view that needs more than its budget is still drawn whole and right, and the tiles it leaves behind are dropped in the next frame.
 - Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, never hold more than the device's budget or, where one view needs more than that, more than the view. No view does, on either screen, and the test fails if one comes to. Each flight is flown both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does. What the worst view of each flight needs is at least a sixth less than it held with textures on every tile. Skimming the ground on the laptop screen with a budget of 256 MB, which no view of that flight fit before, every step stays inside the budget and every drawn tile has its textures.
-- A worker decodes a tile of every level to the bits the test's own decoder reads from the file, and the page fetches nothing while it does. The normal texture it sends along is byte for byte the one the page works out for the same tile.
+- A worker decodes a tile of every level to the bits the test's own decoder reads from the file, and the page fetches nothing while it does. The normal texture it sends along is byte for byte the one the page works out for the same tile. Asked for the normals of a tile the page holds, a worker gives back the same bytes again and the page still has the tile's heights. A request given up ends at once, and a pool whose workers did not start refuses.
 - For a small plane the normal texture holds the plane's normal at every sample of every level, at the places the layout says, and zero elsewhere. Samples with no data take their neighbors' normal. With a worker script that does not exist, the same tiles come out of the page's own loader.
 - A tile given up gets no answer from its worker, which goes on to the next. A tile already given up is never sent.
 - A camera that moves on while 1 m tiles are on their way gives up exactly those. Their places go to the new view in the same frame, none is counted as failed, and back at the first view they are fetched a second time and drawn. This runs with no network, so that the tiles can be held back.
