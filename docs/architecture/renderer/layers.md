@@ -7,7 +7,7 @@ A layer is a color laid over the ground: elevation now, slope and aspect next, t
 - **A layer is one file.** It declares a name and a legend, one shader function, and a few numbers. `client/src/layers/elevation.ts` is the whole elevation layer, about 50 lines.
 - **The renderer joins the layers' shader functions to its own once, when the page starts.** There is one pipeline and the ground is drawn once, however many layers are on.
 - **On and off is one number per layer.** Nothing is rebuilt. With every layer off, the frame is bit for bit the one drawn before layers existed, and a test checks it.
-- **Only the elevation layer exists so far, and the page has no switch for it yet.** It can be turned on from the tests. The switches and the legend are [issue 107](https://github.com/carsonbentley/facet/issues/107).
+- **Elevation and slope exist so far, and the page has no switch for them yet.** They can be turned on from the tests. The switches and the legend are [issue 107](https://github.com/carsonbentley/facet/issues/107).
 
 ## What a layer declares
 
@@ -46,6 +46,20 @@ The ground colored by its height above sea level: valley green at 1,200 m, throu
 
 It needs nothing but the height, which is why it is the first layer: it tests the contract and nothing else.
 
+## The slope layer
+
+![A square kilometer above Alta with the slope layer on](slope-layer.jpg)
+
+*A square kilometer above Alta from the test browser, slope layer on: yellow from 30 to 35 degrees, orange-red from 35 to 45, purple steeper than 45. Ground under 30 degrees keeps its own color.*
+
+How steep the ground is, in the three bands avalanche terrain is read by. `client/src/layers/slope.ts` is the whole of it.
+
+- **The slope comes from the normal the tile already has** ([ADR 020](../../adr/020-normals-for-lighting.md)): the angle between the normal and straight up is the slope angle. No files and no extra texture reads.
+- **A band's color covers 80% of the ground's own**, before the light, so the relief still reads through it.
+- **A band starts over the width of one pixel**, so its edge is a clean line at any zoom and not a staircase.
+- **It went in without touching the terrain shader or the renderer**: one new file and one line in the list. That was the test ADR 012 set for the contract.
+- **The slope is the slope of the level drawn.** Far ground is drawn from coarser samples, which are smoother, so a short steep step that shows close up can be under 30 degrees from far away. The bands change with the ground's shape as it morphs, and do not jump.
+
 ## How it is tested
 
 `client/test/layers.test.mjs` draws frames in the test browser with the layer on. `client/test/shade.mjs`, the CPU copy of the shading, has a copy of the layer's colors.
@@ -57,9 +71,16 @@ It needs nothing but the height, which is why it is the first layer: it tests th
 
 Each check was seen to fail with the code broken: with the layer's lowest height moved by 300 m, and with the two stages swapped.
 
+For the slope layer:
+
+- **Known slopes get their band.** The made-up hills have a formula, so the slope under any pixel is known, and they reach 41 degrees. Pixels under 30 degrees, from 30 to 35 and from 35 to 45 are all compared, at least five of each, and every one is within 8 steps of the model. Pixels within a degree of where a band starts are left out, since they may be either side of the line.
+- **The real tile fits too**: half of the compared pixels within 4 steps.
+- **No change of band at a level change.** A 2 m tile and the four 1 m tiles under it are drawn from where either may be on screen. 0.2% of the pixels differ clearly with the layer on. Drawn from their own samples without morphing, 19% do.
+
 ## What is not built yet
 
 - **Layers with files.** The contract in ADR 012 gives a layer its own texture per tile, fetched and thrown away with the tile. Nothing needs it until runs (M5) and snow (M6), and it is built with the first layer that does.
 - **Switches and the legend on the page** ([issue 107](https://github.com/carsonbentley/facet/issues/107)). Until then no layer can be seen on the live page.
-- **Slope and aspect** ([issues 105](https://github.com/carsonbentley/facet/issues/105) and [106](https://github.com/carsonbentley/facet/issues/106)). They are the test of the contract: both must go in as one file and one line each, with the terrain shader and the renderer untouched.
+- **Aspect** ([issue 106](https://github.com/carsonbentley/facet/issues/106)).
+- **The 45 degree and steeper band is not checked on a known slope.** The made-up hills stop at 41 degrees. The real tile has such ground and fits the model there, pixel by pixel less exactly.
 - **The cost of several layers on a real GPU.** Not measured. One layer adds a comparison and a few multiplications a pixel.

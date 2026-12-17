@@ -886,7 +886,10 @@ export async function renderTiles(
   overrides: Partial<OrbitCamera>,
   width: number,
   height: number,
-  options: Pick<PyramidShotOptions, "sun" | "morph" | "mendEdges"> = {},
+  options: Pick<PyramidShotOptions, "sun" | "morph" | "mendEdges"> & {
+    /** How strongly each layer is on for this frame, by id. Left out, none is. */
+    layers?: Record<string, number>;
+  } = {},
 ): Promise<ProbeFrame> {
   const pyramid = await getPyramid(name);
   const { manifest } = pyramid;
@@ -898,6 +901,9 @@ export async function renderTiles(
     morph: options.morph !== false,
   };
   const made: TerrainTile[] = [];
+  const layered = await getRenderer(await getDevice());
+  const strengths = Object.entries(options.layers ?? {});
+  for (const [id, strength] of strengths) layered.setLayer(id, strength);
   const frame = await capture(shot, async (renderer) => {
     for (const key of keys) {
       const [level, column, row] = key.split("/").map(Number) as [number, number, number];
@@ -931,6 +937,7 @@ export async function renderTiles(
     }
     return made;
   });
+  for (const [id] of strengths) layered.setLayer(id, 0);
   for (const tile of made) tile.destroy();
   return frame;
 }
