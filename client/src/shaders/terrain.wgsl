@@ -83,6 +83,14 @@ struct VertexOut {
   // the next coarser level has it (y): 1 on the ground, 0 where there is
   // none, and between the two on a wall that closes the ground's edge.
   @location(3) ground: vec2f,
+  // How much ground there is in what is drawn here: the two above, mixed
+  // by how far this vertex has changed into the coarser level. Whether
+  // there is anything to draw is decided by this one. The two above mean
+  // a level each, and where the level changes along a triangle its
+  // corners do not mean the same two, so blended across it they say
+  // nothing. This one, like the height, is the same at a vertex from
+  // whichever of the two levels it is worked out.
+  @location(4) present: f32,
 }
 
 // The stored value of a sample with no data (NO_DATA in heightmap.ts).
@@ -415,6 +423,7 @@ fn vs(@builtin(vertex_index) index: u32) -> VertexOut {
   out.grid = vec2f(sample);
   out.bands = bands;
   out.ground = vec2f(near.y, far.y);
+  out.present = mix(near.y, far.y, morph.t);
   return out;
 }
 
@@ -446,7 +455,10 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   // A triangle with a corner on missing ground is a wall, or not drawn at
   // all if the tile has no walls: the blended value is below 1 everywhere
   // inside it. Where all three corners are missing there is nothing to draw.
-  if (mix(in.ground.x, in.ground.y, morph.t) < select(0.9999, 0.00001, (tile.walls & WALL_INSIDE) != 0u)) {
+  // The value is mixed at each vertex with the vertex's own level and not
+  // here from `ground` with the pixel's: where the level changes along a
+  // wall, that left sky pixels in it (issue 98).
+  if (in.present < select(0.9999, 0.00001, (tile.walls & WALL_INSIDE) != 0u)) {
     discard;
   }
 
