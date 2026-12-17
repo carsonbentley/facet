@@ -194,3 +194,202 @@ test("a tile's normals are laid out level by level, and a hole takes its neighbo
   holed[0 * size + 3] = null;
   await check(holed, "plane with holes");
 });
+
+// Normals on a tile's edge, measured across the edge (src/terrain/edges.ts).
+
+/**
+ * Made-up rough ground, 17 samples a side and 2 m apart, in whole
+ * millimeters so that 16 bits hold every height as it is. It is cut into
+ * four tiles of 9 samples that share their edge samples, as the pyramid's
+ * tiles do. The ground as one piece has normals with no tile edge inside
+ * it, which is what the four tiles' normals should come to.
+ */
+const WHOLE = 17;
+const PART = 9;
+const SPACING = 2;
+const groundAt = (column, row) =>
+  Math.round(
+    1000 *
+      (3 +
+        1.4 * Math.sin(column * 0.9 + row * 0.35) +
+        1.1 * Math.cos(row * 0.7 - column * 0.2) +
+        0.4 * Math.sin(column * 2.1) * Math.cos(row * 1.7)),
+  ) / 1000;
+/** A square of the ground: `size` samples a side, every `every`-th one, from (column, row). */
+const patch = (column, row, size = PART, every = 1) => ({
+  heights: Array.from({ length: size * size }, (_, i) =>
+    groundAt(column + (i % size) * every, row + Math.floor(i / size) * every),
+  ),
+  size,
+  spacing: SPACING * every,
+  west: column * SPACING,
+  north: -row * SPACING,
+});
+const QUARTERS = {
+  northWest: patch(0, 0),
+  northEast: patch(8, 0),
+  southWest: patch(0, 8),
+  southEast: patch(8, 8),
+};
+
+/** The texel of a sample of one level of a normal texture. */
+const texelOf = (texture, level, column, row) => {
+  const { x, y } = texture.levels[level];
+  const at = ((y + row) * texture.width + x + column) * 2;
+  return texture.bytes.slice(at, at + 2);
+};
+
+/**
+ * Compares a tile's normals with those of the ground as one piece, sample
+ * by sample and level by level. `from` is where the tile's north-west
+ * sample is in the whole. Returns the samples that differ, as text.
+ */
+function differences(tile, whole, [fromColumn, fromRow], levels = [0, 1, 2, 3]) {
+  const differing = [];
+  for (const level of levels) {
+    const { size, step } = tile.levels[level];
+    for (let row = 0; row < size; row++) {
+      for (let column = 0; column < size; column++) {
+        const expected = texelOf(whole, level, fromColumn / step + column, fromRow / step + row);
+        const got = texelOf(tile, level, column, row);
+        if (got[0] !== expected[0] || got[1] !== expected[1]) {
+          differing.push(`level ${level} (${column}, ${row}): ${got} not ${expected}`);
+        }
+      }
+    }
+  }
+  return differing;
+}
+
+test("normals on a tile's edge are measured across it once the tile beside it is loaded", async () => {
+  const whole = await callProbe(
+    harness.page,
+    "bakedNormals",
+    patch(0, 0, WHOLE).heights,
+    WHOLE,
+    SPACING,
+  );
+  const mended = (tiles, steps) => callProbe(harness.page, "mendedNormals", tiles, steps);
+  const { northWest, northEast, southWest, southEast } = QUARTERS;
+
+  // On its own a tile differs from the whole along the edges it shares, and nowhere else.
+  const alone = await mended([northWest], []);
+  const offAlone = differences(alone, whole, [0, 0]);
+  assert.ok(offAlone.length >= 20, `only ${offAlone.length} samples differ on a tile's own`);
+  for (const line of offAlone) {
+    const [, level, column, row] = line.match(/level (\d) \((\d+), (\d+)\)/).map(Number);
+    const last = alone.levels[level].size - 1;
+    assert.ok(column === last || row === last, `not on a shared edge: ${line}`);
+  }
+
+  // With the tiles to its east and south it is the whole's, on every level.
+  // Its north and west edges are the whole's own edges, one-sided in both.
+  const both = await mended([northWest, northEast, southWest], [[null, 1, 2, null]]);
+  assert.deepEqual(differences(both, whole, [0, 0]), []);
+  assert.deepEqual(both.log[0].mendedFrom, [null, 0, 0, null]);
+  // One strip for each level of each of the two edges.
+  assert.equal(both.log[0].strips, 8);
+  // The same for the tile whose shared edges are the other two.
+  const opposite = await mended([southEast, northEast, southWest], [[1, null, null, 2]]);
+  assert.deepEqual(differences(opposite, whole, [8, 8]), []);
+
+  // One side at a time comes to the same, and a second look at a tile changes nothing.
+  const inTurn = await mended(
+    [northWest, northEast, southWest],
+    [
+      [null, 1, null, null],
+      [null, 1, 2, null],
+      [null, 1, 2, null],
+    ],
+  );
+  assert.deepEqual(inTurn.bytes, both.bytes);
+  assert.deepEqual(
+    inTurn.log.map(({ strips }) => strips),
+    [4, 4, 0],
+  );
+});
+
+test("a coarser tile mends the levels it has samples for, and the neighbor mends the rest later", async () => {
+  const whole = await callProbe(
+    harness.page,
+    "bakedNormals",
+    patch(0, 0, WHOLE).heights,
+    WHOLE,
+    SPACING,
+  );
+  const { northWest, northEast, southWest } = QUARTERS;
+  // The tile above the four: every second sample of the same ground.
+  const parent = patch(0, 0, PART, 2);
+  const alone = await callProbe(harness.page, "mendedNormals", [northWest], []);
+  const tiles = [northWest, northEast, southWest, parent];
+  const mended = await callProbe(harness.page, "mendedNormals", tiles, [[null, 3, 3, null]]);
+  // The parent has the sample one step beyond the edge for every second
+  // sample of the tile and coarser. The tile's own level is left as it was.
+  assert.deepEqual(mended.log[0].mendedFrom, [null, 1, 1, null]);
+  assert.deepEqual(differences(mended, whole, [0, 0], [1, 2, 3]), []);
+  assert.deepEqual(differences(mended, alone, [0, 0], [0]), []);
+  assert.ok(differences(mended, whole, [0, 0], [0]).length > 0);
+
+  // When the tiles of its own level arrive, only that level is left to do.
+  const later = await callProbe(harness.page, "mendedNormals", tiles, [
+    [null, 3, 3, null],
+    [null, 1, 2, null],
+  ]);
+  assert.deepEqual(later.log[1], { mendedFrom: [null, 0, 0, null], strips: 2 });
+  assert.deepEqual(differences(later, whole, [0, 0]), []);
+
+  // A tile that was mended from its neighbor and then finds only the
+  // coarser tile there is not made worse: nothing is written.
+  const dropped = await callProbe(harness.page, "mendedNormals", tiles, [
+    [null, 1, 2, null],
+    [null, 3, 3, null],
+  ]);
+  assert.deepEqual(dropped.log[1], { mendedFrom: [null, 0, 0, null], strips: 0 });
+  assert.deepEqual(differences(dropped, whole, [0, 0]), []);
+});
+
+test("a corner keeps what one edge gave it when the other edge is mended later, and a hole keeps its normal", async () => {
+  const { northWest, northEast, southWest } = QUARTERS;
+  const mended = (tiles, steps) => callProbe(harness.page, "mendedNormals", tiles, steps);
+  // East first. Then the tile to the east is gone, and the south is mended.
+  const east = await mended([northWest, northEast, southWest], [[null, 1, null, null]]);
+  const then = await mended(
+    [northWest, northEast, southWest],
+    [
+      [null, 1, null, null],
+      [null, null, 2, null],
+    ],
+  );
+  assert.deepEqual(then.log[1].mendedFrom, [null, 0, 0, null]);
+  for (const [level, { size }] of then.levels.entries()) {
+    // The south-east corner is on both edges. Its slope to the east was
+    // measured across the east edge, and that is not thrown away.
+    const last = size - 1;
+    assert.deepEqual(
+      texelOf(then, level, last, last),
+      texelOf(east, level, last, last),
+      `level ${level}: the corner was written again`,
+    );
+  }
+
+  // A sample with no data on the east edge, and one beside it in the tile to the east.
+  const holed = { ...northWest, heights: northWest.heights.slice() };
+  holed.heights[3 * PART + 8] = null;
+  const wholeHeights = patch(0, 0, WHOLE).heights;
+  wholeHeights[3 * WHOLE + 8] = null;
+  const eastHoled = { ...northEast, heights: northEast.heights.slice() };
+  eastHoled.heights[3 * PART] = null;
+  const whole = await callProbe(harness.page, "bakedNormals", wholeHeights, WHOLE, SPACING);
+  const alone = await mended([holed], []);
+  const withHole = await mended([holed, eastHoled, southWest], [[null, 1, 2, null]]);
+  // The edge is written in two runs around the hole at the tile's own level.
+  assert.equal(withHole.log[0].strips, 9);
+  const off = differences(withHole, whole, [0, 0]);
+  // Only the hole itself differs from the whole: there it has the average
+  // of three neighbors and the whole has that of four. It is never drawn.
+  assert.deepEqual(
+    off.map((line) => line.split(":")[0]),
+    ["level 0 (8, 3)"],
+  );
+  assert.deepEqual(texelOf(withHole, 0, 8, 3), texelOf(alone, 0, 8, 3));
+});
