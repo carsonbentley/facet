@@ -35,12 +35,14 @@ One pass, one pipeline, one draw call per tile.
 
 Data is grouped by how often it changes. That keeps per-frame work to one small buffer write, and it is the split that later milestones build on: what changes every frame in one group, what belongs to a tile in another.
 
-**Group 0, the frame.** One 80-byte buffer, written every frame.
+**Group 0, the frame.** One 96-byte buffer, written every frame.
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
 | 0 | `view_projection` | `mat4x4f` | World space to clip space |
 | 64 | `sun_direction` | `vec3f` | Unit vector from the ground toward the sun, in world space |
+| 80 | `eye` | `vec3f` | The camera position in world space |
+| 92 | `inverse_full_detail_distance` | `f32` | One over the distance at which a 1 m cell is as wide as selection allows. 0 turns morphing off. See [changing level without a pop](streaming.md#changing-level-without-a-pop) |
 
 **Group 1, the tile.** One 32-byte buffer and one texture per tile, written once when the tile is uploaded.
 
@@ -50,13 +52,13 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 8 | `spacing` | `f32` | Meters between neighboring samples |
 | 12 | `size` | `u32` | Samples along each side |
 | 16 | `height_range` | `vec2f` | The heights that get the lowest and highest ground color. The same for every tile of a pyramid |
-| 24 | `skirt` | `f32` | Meters of skirt hung below the tile's edges, 0 for none |
+| 24 | `skirt` | `f32` | Meters of skirt hung below the tile's edges where its own samples are drawn, 0 for none |
 
 The texture is the heightmap itself: `r32float`, one height in meters per sample, read with `textureLoad` so no sampler or filtering is involved. A sample with no data holds −100,000, which the shader reads as missing.
 
 ## The draw call
 
-For each tile, `drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal, then the skirt's triangles. Vertex `n` is heightmap sample `(n % size, n / size)`, and the vertices after the last sample are the skirt's. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height and the neighbors' heights from the texture, and outputs the clip position, the height, the ground's gradient and whether the sample has data. The fragment shader drops triangles that touch missing ground, turns the gradient into a normal and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
+For each tile, `drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal, then the skirt's triangles. Vertex `n` is heightmap sample `(n % size, n / size)`, and the vertices after the last sample are the skirt's. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height from the texture, and moves it toward the shape of the coarser levels by how far the vertex is from the camera. It outputs the clip position, the height, the place in the tile's grid, the distance in bands and whether there is ground. The fragment shader drops triangles that touch missing ground, reads the neighbors' heights to work out the ground's gradient for the level drawn at that pixel, turns it into a normal and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
 
 ## When something goes wrong
 

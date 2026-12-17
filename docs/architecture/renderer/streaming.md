@@ -130,7 +130,57 @@ The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipelin
 
 **Missing ground.** A sample with no data is uploaded as a height far below any real one. The vertex shader flags such a vertex, and the fragment shader discards every triangle that has one at a corner. Slopes beside missing ground are measured one-sided, as they are on a tile's edge.
 
-**Seams between levels.** Two neighbors of the same level share their edge samples exactly. A coarser neighbor has only every second one, and where the fine edge bends between them, a sliver of sky shows through. Each tile therefore hangs a **skirt** from its four edges: a wall four cells deep, colored like the edge above it. From above it is hidden behind the neighbor, and where there is a sliver it fills it with ground color. The skirt's vertices need no data: they are numbered after the grid's own, and the shader places each one under its edge sample.
+**Seams between levels.** Two neighbors of the same level share their edge samples exactly. A coarser neighbor has only every second one. Morphing, below, makes both draw the same edge. One thing is left: the fine tile has a vertex in the middle of each of the coarse tile's edge cells, and the rounding of two meshes that meet that way can leave a single pixel of sky. Each tile therefore hangs a **skirt** from its four edges: a wall four cells deep, colored like the edge above it. From above it is hidden behind the neighbor, and where there is a pixel of sky it fills it with ground color. The skirt's vertices need no data: they are numbered after the grid's own, and the shader places each one under its edge sample. The skirt also covers the larger gap beside a tile that is still on screen closer than its level allows, because its children have not arrived.
+
+## Changing level without a pop
+
+A coarse tile keeps every second sample of the tiles under it. When it is replaced by its four children, the samples in between come back, and on rough ground they sit meters off the line between their neighbors. Drawn as they are, the ground jumps in that one frame. [ADR 011](../../adr/011-level-of-detail-changes.md) records the method chosen against it and the ones turned down.
+
+**What is drawn at a point depends on the point's distance from the camera, and not on which tile draws it.** Near the camera that is the tile's own samples. Farther away it is the shape of the next coarser level, then the one after, changing smoothly from each to the next. A tile can work out any coarser level's shape from its own samples, because the coarser level's samples are among them. So a tile and the children that replace it draw the same ground at the moment of the swap, and so do two neighbors of different levels along their edge.
+
+Distance is counted in **bands**, per tile:
+
+```
+bands = distance / (spacing × full detail distance)
+full detail distance = (drawing height / (2 × tan(fovY / 2))) / MAX_CELL_PIXELS
+```
+
+Band 1 is where the tile's cells are exactly `MAX_CELL_PIXELS` wide, which is where selection starts to draw it. Band 2 is where its parent's are, band 4 its grandparent's. Selection and the shader are handed the same full detail distance (`fullDetailDistance` in `select.ts`), 309 m on a 512-pixel-high frame.
+
+| Bands | What is drawn |
+| --- | --- |
+| below 1.5 | The tile's own samples |
+| 1.5 to 2 | A straight-line mix of the tile's samples and the shape one level coarser, reaching the coarser shape at 2 |
+| 2 to 3 | The shape one level coarser |
+| 3 to 4 | A mix of one and two levels coarser |
+| and so on | Each doubling of distance moves one level up, over the second half of the band |
+
+A tile is 512 cells wide, and on that frame band 1 starts 309 cells away, so one tile often reaches across two or three bands. That is why the rule goes on past one level.
+
+**Heights, in the vertex shader** (`terrain.wgsl`). The shape one level coarser at a vertex is the flat triangle the coarser tile draws over it: the vertex's own height if it stands on a coarser sample, and otherwise a blend of the two or three coarser samples around it. Seven texture reads a vertex. No tile is rebuilt on the CPU and nothing extra is stored.
+
+**Slopes, in the fragment shader.** The light on a pixel comes from the slope of the ground under it. The slope follows the same rule as the height: the coarser tile's slopes at the three corners of its triangle, blended, and mixed with the next level's over the second half of the band. This used to be worked out per vertex. A coarser level's slopes come from samples that most of a fine tile's vertices do not stand on, and a frame has far fewer pixels than vertices, so it moved to the pixels.
+
+**Missing ground.** A triangle of the coarser level with a corner that has no data is left out by the coarser tile. The morphing tile leaves the same ground out from the moment it starts to change, so the edge of the data does not jump either.
+
+**Skirts.** A skirt is as deep as the level drawn at that spot needs: four cells of the tile's own up close, twice that one level up. Otherwise the wall at the edge of the built area would halve in one frame.
+
+**How much is left.** The render test finds four level changes, closes in on each to a tenth of a millimeter of camera travel, and compares the frame before with the frame after, 768 by 512 pixels. A pixel has changed clearly if a color channel moved by more than 8 of its 255 steps. The written threshold is **at most 0.2% of the pixels changed clearly, and at most 0.5 steps on average**.
+
+| Change | Pixels changed clearly, morphed | Without morphing | Average change, morphed | Without |
+| --- | ---: | ---: | ---: | ---: |
+| An 8 m tile to four 4 m tiles, from above | 0.07% | 5.73% | 0.23 steps | 2.54 |
+| The same tile, low over the ground, with the skirt at the edge of the area against the sky | 0.09% | 2.45% | 0.16 steps | 1.54 |
+| A 4 m tile to four 2 m tiles, low over the ground | 0.06% | 1.73% | 0.08 steps | 0.65 |
+| A 2 m tile to four 1 m tiles, opening angle | 0.05% | 1.57% | 0.09 steps | 0.93 |
+
+Along the edges between drawn tiles of different levels, the fine tile's edge is within 0.008 cells of its coarser neighbor's. Unmorphed it is up to 0.52 cells away, about a pixel.
+
+**What is left, and why.** The pixels that still change are of two kinds, and a third case is outside what morphing can do.
+
+- **A line along the new tiles' edges.** A tile has no samples beyond its edge, so slopes there are measured one-sided. The parent measured the same spot from both sides. It was there before as a faint line along every tile edge, and it belongs to shading from a normal texture ([issue 67](https://github.com/carsonbentley/facet/issues/67)).
+- **Contour lines flicker by a few steps.** A line is one pixel wide and its edge is worked out from how fast height changes between pixels. The rasterizer blends height across a large triangle and across four small ones with slightly different rounding.
+- **A tile that arrives late.** If the children load after the camera has come closer than band 1.5 of theirs, they are drawn with their own samples at once and the ground sharpens in one frame, as it does on first load. Morphing hides a swap made at the distance selection asks for. It cannot hide a download.
 
 ## Moving across the terrain
 
@@ -161,6 +211,10 @@ The camera orbits a target point, and panning slides that point over the ground 
 - A tile given up gets no answer from its worker, which goes on to the next. A tile already given up is never sent.
 - A camera that moves on while 1 m tiles are on their way gives up exactly those. Their places go to the new view in the same frame, none is counted as failed, and back at the first view they are fetched a second time and drawn. This runs with no network, so that the tiles can be held back.
 - No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
+- Every picture is checked against a second copy of the morphing rule, written for the test on the CPU (`test/morph.mjs`): depth against a ray cast of the morphed tiles, and color against the shading model with the morphed slope, which half the compared pixels match exactly and 95% to within one step.
+- Far ground is drawn in the morphed shape: the depth buffer is at least three times closer to a ray cast of the morphed tiles than to one of the tiles as decoded.
+- Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the skirt at the edge of the built area against the sky. Drawn without morphing, the same pairs differ by seven times the threshold or more, so the check is known to see a pop.
+- Along every edge between drawn tiles of different levels, the morphed fine edge lies on its coarser neighbor's ground to within a fortieth of a cell.
 
 `client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
 
@@ -171,7 +225,6 @@ Each check was made to fail once by breaking the line it guards.
 These remain in M3:
 
 - **Textures only for tiles that are drawn.** The coarse tiles above the drawn ones hold a texture they do not need ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
-- **Smooth changes of level.** A tile is swapped for its children in one frame, which can be seen as a pop.
-- **Normals that do not thin with the mesh.** Shading detail still follows the triangles. See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
+- **Normals that do not thin with the level.** Shading detail still follows the level drawn, and slopes on a tile's edge are one-sided ([issue 67](https://github.com/carsonbentley/facet/issues/67)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.

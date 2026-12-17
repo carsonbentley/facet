@@ -16,7 +16,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | 008 | Backcountry ranking | None; factors are shown as layers only | Decided | M9 |
 | [009](009-projection-and-grid.md) | Projection and grid | One local UTM 12N grid for all data | Accepted | M2 |
 | [010](010-tile-addressing-and-encoding.md) | Tile addressing and encoding | Quadtree pyramid of 513-sample heightmap tiles; 16-bit heights at a 2 cm step, three-neighbor predictor, brotli | Accepted | M2 |
-| 011 | Level-of-detail scheme | CDLOD with geomorphing, selection by screen-space error | Proposed | M3 |
+| [011](011-level-of-detail-changes.md) | Changing level of detail | Morph heights and slopes toward coarser levels by distance alone, in the shaders; selection by cell width on screen | Accepted | M3 |
 | 012 | Layer plug-in contract | Each layer declares its files, GPU resources and shader chunk | Proposed | M4 |
 | 013 | Run overlay technique | Rasterize runs into per-tile textures so lines follow the terrain at any detail level | Proposed | M5 |
 | 014 | Time model | Immutable snapshots keyed by UTC time, with one index file | Proposed | M6 |

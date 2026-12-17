@@ -107,11 +107,11 @@ If the manifest cannot be loaded, the page draws stand-in hills and its caption 
 
 A tile is a heightmap: a square grid of ground heights, stored as one 32-bit float per sample and laid out like the source rasters, with row 0 at the north edge. The mesh has no vertex buffer. Vertex `n` is heightmap sample `(n % size, n / size)`, so the vertex shader works out its own east and north position from its number and reads its height from the heightmap texture. Only an index buffer is uploaded, and since every tile of the pyramid is the same size, all of them share it.
 
-Where two neighboring tiles are drawn at different levels, the finer one has edge samples the coarser one lacks, and slivers of sky can show between them. Each tile hangs a short skirt from its edges to fill them. Ground with no data is not drawn at all.
+Far from the camera the vertex shader moves each height toward the shape of the next coarser level, by distance alone, so that a tile and the finer tiles that replace it draw the same ground at the moment they are swapped ([changing level without a pop](renderer/streaming.md#changing-level-without-a-pop)). Neighbors drawn at different levels draw the same edge for the same reason. Each tile also hangs a short skirt from its edges, which fills the odd pixel of sky that two meshes of different detail can leave between them. Ground with no data is not drawn at all.
 
 ### How the terrain is lit
 
-Light needs to know which way each bit of ground faces, and the heightmap already holds that. For every sample, the vertex shader reads the neighbors on either side and works out the gradient: how fast the ground rises toward the east and toward the north, in meters per meter. On the tile's edge, where a neighbor is missing, it measures over one step instead of two. The gradient is blended across each triangle, and the fragment shader turns it into a surface normal, `normalize(-rise east, -rise north, 1)`. No normals are stored or uploaded. The gradient is also the quantity the slope-angle layer needs at M4, so that layer can reuse it.
+Light needs to know which way each bit of ground faces, and the heightmap already holds that. For a sample, the neighbors on either side give the gradient: how fast the ground rises toward the east and toward the north, in meters per meter. On the tile's edge, where a neighbor is missing, it is measured over one step instead of two. For every pixel, the fragment shader works out the gradient at the three samples around it, blends them, and turns the result into a surface normal, `normalize(-rise east, -rise north, 1)`. Far from the camera it uses the samples of the coarser level drawn there. No normals are stored or uploaded. The gradient is also the quantity the slope-angle layer needs at M4, so that layer can reuse it.
 
 The shading model is small on purpose:
 
@@ -122,7 +122,7 @@ The shading model is small on purpose:
 
 The sun direction is a per-frame uniform next to the camera matrix. Today two sliders set it, and it starts in the north-west at 45 degrees, the convention for shaded relief on maps. At M7 the date and time set it, through the same uniform.
 
-Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And the normals follow the mesh, so where level of detail thins the mesh, shading detail thins with it. Moving normals to a per-tile texture would fix that. That choice belongs to M3.
+Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And the normals follow the level of detail, so where far ground is drawn from a coarser level, shading detail thins with it. Moving normals to a per-tile texture would fix that. That choice belongs to M3.
 
 Depth is a 32-bit float buffer used in reverse: 1 at the near plane, falling toward 0 with distance, with no far plane. Floats are most precise near 0 and perspective crowds depth values near the camera, and the two effects cancel. Precision stays even from a few meters out to the far side of the range, which a mountain scene needs.
 
