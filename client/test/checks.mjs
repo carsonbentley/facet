@@ -84,6 +84,35 @@ export function assertDepthMatchesRayCast(frame, heightmaps) {
   return { ground, sky };
 }
 
+/**
+ * How far the depth buffer is from a ray cast of the heightmaps, as a share
+ * of the depth, at each checked pixel that shows ground away from an edge.
+ * The depth check above allows for rounding at any distance. This measures
+ * how close the two really are, to tell one shape of the ground from another.
+ */
+export function depthErrors(frame, heightmaps) {
+  const expectedDepth = (x, y) => expectedDepthOf(heightmaps, frame, x, y);
+  const errors = [];
+  for (let row = SAMPLE_STEP / 2; row < frame.height; row += SAMPLE_STEP) {
+    for (let column = SAMPLE_STEP / 2; column < frame.width; column += SAMPLE_STEP) {
+      const expected = expectedDepth(column + 0.5, row + 0.5);
+      const around = [
+        expected,
+        expectedDepth(column, row),
+        expectedDepth(column + 1, row),
+        expectedDepth(column, row + 1),
+        expectedDepth(column + 1, row + 1),
+      ];
+      const farthest = Math.min(...around);
+      if (farthest === 0 || Math.max(...around) > farthest * (1 + MAX_SPREAD)) continue;
+      const drawn = depthAt(frame, column, row);
+      if (drawn === 0) continue;
+      errors.push(Math.abs(drawn - expected) / expected);
+    }
+  }
+  return errors;
+}
+
 /** Largest difference between the 8-bit channels of two colors. */
 export function colorDistance(a, b) {
   return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
@@ -92,13 +121,19 @@ export function colorDistance(a, b) {
 /**
  * Compares the color image with the shading model worked out on the CPU, on
  * the same grid of pixels as the depth check. The slope comes from the ray
- * cast's own triangle, not from the shader's arithmetic. Returns how far off
+ * cast's own triangle, not from the shader's arithmetic, unless `slopeAt`
+ * gives another for a heightmap and a point on it. Returns how far off
  * each compared pixel was, and what both sides said its brightness is.
  * `colorRange` holds the `minHeight` and `maxHeight` the ground color runs
  * between: the heightmap's own for one heightmap, and the whole pyramid's
  * for tiles drawn together.
  */
-export function compareShading(frame, heightmaps, colorRange = heightmaps[0]) {
+export function compareShading(
+  frame,
+  heightmaps,
+  colorRange = heightmaps[0],
+  slopeAt = (heightmap, point) => gradientAt(heightmap, point[0], point[1]),
+) {
   const errors = [];
   const drawnBrightness = [];
   const expectedBrightness = [];
@@ -137,7 +172,8 @@ export function compareShading(frame, heightmaps, colorRange = heightmaps[0]) {
       if (toContour < 2 * range + 0.5) continue;
 
       const [center] = hits;
-      const gradient = gradientAt(found[0].heightmap, center[0], center[1]);
+      const gradient = slopeAt(found[0].heightmap, center);
+      if (Number.isNaN(gradient[0] + gradient[1])) continue;
       const expected = shade(colorRange, center[2], gradient, frame.sunDirection);
       const drawn = pixelAt(frame, column, row).slice(0, 3);
       errors.push({ column, row, drawn, expected, off: colorDistance(drawn, expected) });

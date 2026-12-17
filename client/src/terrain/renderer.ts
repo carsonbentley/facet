@@ -12,6 +12,17 @@ export interface FrameView {
   viewProjection: Mat4;
   /** Unit vector from the ground toward the sun, in world space. */
   sunDirection: readonly [number, number, number];
+  /**
+   * Draws ground far from the camera in the shape of coarser levels, so
+   * that swapping a tile for finer or coarser ones changes nothing on
+   * screen. Left out, every tile is drawn with its own samples as they are.
+   */
+  morph?: {
+    /** The camera position in world meters. */
+    eye: readonly [number, number, number];
+    /** How far away a 1 m cell is as wide on screen as selection allows. See `fullDetailDistance`. */
+    fullDetailDistance: number;
+  };
 }
 
 /** How one tile is drawn, beyond its heights. */
@@ -47,9 +58,12 @@ export interface TerrainRenderer {
 }
 
 /** Bytes in the per-frame uniform block. See `Frame` in terrain.wgsl. */
-const FRAME_UNIFORM_SIZE = 80;
+const FRAME_UNIFORM_SIZE = 96;
 /** Where the sun direction starts in that block, after the mat4x4f. */
 const SUN_DIRECTION_OFFSET = 64;
+/** Where the camera position starts. The distance that follows it fills the vec3f's padding. */
+const EYE_OFFSET = 80;
+const INVERSE_FULL_DETAIL_DISTANCE_OFFSET = 92;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
 const TILE_UNIFORM_SIZE = 32;
 /**
@@ -252,6 +266,11 @@ export function createTerrainRenderer(
     render(target, view, tiles) {
       frameData.set(view.viewProjection, 0);
       frameData.set(view.sunDirection, SUN_DIRECTION_OFFSET / Float32Array.BYTES_PER_ELEMENT);
+      frameData.set(view.morph?.eye ?? [0, 0, 0], EYE_OFFSET / Float32Array.BYTES_PER_ELEMENT);
+      // 0 puts every point at no distance at all, where nothing is morphed.
+      frameData[INVERSE_FULL_DETAIL_DISTANCE_OFFSET / Float32Array.BYTES_PER_ELEMENT] = view.morph
+        ? 1 / view.morph.fullDetailDistance
+        : 0;
       device.queue.writeBuffer(frameUniforms, 0, frameData);
 
       const encoder = device.createCommandEncoder({ label: "frame" });
