@@ -23,6 +23,7 @@ import {
   type DeviceHints,
 } from "../src/terrain/budget";
 import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
+import { decodeTile, unwrapTile } from "../src/terrain/fht1";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
 import {
   createTerrainRenderer,
@@ -33,6 +34,7 @@ import {
   createPyramid,
   loadPyramid,
   loadPyramidTile,
+  placeTile,
   tileKey,
   type Pyramid,
   type PyramidManifest,
@@ -926,6 +928,132 @@ export async function moveWhileLoading(
     memoryTiles: back.memory.tiles,
     live: [...live],
   };
+}
+
+export interface PanOptions {
+  /** Where tiles are fetched and decoded: on the page's thread, as before the workers, or in them. */
+  loader: "page" | "worker";
+  width: number;
+  height: number;
+  /** The cameras the pan starts and ends at. Left-out fields are the opening view's. */
+  from: Partial<OrbitCamera>;
+  to: Partial<OrbitCamera>;
+  /** Frames the pan takes. The camera moves the same distance in each. */
+  frames: number;
+  /** Added to every tile's URL, so that no run is served from an earlier run's cache. */
+  run: string;
+}
+
+/** What each frame of the pan took. */
+export interface PanPass {
+  /** Milliseconds from each frame's start to the next one's. */
+  intervals: number[];
+  /** Milliseconds the page's thread spent on tiles in each frame: decoding and uploading. */
+  tileWork: number[];
+  /** Milliseconds each frame spent choosing its tiles. */
+  selectWork: number[];
+  /** Tiles that arrived in each frame. */
+  arrivals: number[];
+}
+
+export interface PanLog extends PanPass {
+  /** Milliseconds on the page's thread for each tile: the FHT1 decode (page loader only) and the upload. */
+  decode: number[];
+  upload: number[];
+  /** Tiles asked for, tiles that had arrived when the pan ended, and tiles given up on the way. */
+  fetched: number;
+  arrived: number;
+  givenUp: number;
+}
+
+/**
+ * Pans a camera across a pyramid one frame of the browser at a time and
+ * times it. Tiles go through the app's stream and are uploaded by the
+ * app's renderer, but no frame is drawn: the software GPU of the test
+ * browser would take longer over the triangles than everything measured
+ * here. What is timed is the work streaming puts on the page's thread.
+ */
+export async function timePan(name: string, options: PanOptions): Promise<PanLog> {
+  const real = await getPyramid(name);
+  const pyramid: Pyramid = { ...real, url: (id) => `${real.url(id)}?run=${options.run}` };
+  const renderer = await getRenderer(await getDevice());
+  const decode: number[] = [];
+  const upload: number[] = [];
+  let work = 0;
+  let arrived = 0;
+  let fetched = 0;
+  let givenUp = 0;
+  const timed = <T>(into: number[], task: () => T): T => {
+    const start = performance.now();
+    const result = task();
+    const took = performance.now() - start;
+    into.push(took);
+    work += took;
+    return result;
+  };
+  const timedRenderer: TerrainRenderer = {
+    render() {},
+    createTile(heightmap, tileOptions) {
+      arrived++;
+      return timed(upload, () => renderer.createTile(heightmap, tileOptions));
+    },
+  };
+  // The steps of the app's page loader, with the decode timed.
+  const onPage: TileLoader = async (from, id, signal) => {
+    const response = await fetch(from.url(id), { signal });
+    const bytes = await unwrapTile(await response.arrayBuffer());
+    return placeTile(
+      from,
+      id,
+      timed(decode, () => decodeTile(bytes)),
+    );
+  };
+  const inWorker = createDecodePool();
+  const load = options.loader === "page" ? onPage : inWorker;
+  const stream = createStreamedTerrain(pyramid, timedRenderer, () => {}, {
+    load: (from, id, signal) => {
+      fetched++;
+      signal?.addEventListener("abort", () => givenUp++);
+      return load(from, id, signal);
+    },
+  });
+
+  const start = { ...defaultViewOf(pyramid.extent), ...options.from };
+  const end = { ...start, ...options.to };
+  const cameraAt = (t: number): OrbitCamera => ({
+    ...start,
+    target: start.target.map(
+      (value, axis) => value + t * ((end.target[axis] as number) - value),
+    ) as [number, number, number],
+  });
+  const viewOf = (camera: OrbitCamera) => ({
+    eye: cameraPosition(camera),
+    viewProjection: viewProjection(camera, options.width / options.height),
+    pixelsPerRadian: options.height / (2 * Math.tan(camera.fovY / 2)),
+  });
+  const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+
+  const pass = async (): Promise<PanPass> => {
+    const log: PanPass = { intervals: [], tileWork: [], selectWork: [], arrivals: [] };
+    await nextFrame();
+    let last = performance.now();
+    for (let frame = 0; frame < options.frames; frame++) {
+      work = 0;
+      const arrivedBefore = arrived;
+      const selectStart = performance.now();
+      stream.frame(viewOf(cameraAt(frame / (options.frames - 1))));
+      log.selectWork.push(performance.now() - selectStart);
+      await nextFrame();
+      const now = performance.now();
+      log.intervals.push(now - last);
+      last = now;
+      log.tileWork.push(work);
+      log.arrivals.push(arrived - arrivedBefore);
+    }
+    return log;
+  };
+
+  return { ...(await pass()), decode, upload, fetched, arrived, givenUp };
 }
 
 // The camera.
