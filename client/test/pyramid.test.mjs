@@ -1245,7 +1245,7 @@ test("a flight across the whole range holds no more than the budget, or than one
 });
 
 test("a budget smaller than a view with all its textures still holds, by freeing the ones not drawn", async () => {
-  // Skimming the ground on the laptop screen: 311 MB with textures on every tile, 235 MB without the idle ones.
+  // Skimming the ground on the laptop screen: 327 MB with textures on every tile, 240 MB without the idle ones.
   const [width, height] = SCREENS.laptop;
   const budget = 256 * 2 ** 20;
   for (const roundsPerStep of [0, 1]) {
@@ -1295,4 +1295,113 @@ test("flying out and back fetches the ground behind again, and no more than that
   // Six kilometers back, about what the budget keeps behind this view.
   const afterTurn = outAndBack.steps[turn + 12];
   assert.equal(afterTurn.dropped, atTurn.dropped, "tiles were dropped just after turning back");
+});
+
+// Tiles asked for before they are on screen (issue 86).
+
+const BIG_SCREEN = [1920, 1080];
+/** A camera 400 m from a spot of the test area, looking down on it. */
+const closeOver = (x, y, { elevation = 60, azimuth = 0 } = {}) => ({
+  target: [x, y, 2900],
+  distance: 400,
+  elevation: elevation * DEGREES,
+  azimuth: azimuth * DEGREES,
+});
+
+test("tiles just off screen are asked for too, after the ones the view needs, and change nothing on screen", async () => {
+  const fetchOrder = (margin) =>
+    callProbe(
+      harness.page,
+      "fetchOrder",
+      NAME,
+      { ...closeOver(0, 0), distance: 800 },
+      ...BIG_SCREEN,
+      margin,
+    );
+  const ahead = await fetchOrder(undefined);
+  const onScreenOnly = await fetchOrder(0);
+  assert.deepEqual(ahead.drawn, onScreenOnly.drawn);
+
+  const needed = new Set(onScreenOnly.started.map(({ key }) => key));
+  const keys = ahead.started.map(({ key }) => key);
+  assert.equal(new Set(keys).size, keys.length, "a tile was asked for twice");
+  for (const key of needed) assert.ok(keys.includes(key), `${key} was not asked for`);
+  const extra = keys.filter((key) => !needed.has(key));
+  assert.ok(extra.length >= 4, `only ${extra.length} tiles were asked for ahead`);
+  // A margin is a ring around the view, not another view: fewer tiles than the view itself.
+  assert.ok(extra.length < needed.size, `${extra.length} tiles ahead of a view of ${needed.size}`);
+  for (const key of extra) assert.ok(!ahead.drawn.includes(key), `${key} is drawn`);
+  // They are in use, or the budget could drop them before they are seen.
+  assert.equal(ahead.inUse, onScreenOnly.inUse + extra.length);
+
+  // Among tiles started from the same frame's list, the needed come first.
+  let mixed = 0;
+  for (const frame of new Set(ahead.started.map((start) => start.frame))) {
+    const kinds = ahead.started
+      .filter((start) => start.frame === frame)
+      .map(({ key }) => needed.has(key));
+    if (kinds.includes(true) && kinds.includes(false)) mixed++;
+    assert.ok(
+      kinds.lastIndexOf(true) < (kinds.indexOf(false) + 1 || Infinity),
+      `in frame ${frame} a tile off screen was started before one the view needed`,
+    );
+  }
+  assert.ok(mixed > 0, "no round had tiles of both kinds, so the order was not tested");
+});
+
+test("a pan brings no coarser tile back over sharp ground, and no tile on screen late", async () => {
+  /** Corner to corner over the test area, 4.5 km at 150 m a second. */
+  const pan = (angles) => {
+    const frames = Math.round((4534 / 150) * 60);
+    return Array.from({ length: frames }, (_, frame) => {
+      const t = frame / (frames - 1);
+      return closeOver(-1700 + 3400 * t, 1500 - 3000 * t, angles);
+    });
+  };
+  const fly = (path, delayMs, aheadMargin) =>
+    callProbe(harness.page, "lateSwaps", NAME, {
+      width: BIG_SCREEN[0],
+      height: BIG_SCREEN[1],
+      path,
+      delayMs,
+      fromEmpty: false,
+      aheadMargin,
+    });
+  const late = (log) => log.swaps.filter((bands) => bands < 1.5).length;
+  // Each pan caught a different fault while this was built: the margin
+  // itself, a large tile past a corner of the turned view that was taken
+  // to be on screen, and a tile at the edge of the built area that was
+  // drawn after the last of its children had left.
+  const pans = {
+    "looking north": pan(),
+    "turned 45 degrees": pan({ azimuth: 45 }),
+    "looking along the ground": pan({ elevation: 25 }),
+  };
+  for (const [name, path] of Object.entries(pans)) {
+    for (const delayMs of [80, 200]) {
+      const log = await fly(path, delayMs);
+      assert.deepEqual(log.putBack, [], `${name}, ${delayMs} ms a tile`);
+      assert.equal(late(log), 0, `${name}, ${delayMs} ms a tile`);
+      assert.equal(log.givenUp, 0, `${name}, ${delayMs} ms a tile`);
+    }
+  }
+  // The check sees the fault: asked for only once on screen, the same pan puts tiles back.
+  const before = await fly(pans["looking north"], 200, 0);
+  assert.ok(before.putBack.length >= 10, `${before.putBack.length} tiles put back`);
+  assert.ok(late(before) >= 50, `${late(before)} late tiles`);
+});
+
+test("a box taken to be off screen never has a point in view, and few boxes out of view are taken to be on screen", async () => {
+  const count = 20_000;
+  for (const margin of [0, 0.25]) {
+    const trial = await callProbe(harness.page, "offScreenTrial", count, margin, ...BIG_SCREEN);
+    // A box ruled out with a point in view would be a hole in the ground.
+    assert.equal(trial.wrong, 0, `margin ${margin}`);
+    assert.ok(trial.inView > count / 4 && trial.ruledOut > count / 2, JSON.stringify(trial));
+    // What is left is neither seen at one of the points tried nor ruled
+    // out. By the view's edges alone that is 3% of the boxes: the large
+    // ones past a corner of the screen. With the other directions, 0.5%.
+    const undecided = count - trial.inView - trial.ruledOut;
+    assert.ok(undecided < count / 100, `margin ${margin}: ${undecided} boxes undecided`);
+  }
 });
