@@ -39,7 +39,7 @@ If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is dra
 
 ## Streaming
 
-`stream.ts` asks for the tiles a view lacks and the ones just beyond its edges, six at a time, and keeps what it has loaded inside a [memory budget](#the-memory-budget). The fetching and decoding happen [off the page's thread](#off-the-pages-thread).
+`stream.ts` asks for the tiles a view lacks, the ones just beyond its edges and the ones [where the camera is going](#asked-for-where-the-camera-will-be), six at a time, and keeps what it has loaded inside a [memory budget](#the-memory-budget). The fetching and decoding happen [off the page's thread](#off-the-pages-thread).
 
 **A tile is replaced by its children only when every child the view can see is loaded.** Until then the tile itself stays on screen. This one rule gives three things:
 
@@ -78,7 +78,7 @@ A tile in the ring is in use like any other the view asks about, so the budget d
 | | 200 ms | 13 (75) | 17 (81) | 11 (53) | 0 (10) | 0 (2) |
 | | 500 ms | 6 (34) | 7 (40) | 8 (40) | 11 (47) | 7 (38) |
 
-0.15 is enough for an ordinary pan at 200 ms a tile, which is what the issue asked for. 0.25 also holds at 500 ms a tile and for a pan six times as fast at 200 ms, and costs little more memory. Nothing short of a much wider ring helps the last row: at 900 m a second the ground crosses the whole screen in under a second, and a tile half a second on its way is passed before it lands. Those are eased in, as before.
+The table is of tiles asked for only where the camera is, as they were when the margin was chosen. 0.15 is enough for an ordinary pan at 200 ms a tile, which is what the issue asked for. 0.25 also holds at 500 ms a tile and for a pan six times as fast at 200 ms, and costs little more memory. No ring of one width helps the last row: at 900 m a second the ground crosses the whole screen in under a second, and a tile half a second on its way is passed before it lands. That row is what [the next section](#asked-for-where-the-camera-will-be) is about.
 
 **The ring also puts the swap on time.** Without it nearly every finer tile of a pan went on screen late, closer than band 1.5 of its own. With it none does in an ordinary pan: its levels change in the ring, before they are seen.
 
@@ -90,6 +90,55 @@ A tile in the ring is in use like any other the view asks about, so the budget d
 - **A large tile past a corner of a turned view.** The 4 km tile beside the one under the camera was taken to be on screen when it was not, its unloaded child was waited for, and the 8 km tile above both went back over the whole screen. The test for off screen now also tries the directions square to a box's edges and the view's corner rays, which together with the view's edges and the box's faces are all a box and a view can be told apart by. Of 20,000 made-up boxes around made-up cameras, 3.4% were neither in view nor ruled out by the edges alone, and 0.5% are now.
 
 The corner of the page says what is on screen: how many tiles, the range of sample spacings, how many tiles are still on their way, and how many tiles and megabytes are held against the budget.
+
+## Asked for where the camera will be
+
+The ring is the same width whatever the camera does. A pan that covers more ground than that in the time a tile takes reaches its tiles before they do, and a coarser tile goes back over sharp ground: 11 times in the bench's pan at 900 m a second with half a second a tile ([issue 89](https://github.com/carsonbentley/facet/issues/89)). Nearly every tile that pan asked for was passed before it landed, and 46 of 76 fetches were given up.
+
+**Selection is now told how far the camera will have moved by the time a tile asked for now arrives**, and asks for the ground the view passes over on its way there (`lead` in `select.ts`). It is the ring's rule carried along the camera's way:
+
+- **Off screen is asked of the whole way.** A tile is out of reach only if it is beyond the same edge of the widened view from where the camera is and from where it will be. Then it is from everywhere between.
+- **The level is the one the camera will need when it is closest.** A tile's distance is the least from five places along the way. A drawn tile the camera is coming closer to has its children asked for while it is still fine enough itself.
+- **What is drawn does not change.** A tile on screen is drawn for where the camera is. The lead only adds to what is asked for, after the tiles the view needs now.
+
+**How far** is the camera's speed times how long tiles are taking, both measured by the stream (`leadOf` in `stream.ts`):
+
+- **Speed** is the eye's move over the views of the last 150 ms. That takes in the frames drawn for a tile that arrived, in which the camera has not moved, and ends 150 ms after a pan stops.
+- **Only a move without a turn counts.** If any of those views is turned differently, there is no lead: where an orbiting view will be is not its eye's move carried on. A zoom is a move without a turn, and is led like a pan.
+- **How long a tile takes** is the slowest of the last eight, from asking to having it. So the lead is nothing on a connection that keeps up, and grows with the delay.
+- **Times 1.5** (`LEAD_SLACK`), because a tile also waits its turn behind the six being fetched. Chosen from the table below.
+- **Never more than a second of the camera's move**, and for a camera coming down never more than half the way to the nearest ground on screen: a zoom slows as it closes in, and its speed carried on would put the camera under the ground.
+
+**What it does.** `client/bench/late.mjs` again, each move with the lead and, in brackets, with tiles asked for only where the camera is. The first number is how many times a coarser tile went back over finer ones, the second how many finer tiles went on screen late.
+
+| Move, 400 m from the ground | Tile delay | Put back | Late | Fetched | Given up |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pan at 900 m a second | 200 ms | 0 (0) | 0 (10) | 58 (57) | 1 (2) |
+| | 500 ms | 0 (11) | 14 (47) | 57 (76) | 6 (46) |
+| The same, camera turned 45 degrees | 200 ms | 0 (15) | 5 (56) | 38 (40) | 0 (2) |
+| | 500 ms | 2 (5) | 18 (41) | 38 (44) | 0 (6) |
+| The same, back the other way | 80 ms | 1 (10) | 18 (53) | 60 (61) | 1 (2) |
+| | 200 ms | 2 (14) | 20 (65) | 61 (61) | 1 (5) |
+| | 500 ms | 2 (4) | 30 (33) | 57 (49) | 8 (15) |
+| Pan at 450 m a second | 500 ms | 0 (1) | 2 (17) | 58 (57) | 1 (3) |
+| Pan at 150 m a second, any of the three ways | 80 to 500 ms | 0 (0) | 0 (0 to 3) | the same, but 40 (35) along the ground at 500 ms | 0 to 5 (0 to 1) |
+| Zoom in, halving each second | 200 ms | 0 (0) | 0 (2) | 55 (47) | 3 (2) |
+| | 500 ms | 0 (0) | 13 (12) | 46 (36) | 9 (1) |
+| Zoom in, halving each quarter second | 80 ms | 0 (0) | 8 (12) | 56 (45) | 11 (4) |
+
+- **The issue's pan puts nothing back** at 200 ms and at 500 ms, and brings a third as many tiles on screen late. It also fetches fewer tiles, because it no longer asks for ones it will have passed.
+- **The pan back the other way was worse than the issue knew.** The camera looks north, so that pan brings ground in at the far edge of the screen, where the ring is thinnest in time: it put a tile back ten times even at 80 ms a tile. With the lead, what is left is in the pan's first half second in all but one case. The bench's pan starts at full speed from rest, and no rule can ask for a tile before the camera has moved.
+- **A lead of 1 times the delay** left 3 put back and 22 late in the issue's pan at 500 ms. 2 times gave 0 and 13, against 0 and 14 for 1.5, for more tiles held.
+- **A zoom gains little and wastes a little.** It is on time on a good connection already. Led, a fast zoom fetches up to 11 tiles it then gives up, because a zoom that slows does not arrive where its speed pointed.
+- **What is still late** at half a second a tile is at the limit of six fetches at a time: they bring twelve tiles a second, and the pan needs eleven.
+
+**What it costs in memory, and the guard.** The tiles on the way are in use, so the budget cannot drop them. The [budget](#the-memory-budget) flights are flown with no lead, as before. A flight made to be the worst for it, over the shoulder from 6 km at 13.5 km a second across the range's corner with a second a tile, has 262 tiles in use in one view on the laptop screen against 126 with no lead, and 350 against 107 on the phone screen.
+
+So the lead is shortened as a view fills its budget. While the view's tiles take more than 85% of the budget the lead loses a twentieth of its full length each frame, while they take less than 70% it gains a hundredth, and between the two it stays, which is where it settles. With that the same flight needs 211 MB of the laptop's 512 and 235 MB of the phone's 256, and fetches 474 and 888 tiles against 376 and 596 with no lead. A phone's low views fill most of its budget by themselves ([issue 74](https://github.com/carsonbentley/facet/issues/74)), so a phone is led only where it looks down. A first guard, which set the lead anew each frame by the memory in use, let tiles go that it asked for again a moment later, after they had been dropped: one flight fetched 17,393 tiles in place of 682.
+
+**What it costs in time.** Choosing tiles took 3.1 ms in the worst frame of the pan below and 2.9 ms without the lead, in the same hour on the same machine, which is inside what that number moves by from run to run.
+
+**Not seen on a real connection.** The delays are the bench's, a fixed time for every tile. How well the slowest of eight stands for a real connection's next tile is still to be seen ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 
 ## Off the page's thread
 
@@ -381,12 +430,12 @@ Finer tiles that go on screen with the camera already closer than band 1.5 of th
 | Camera | 80 ms a tile | 200 ms a tile | 500 ms a tile |
 | --- | ---: | ---: | ---: |
 | The page opens, camera at rest | 8 of 14 late | 8 of 14 | 8 of 14 |
-| Zoom in from 6 km to 300 m, the distance halving each second | 0 of 43 | 2 of 39 | 12 of 24 |
-| The same zoom four times as fast | 12 of 33 | 16 of 16 | 9 of 9 |
+| Zoom in from 6 km to 300 m, the distance halving each second | 0 of 43 | 0 of 42 | 13 of 28 |
+| The same zoom four times as fast | 8 of 32 | 15 of 16 | 11 of 11 |
 | Pan at 150 m a second, 400 m from the ground | none swapped in view | none | none |
-| Pan at 900 m a second | none | 10 of 11 | 47 of 47 |
+| Pan at 900 m a second | none | none | 14 of 14 |
 
-The pans are as they are now, with tiles [asked for ahead](#asked-for-ahead). Before that, when a tile was asked for only once it was on screen, the slow pan was late for 76 of 80 tiles at 80 ms and the fast one for 82 of 87, and that is the table ADR 021 was decided on.
+The moves are as they are now, with tiles [asked for ahead](#asked-for-ahead) and [where the camera will be](#asked-for-where-the-camera-will-be). Before either, when a tile was asked for only once it was on screen, the slow pan was late for 76 of 80 tiles at 80 ms and the fast one for 82 of 87, and that is the table ADR 021 was decided on.
 
 The delay is the one thing assumed. Twenty-four 1 m tiles fetched from GitHub Pages over one open connection took 20 to 170 ms each, 70 ms in the middle, from a data center. That is the 80 ms column with the decode. 200 ms and 500 ms stand for a home connection and a phone, and are guesses. The clock in the bench is counted, not real, so the table is the same on every run. The full results are in `client/bench/results/late-swaps.json`.
 
@@ -394,7 +443,7 @@ Three things follow:
 
 - **An ordinary zoom on a good connection is on time**, as ADR 011 expected: the morphing half of a band is a quarter of the distance wide, and a tile takes less time than that to arrive.
 - **Opening the page is always late**, whatever the connection. The camera is at rest where it means to be, and every level but the coarsest arrives after it.
-- **A pan was late nearly every time, and not because of the network.** A tile was asked for only once it was on screen, and ground that scrolls in at the edge of a close view is already nearer than band 1.5. Worse, the unloaded tile put its parent back on screen over the three tiles beside it, 20 times in that pan at any speed and delay. Asking for tiles a little before they are on screen cured both for an ordinary pan. A fast pan on a slow connection is still late.
+- **A pan was late nearly every time, and not because of the network.** A tile was asked for only once it was on screen, and ground that scrolls in at the edge of a close view is already nearer than band 1.5. Worse, the unloaded tile put its parent back on screen over the three tiles beside it, 20 times in that pan at any speed and delay. Asking for tiles a little before they are on screen cured both for an ordinary pan, and asking for them where the camera will be cured most of it for a fast one. A fast pan with half a second a tile is still late for some.
 
 So late tiles are common, and fetching earlier cannot help the page opening, a fast zoom or a pan faster than its tiles. They are eased in.
 
@@ -425,7 +474,7 @@ All three are inside the threshold of an ordinary change of level, 0.1%. Before 
 
 **What easing does not do.**
 
-- **It does not ease a tile going coarse.** When a coarser tile is put back over finer ones the camera is still close to, the ground goes coarse in one frame. Only the way back is eased. Since tiles are asked for ahead that happens only where a pan outruns its tiles: 11 times in the bench's pan at 900 m a second with half a second a tile, and not at all at 200 ms.
+- **It does not ease a tile going coarse.** When a coarser tile is put back over finer ones the camera is still close to, the ground goes coarse in one frame. Only the way back is eased. Since tiles are asked for where the camera will be, that happens only where a fast pan starts from rest or outruns six fetches at a time: twice in the bench's pans at 900 m a second, where it was up to 15 times.
 - **It has not been seen.** The test browser cannot show the page ([issue 76](https://github.com/carsonbentley/facet/issues/76)), so whether a quarter second looks right on a real screen is still to be judged by eye.
 
 ## Moving across the terrain
@@ -480,7 +529,11 @@ The camera orbits a target point, and panning slides that point over the ground 
 - A coarser tile put back over finer ones in the same instant takes what they had left beyond its own level, and the first tile of a visit starts at 0.
 - A view asks for the tiles just off screen as well: the same tiles are drawn as without them, none of the extra ones is drawn, each is in use, and among the tiles started from one frame's list the ones the view needs come first. Fetched in the other order, the test fails.
 - A 4.5 km pan at 150 m a second, with every tile 80 ms and then 200 ms on its way, puts no coarser tile back over finer ones, brings no finer tile on screen late and gives no tile up. It is flown three ways: looking north, turned 45 degrees and looking along the ground. The same pan with tiles asked for only once on screen puts a coarser tile back ten times or more. The turned pan fails without the wider test for off screen, and the low one fails if a tile with no child on screen is drawn.
-- Of 20,000 made-up boxes around made-up cameras, none that is taken to be off screen has a point in view, with and without the margin, and fewer than 1% are neither. With the corner rays pointing the wrong way nearly every box in view is ruled out, so the check is known to see a hole.
+- A 4.5 km pan at 900 m a second puts no coarser tile back at 200 ms or at 500 ms a tile, brings fewer than half as many tiles on screen late as with no lead and gives up fewer than a quarter as many. Back the other way at 80 ms it puts back one at most, in its first frames, and turned 45 degrees at 200 ms none. With no lead each of the three puts back eight or more.
+- For six views, each with the move its camera is about to make, the lead leaves the drawn tiles as they are, and every tile drawn once the camera has moved was asked about before it did. Without the lead some were not. With the distance taken from where the camera is, or with nothing asked for under a drawn tile, the two zooms fail.
+- A camera turning about a spot fetches and draws exactly what it does with no lead.
+- The flight that asks for the most on its way, over the whole range's manifest at both screen sizes, has 20 or more tiles in use beyond the same flight with no lead, needs no more than the budget and fetches less than twice as much. With the lead never shortened, or cut off at once and given back at once, the test fails.
+- Of 20,000 made-up boxes around made-up cameras, none that is taken to be off screen has a point in view, with and without the margin, and fewer than 1% are neither. With the corner rays pointing the wrong way nearly every box in view is ruled out, so the check is known to see a hole. The same holds with each camera on a made-up way, where a box counts as in view if any of nine places along the way has a point of it in view.
 
 `client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
 
