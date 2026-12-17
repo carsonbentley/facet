@@ -176,7 +176,7 @@ The overlap test above missed this because none of that ground overlaps another 
 ## What is not done here
 
 - **Publishing.** The tiles are on the build machine. Putting them on Cloudflare R2 and pointing the client at them is issue #48.
-- **The 8 square kilometers flown over late snow** are found and mapped ([flight dates](terrain-flight-dates.md)) and left as they are. No other survey covers them. Marking or correcting them is issue #71.
+- **The 8 square kilometers flown over late snow** are found and mapped ([flight dates](terrain-flight-dates.md)) and are still in these tiles. Older surveys that Utah publishes cover 4.6 of them, and 3.7 can be replaced ([older surveys under the snow](terrain-snow-sources.md)). The next build does that; it is the second half of issue #71.
 - **Filling the gap.** One rectangle of valley floor near Draper has no data. It is far from any ski terrain. The choices are to leave it, or to fill it from the national 10 m model and say so in the manifest.
 - **The 22 cm offset** between the 2020 statewide and 2023 Salt Lake County surveys is measured and left alone. ADR 005 says seams are smoothed only if they show. Whether this one shows in shaded relief has to be looked at on the real page once the tiles are published.
 

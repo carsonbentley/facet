@@ -18,7 +18,7 @@ The ground the 2020 survey supplies, tinted by when it was first flown: blue fro
 - **Snowbasin is the one resort touched.** Mount Ogden was flown on May 31, with about 0.9 square kilometers of snow left on its north and east side.
 - **Where the snow could be measured it was thin, with drifts.** Two snowy slopes were flown on June 3 and again in July. At the median the June surface stood 9 and 24 cm above the July ground. A fifth to a third of each slope stood more than 0.5 m above it, and 1 to 3% more than 2 m.
 
-So the high ground the [issue](https://github.com/carsonbentley/facet/issues/69) worried about is bare. The snow is lower and further north than expected, it is small, and it is now mapped. What to do about those 8 square kilometers is issue #71.
+So the high ground the [issue](https://github.com/carsonbentley/facet/issues/69) worried about is bare. The snow is lower and further north than expected, it is small, and it is now mapped. What to do about those 8 square kilometers is issue #71: [older surveys under the snow](terrain-snow-sources.md) finds bare-ground surveys for 3.7 of them and marks the rest.
 
 ## How the flights were dated
 
@@ -153,7 +153,7 @@ The stations give the scale for the earlier days: Snowbird's shaded site at 2,79
 - **Twenty meters is coarse.** A pixel half covered in snow may count either way. Thin strips along a ridge, which is where cornice remnants lie, are undercounted.
 - **A scene is not the flight day.** The scenes are up to four days from the flights of the first week, and the snow line was moving. That is the reason for the range of 3 to 9.
 - **Outlines are drawn a little wide.** A swath's outline can reach past its last points, so the edge of a flight day on the map is good to a few hundred meters, not to a meter.
-- **Depth was measured in two places only.** Both are in Mill Creek, flown on June 3. There is no direct measurement for May 29 to June 2 or for the crest north of City Creek.
+- **Depth was measured in two places only.** Both are in Mill Creek, flown on June 3. For May 29 to June 2 and the crest north of City Creek, the depth has since been measured against older surveys: about 30 to 55 cm at the median ([older surveys under the snow](terrain-snow-sources.md#how-they-were-measured)).
 
 ## Run it again
 

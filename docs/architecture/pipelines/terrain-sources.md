@@ -71,7 +71,7 @@ Snow and seams were answered for the whole box by the [whole-box build](terrain-
 
 - **Snow.** A flight over snow measures the snow, not the ground. The flight windows above are for whole projects, so they cannot say when a given hillside was flown. Two are a concern: the 2020 statewide survey began on April 27, when the high ground still holds snow, and it supplies 39% of the box; and the 2013 to 2014 surveys ran through winter, though over low ground. Where a suspect project overlaps a summer one, the mosaic stage should compare them and report the difference.
 - **Seams.** Fifteen projects mean many joins. ADR 005 accepts a step of a few centimeters to decimeters at a seam, but it has to be measured and reported, not assumed.
-- **UGRC.** ADR 005 names Utah's own lidar products as the second source. This survey did not read them, because 3DEP alone covers the box. Several of the projects above are the same flights UGRC distributes, some at 0.5 m. They are worth a look only for the named gap or if a seam or snow problem needs a better source.
+- **UGRC.** ADR 005 names Utah's own lidar products as the second source. This survey did not read them, because 3DEP alone covers the box. Several of the projects above are the same flights UGRC distributes, some at 0.5 m. They are worth a look only for the named gap or if a seam or snow problem needs a better source. The snow problem did: two state surveys that USGS has no 1 m files for, from 2006 and 2011, cover ground the 2020 survey flew over snow ([older surveys under the snow](terrain-snow-sources.md)).
 - **Datums.** Some files are tagged NAD83 and some NAD83(2011). The difference is centimeters and is handled in the mosaic stage, as ADR 009 says.
 
 ## Run it again
