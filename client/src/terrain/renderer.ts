@@ -43,17 +43,43 @@ export interface TileOptions {
   skirt?: number;
 }
 
-/** A tile's heights on the GPU, ready to draw. */
+/**
+ * A tile the renderer can draw. Its textures and uniform block are made
+ * when it is first drawn, not when it is created, because a view holds
+ * many tiles it is not drawing: the coarser tiles above the drawn ones.
+ */
 export interface TerrainTile {
   readonly heightmap: Heightmap;
-  /** Bytes the tile holds on the GPU: its heightmap texture, its normal texture and its uniform block. */
+  /**
+   * Bytes the tile holds on the GPU now: its heightmap texture, its normal
+   * texture and its uniform block. 0 before it is first drawn and after
+   * `release`.
+   */
   readonly gpuBytes: number;
-  /** Frees the tile's texture and buffer. It must not be drawn again. */
+  /**
+   * Puts the tile's textures on the GPU if they are not there. `render`
+   * does this for every tile it is given. Whoever counts memory calls it
+   * first, to count the tile as it will be drawn.
+   */
+  upload(): void;
+  /**
+   * Frees GPU memory of a tile that is not being drawn, and keeps its
+   * heights on the CPU. The tile can be drawn again, and `upload` then
+   * makes again what was freed.
+   *
+   * "heights" frees the heightmap texture, which is a copy of the heights
+   * the tile keeps anyway, so it costs one texture write to bring back.
+   * "all" frees the normal texture as well, and normals not yet uploaded.
+   * Bringing those back means working them out again from the heights,
+   * about 3 ms on the page's thread.
+   */
+  release(what: "heights" | "all"): void;
+  /** Frees everything. The tile must not be drawn again. */
   destroy(): void;
 }
 
 export interface TerrainRenderer {
-  /** Uploads a heightmap. Nothing is drawn until the tile is passed to `render`. */
+  /** Takes a heightmap. Nothing is uploaded until the tile is first drawn. */
   createTile(heightmap: Heightmap, options?: TileOptions): TerrainTile;
   /** Draws one frame of the given tiles into the target. */
   render(target: FrameTarget, view: FrameView, tiles: readonly TerrainTile[]): void;
@@ -198,86 +224,124 @@ export function createTerrainRenderer(
     return grid;
   };
 
+  /** What a tile has on the GPU. `heights` and `bindGroup` are there while it can be drawn. */
   interface DrawnTile extends TerrainTile {
-    bindGroup: GPUBindGroup;
+    heights: GPUTexture | undefined;
+    normals: GPUTexture | undefined;
+    uniforms: GPUBuffer | undefined;
+    bindGroup: GPUBindGroup | undefined;
     grid: Grid;
   }
+
+  const uploadHeights = ({ size, stored }: Heightmap): GPUTexture => {
+    const texture = device.createTexture({
+      label: "heightmap",
+      size: [size, size],
+      // The 16-bit numbers of the tile's file, as they are. The shader
+      // turns one into meters with the tile's base and step, and reads
+      // 65,535 as "no data". Half the bytes of a 32-bit float a sample.
+      format: "r16uint",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    device.queue.writeTexture({ texture }, stored, { bytesPerRow: size * HEIGHT_TEXEL_BYTES }, [
+      size,
+      size,
+    ]);
+    return texture;
+  };
+
+  const uploadNormals = (heightmap: Heightmap): GPUTexture => {
+    const { size } = heightmap;
+    // A streamed tile brings its normals, worked out in the decode worker.
+    // Anything else has them worked out here, and so does a tile whose
+    // normal texture was released and is needed again.
+    const layout = normalLayout(size);
+    const normals =
+      heightmap.normals ?? bakeNormals(heightsInMeters(heightmap), size, heightmap.spacing);
+    const texture = device.createTexture({
+      label: "normals",
+      size: [layout.width, layout.height],
+      // Two signed bytes a texel, which the GPU can blend between samples.
+      format: "rg8snorm",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+    });
+    device.queue.writeTexture(
+      { texture },
+      normals,
+      { bytesPerRow: layout.width * NORMAL_TEXEL_BYTES },
+      [layout.width, layout.height],
+    );
+    // The texture is the only copy kept: nothing on the page reads normals.
+    heightmap.normals = undefined;
+    return texture;
+  };
+
+  const uploadUniforms = (heightmap: Heightmap, options: TileOptions): GPUBuffer => {
+    const [low, high] = options.colorRange ?? [heightmap.minHeight, heightmap.maxHeight];
+    const data = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
+    data.setFloat32(0, heightmap.west, true);
+    data.setFloat32(4, heightmap.north, true);
+    data.setFloat32(8, heightmap.spacing, true);
+    data.setUint32(12, heightmap.size, true);
+    data.setFloat32(16, low, true);
+    data.setFloat32(20, high, true);
+    data.setFloat32(24, options.skirt ?? 0, true);
+    data.setFloat32(28, heightmap.base, true);
+    data.setFloat32(32, heightmap.step, true);
+    const uniforms = device.createBuffer({
+      label: "tile uniforms",
+      size: TILE_UNIFORM_SIZE,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    device.queue.writeBuffer(uniforms, 0, data);
+    return uniforms;
+  };
 
   return {
     createTile(heightmap, options = {}) {
       const { size } = heightmap;
-      const texture = device.createTexture({
-        label: "heightmap",
-        size: [size, size],
-        // The 16-bit numbers of the tile's file, as they are. The shader
-        // turns one into meters with the tile's base and step, and reads
-        // 65,535 as "no data". Half the bytes of a 32-bit float a sample.
-        format: "r16uint",
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-      });
-      device.queue.writeTexture(
-        { texture },
-        heightmap.stored,
-        { bytesPerRow: size * HEIGHT_TEXEL_BYTES },
-        [size, size],
-      );
-
-      // A streamed tile brings its normals, worked out in the decode worker.
-      // Anything else has them worked out here.
-      const layout = normalLayout(size);
-      const normals =
-        heightmap.normals ?? bakeNormals(heightsInMeters(heightmap), size, heightmap.spacing);
-      const normalTexture = device.createTexture({
-        label: "normals",
-        size: [layout.width, layout.height],
-        // Two signed bytes a texel, which the GPU can blend between samples.
-        format: "rg8snorm",
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-      });
-      device.queue.writeTexture(
-        { texture: normalTexture },
-        normals,
-        { bytesPerRow: layout.width * NORMAL_TEXEL_BYTES },
-        [layout.width, layout.height],
-      );
-      // The texture is the only copy kept: nothing on the page reads normals.
-      heightmap.normals = undefined;
-
-      const [low, high] = options.colorRange ?? [heightmap.minHeight, heightmap.maxHeight];
-      const data = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
-      data.setFloat32(0, heightmap.west, true);
-      data.setFloat32(4, heightmap.north, true);
-      data.setFloat32(8, heightmap.spacing, true);
-      data.setUint32(12, size, true);
-      data.setFloat32(16, low, true);
-      data.setFloat32(20, high, true);
-      data.setFloat32(24, options.skirt ?? 0, true);
-      data.setFloat32(28, heightmap.base, true);
-      data.setFloat32(32, heightmap.step, true);
-      const uniforms = device.createBuffer({
-        label: "tile uniforms",
-        size: TILE_UNIFORM_SIZE,
-        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
-      });
-      device.queue.writeBuffer(uniforms, 0, data);
-
       const tile: DrawnTile = {
         heightmap,
-        gpuBytes: tileGpuBytes(size),
+        heights: undefined,
+        normals: undefined,
+        uniforms: undefined,
+        bindGroup: undefined,
         grid: gridFor(size),
-        bindGroup: device.createBindGroup({
-          label: "tile",
-          layout: tileLayout,
-          entries: [
-            { binding: 0, resource: { buffer: uniforms } },
-            { binding: 1, resource: texture.createView() },
-            { binding: 2, resource: normalTexture.createView() },
-          ],
-        }),
+        get gpuBytes() {
+          return (
+            (tile.heights ? size * size * HEIGHT_TEXEL_BYTES : 0) +
+            (tile.normals ? normalBytes(size) : 0) +
+            (tile.uniforms ? TILE_UNIFORM_SIZE : 0)
+          );
+        },
+        upload() {
+          if (tile.bindGroup) return;
+          tile.heights = uploadHeights(heightmap);
+          tile.normals ??= uploadNormals(heightmap);
+          tile.uniforms ??= uploadUniforms(heightmap, options);
+          tile.bindGroup = device.createBindGroup({
+            label: "tile",
+            layout: tileLayout,
+            entries: [
+              { binding: 0, resource: { buffer: tile.uniforms } },
+              { binding: 1, resource: tile.heights.createView() },
+              { binding: 2, resource: tile.normals.createView() },
+            ],
+          });
+        },
+        release(what) {
+          tile.heights?.destroy();
+          tile.heights = undefined;
+          tile.bindGroup = undefined;
+          if (what === "heights") return;
+          tile.normals?.destroy();
+          tile.normals = undefined;
+          tile.uniforms?.destroy();
+          tile.uniforms = undefined;
+          heightmap.normals = undefined;
+        },
         destroy() {
-          texture.destroy();
-          normalTexture.destroy();
-          uniforms.destroy();
+          tile.release("all");
         },
       };
       return tile;
@@ -292,6 +356,8 @@ export function createTerrainRenderer(
         ? 1 / view.morph.fullDetailDistance
         : 0;
       device.queue.writeBuffer(frameUniforms, 0, frameData);
+      // A tile drawn for the first time, or again after `release`, gets its textures now.
+      for (const tile of tiles) tile.upload();
 
       const encoder = device.createCommandEncoder({ label: "frame" });
       const pass = encoder.beginRenderPass({
@@ -319,7 +385,7 @@ export function createTerrainRenderer(
           pass.setIndexBuffer(tile.grid.buffer, "uint32");
           bound = tile.grid;
         }
-        pass.setBindGroup(1, tile.bindGroup);
+        pass.setBindGroup(1, tile.bindGroup as GPUBindGroup);
         pass.drawIndexed(tile.grid.count);
       }
       pass.end();
