@@ -63,6 +63,63 @@ export const LONG_IDLE_FRAMES = 600;
  * removes until its turn, a few frames later.
  */
 export const MEND_MS_PER_FRAME = 1;
+/**
+ * The camera's speed is its move over the latest views this many
+ * milliseconds back. Long enough to take in a few frames, and the frames
+ * drawn for a tile that arrived, in which the camera has not moved. Short
+ * enough that a pan that has stopped stops asking ahead.
+ */
+export const SPEED_OVER_MS = 150;
+/**
+ * A tile is taken to be on its way for as long as the slowest of this many
+ * latest ones was. One slow tile is then remembered for a few tiles, and a
+ * connection that has got better is believed soon.
+ */
+export const TILE_TIMES_KEPT = 8;
+/**
+ * The camera is taken to move for this many times as long as a tile is on
+ * its way. A tile also waits its turn behind the six being fetched, and
+ * the next one may be slower than the last. Chosen from a measured pan:
+ * see "Asked for where the camera will be" in
+ * docs/architecture/renderer/streaming.md.
+ */
+export const LEAD_SLACK = 1.5;
+/**
+ * The camera is never taken to be more than this many milliseconds of its
+ * move ahead of where it is, however long tiles take. Past about a second
+ * a pan is as likely to have turned or stopped as to have carried on.
+ */
+export const MAX_LEAD_MS = 1000;
+/**
+ * A camera coming down is never taken to be more than this share of the
+ * way to the nearest ground on screen. A zoom slows as it closes in, and
+ * its speed carried on in a straight line would put the camera under the
+ * ground.
+ */
+export const MAX_LEAD_DOWN = 0.5;
+/**
+ * The tiles asked for on the camera's way are in use, and count against
+ * the budget like the view's own. A view that fills its budget loses
+ * textures it is about to draw with, and every tile it lets go of is
+ * dropped at once and fetched again if it is wanted a moment later. Both
+ * cost more than a late tile does. So the way is taken at a share of its
+ * length that goes down fast while the view uses more than the first share
+ * of the budget, comes back slowly while it uses less than the second, and
+ * stays as it is between the two, where it settles. A phone, whose low
+ * views nearly fill its budget by themselves, asks ahead only where it
+ * looks down.
+ */
+export const LEAD_LESS_FROM = 0.85;
+export const LEAD_MORE_BELOW = 0.7;
+/** How much of its full length the way loses or gains in a frame. */
+export const LEAD_LESS_STEP = 0.05;
+export const LEAD_MORE_STEP = 0.01;
+/**
+ * Two views count as turned the same way if no number of their matrices
+ * that turning changes differs by more than this. A pan's own matrices
+ * differ by about a hundredth of it, from rounding.
+ */
+const SAME_TURN = 1e-4;
 
 export interface StreamedFrame {
   /** What to draw now. */
@@ -180,6 +237,12 @@ export interface StreamOptions {
   mendEdges?: boolean;
   /** Milliseconds of tile work in a frame after which no more edges are measured again, in place of MEND_MS_PER_FRAME. */
   mendMsPerFrame?: number;
+  /**
+   * How long a tile is taken to be on its way, in milliseconds, in place
+   * of what the latest tiles took. Tiles are asked for where the camera
+   * will be after that long (see `leadOf`). 0 asks only for where it is.
+   */
+  tileMs?: number;
 }
 
 /** A loaded tile, and what the budget needs to know about it. */
@@ -256,6 +319,7 @@ export function createStreamedTerrain(
     aheadMargin = AHEAD_MARGIN,
     mendEdges: mending = true,
     mendMsPerFrame = MEND_MS_PER_FRAME,
+    tileMs,
   }: StreamOptions = {},
 ): StreamedTerrain {
   const { manifest } = pyramid;
@@ -283,6 +347,46 @@ export function createStreamedTerrain(
   /** What the latest view wants and has not been started, most important first. */
   let wanted: TileId[] = [];
   let idleWaiters: (() => void)[] = [];
+  /** How long each of the latest tiles was on its way, in milliseconds. */
+  const tileTimes: number[] = [];
+  /** The latest views, oldest first: when, from where, and which way the camera was turned. */
+  let views: { time: number; eye: SelectionView["eye"]; turned: number[] }[] = [];
+  /** How far the nearest ground on screen was in the view before this one, in meters. */
+  let nearestGround = Infinity;
+  /** The share of its full length the camera's way is taken at. See LEAD_LESS_FROM. */
+  let leadShare = 1;
+
+  /**
+   * How far the camera will have moved by the time a tile asked for now
+   * has arrived, if it keeps moving as it has over the latest views: its
+   * speed times how long tiles are taking. Selection asks for the ground
+   * on the way there. Nothing if the camera has turned, because where a
+   * turning view will be is not its eye's move carried on.
+   */
+  const leadOf = (view: SelectionView, time: number): [number, number, number] => {
+    // The rows of the matrix that place a point across and up the screen
+    // and say how far away it is. They are the same for two views that
+    // differ only in where the eye is.
+    const m = view.viewProjection as ArrayLike<number>;
+    const turned = [0, 1, 3, 4, 5, 7, 8, 9, 11].map((at) => m[at] as number);
+    views = views.filter((past) => time - past.time <= SPEED_OVER_MS);
+    const oldest = views[0];
+    views.push({ time, eye: view.eye, turned });
+    const delay = Math.min((tileMs ?? Math.max(0, ...tileTimes)) * LEAD_SLACK, MAX_LEAD_MS);
+    if (!oldest || delay <= 0 || time <= oldest.time) return [0, 0, 0];
+    const same = views.every((past) =>
+      past.turned.every((value, at) => Math.abs(value - (turned[at] as number)) <= SAME_TURN),
+    );
+    if (!same) return [0, 0, 0];
+    let share = (delay / (time - oldest.time)) * leadShare;
+    const down = (oldest.eye[2] - view.eye[2]) * share;
+    if (down > MAX_LEAD_DOWN * nearestGround) share *= (MAX_LEAD_DOWN * nearestGround) / down;
+    return [
+      (view.eye[0] - oldest.eye[0]) * share,
+      (view.eye[1] - oldest.eye[1]) * share,
+      (view.eye[2] - oldest.eye[2]) * share,
+    ];
+  };
 
   const settleIfIdle = () => {
     if (fetching.size > 0 || wanted.length > 0) return;
@@ -512,10 +616,13 @@ export function createStreamedTerrain(
     const key = tileKey(id);
     const controller = new AbortController();
     fetching.set(key, controller);
+    const asked = now();
     load(pyramid, id, controller.signal)
       .then((heightmap) => {
         // A tile given up is not kept, even if it arrived all the same.
         if (controller.signal.aborted) return;
+        tileTimes.push(now() - asked);
+        if (tileTimes.length > TILE_TIMES_KEPT) tileTimes.shift();
         const skirt = skirtCells * heightmap.spacing;
         const { level, column, row } = id;
         // North, east, south, west: whether the pyramid has no tile there.
@@ -578,6 +685,8 @@ export function createStreamedTerrain(
   return {
     frame(view) {
       frameNumber++;
+      const time = now();
+      const lead = leadOf(view, time);
       // Selection asks only about tiles this view needs: the ones it draws,
       // the coarser ones it walks through to reach them, the children of a
       // tile it is about to replace, and the same just beyond the screen's
@@ -592,10 +701,11 @@ export function createStreamedTerrain(
           return [held.tile.heightmap.minHeight, held.tile.heightmap.maxHeight];
         },
         aheadMargin,
+        lead,
       );
+      nearestGround = selection.nearest;
       // What is drawn has its textures before memory is counted. A tile
       // that came back on screen gets again what it had lost.
-      const time = easeMs > 0 ? now() : 0;
       const uploadsStart = performance.now();
       const shown = new Map<string, Held>();
       let easing = false;
@@ -700,6 +810,10 @@ export function createStreamedTerrain(
         if (held.lastUsed !== frameNumber) continue;
         inUse++;
         inUseBytes += tileBytes;
+      }
+      if (inUseBytes > LEAD_LESS_FROM * budget) leadShare = Math.max(0, leadShare - LEAD_LESS_STEP);
+      else if (inUseBytes < LEAD_MORE_BELOW * budget) {
+        leadShare = Math.min(1, leadShare + LEAD_MORE_STEP);
       }
       return {
         tiles: selection.draw.map((id) => (ready.get(tileKey(id)) as Held).tile),
