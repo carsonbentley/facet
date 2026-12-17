@@ -22,6 +22,7 @@ import {
   tileBudgetFor,
   type DeviceHints,
 } from "../src/terrain/budget";
+import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
 import {
   createTerrainRenderer,
@@ -476,11 +477,12 @@ export async function renderPyramid(
         {
           skirtCells,
           budget,
-          load: (from, id) => {
+          // The app's own loader: the decode workers.
+          load: (from, id, signal) => {
             fetched.push(tileKey(id));
             return id.level < finestLevel
               ? Promise.reject(new Error("dropped by the test"))
-              : loadPyramidTile(from, id);
+              : loadTileInWorker(from, id, signal);
           },
         },
       );

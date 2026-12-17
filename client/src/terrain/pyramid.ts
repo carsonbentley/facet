@@ -2,7 +2,7 @@
 // lists which tiles exist at each level of detail, and where each tile sits
 // in the world. Level 0 is the finest. Each level above doubles the spacing.
 
-import { decodeTile, unwrapTile } from "./fht1";
+import { fetchTile, type DecodedTile } from "./fht1";
 import type { Heightmap } from "./heightmap";
 
 /** The parts of a pyramid's manifest.json that the client reads. */
@@ -161,10 +161,8 @@ export async function loadPyramid(baseUrl: string): Promise<Pyramid> {
   return createPyramid(manifest, baseUrl);
 }
 
-/** Fetches and decodes one tile into a heightmap in world coordinates. */
-export async function loadPyramidTile(pyramid: Pyramid, id: TileId): Promise<Heightmap> {
-  const packed = await (await fetchOk(pyramid.url(id))).arrayBuffer();
-  const tile = decodeTile(await unwrapTile(packed));
+/** A decoded tile as a heightmap in world coordinates. */
+export function placeTile(pyramid: Pyramid, id: TileId, tile: DecodedTile): Heightmap {
   if (tile.size !== pyramid.manifest.tileSamples) {
     throw new Error(`Tile ${tileKey(id)} has ${tile.size} samples a side`);
   }
@@ -179,3 +177,17 @@ export async function loadPyramidTile(pyramid: Pyramid, id: TileId): Promise<Hei
     maxHeight: tile.maxHeight,
   };
 }
+
+/**
+ * How one tile is fetched and decoded. Aborting `signal` gives the tile up:
+ * the promise then rejects, and the download stops if it can be stopped.
+ */
+export type TileLoader = (pyramid: Pyramid, id: TileId, signal?: AbortSignal) => Promise<Heightmap>;
+
+/**
+ * Fetches and decodes one tile on the calling thread. The page streams
+ * through the workers of decode-pool.ts and keeps this for when they
+ * cannot be started.
+ */
+export const loadPyramidTile: TileLoader = async (pyramid, id, signal) =>
+  placeTile(pyramid, id, await fetchTile(pyramid.url(id), signal));

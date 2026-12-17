@@ -83,3 +83,13 @@ export function decodeTile(bytes: Uint8Array): DecodedTile {
   }
   return { size, step, heights, minHeight, maxHeight };
 }
+
+/**
+ * Fetches one tile's file and decodes it. Runs on the page and in the
+ * decode worker alike. Aborting `signal` stops the download.
+ */
+export async function fetchTile(url: string, signal?: AbortSignal): Promise<DecodedTile> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return decodeTile(await unwrapTile(await response.arrayBuffer()));
+}

@@ -1,10 +1,12 @@
-// Streams the pyramid: fetches the tiles a view asks for, hands the renderer
-// what to draw each frame, and keeps loaded tiles inside a memory budget by
-// dropping the ones that were used longest ago.
+// Streams the pyramid: has the tiles a view asks for fetched and decoded off
+// the page's thread, hands the renderer what to draw each frame, gives up
+// the tiles a view no longer asks for, and keeps loaded tiles inside a
+// memory budget by dropping the ones that were used longest ago.
 
 import { LAPTOP_TILE_BUDGET } from "./budget";
-import { heightAt, type Heightmap } from "./heightmap";
-import { loadPyramidTile, tileKey, type Pyramid, type TileId } from "./pyramid";
+import { loadTileInWorker } from "./decode-pool";
+import { heightAt } from "./heightmap";
+import { tileKey, type Pyramid, type TileId, type TileLoader } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
 import { selectTiles, type SelectionView } from "./select";
 
@@ -58,10 +60,8 @@ export interface StreamedTerrain {
   failures(): string[];
 }
 
-export type TileLoader = (pyramid: Pyramid, id: TileId) => Promise<Heightmap>;
-
 export interface StreamOptions {
-  /** How one tile is fetched and decoded. */
+  /** How one tile is fetched and decoded. The decode workers when left out. */
   load?: TileLoader;
   /** Skirt depth in cells, in place of SKIRT_CELLS. */
   skirtCells?: number;
@@ -85,7 +85,7 @@ export function createStreamedTerrain(
   renderer: TerrainRenderer,
   onChange: () => void,
   {
-    load = loadPyramidTile,
+    load = loadTileInWorker,
     skirtCells = SKIRT_CELLS,
     budget = LAPTOP_TILE_BUDGET,
   }: StreamOptions = {},
@@ -99,7 +99,8 @@ export function createStreamedTerrain(
   /** Counts the views drawn. A tile used by the latest one carries this number. */
   let frameNumber = 0;
   const failed = new Map<string, string>();
-  const fetching = new Set<string>();
+  /** The tiles on their way, each with the means to give it up. */
+  const fetching = new Map<string, AbortController>();
   /** What the latest view wants and has not been started, most important first. */
   let wanted: TileId[] = [];
   let idleWaiters: (() => void)[] = [];
@@ -137,9 +138,12 @@ export function createStreamedTerrain(
 
   const start = (id: TileId) => {
     const key = tileKey(id);
-    fetching.add(key);
-    load(pyramid, id)
+    const controller = new AbortController();
+    fetching.set(key, controller);
+    load(pyramid, id, controller.signal)
       .then((heightmap) => {
+        // A tile given up is not kept, even if it arrived all the same.
+        if (controller.signal.aborted) return;
         const skirt = skirtCells * heightmap.spacing;
         const tile = renderer.createTile(heightmap, { colorRange, skirt });
         const bytes = heightmap.heights.byteLength + tile.gpuBytes;
@@ -148,11 +152,15 @@ export function createStreamedTerrain(
         heldBytes += bytes;
       })
       .catch((error: unknown) => {
+        // Giving a tile up is not a failure. It is asked for again if a view wants it.
+        if (controller.signal.aborted) return;
         // The coarser tile above stays on screen in its place.
         console.warn(`Could not load terrain tile ${key}.`, error);
         failed.set(key, String(error));
       })
       .finally(() => {
+        // A tile given up has left `fetching` already, and may be on its way again.
+        if (controller.signal.aborted) return;
         fetching.delete(key);
         pump();
         onChange();
@@ -181,8 +189,15 @@ export function createStreamedTerrain(
       });
       trim();
       // Each view replaces the waiting list, so tiles the camera has moved
-      // away from are not fetched. Fetches already running are left to finish.
+      // away from are not fetched. One already on its way is given up, which
+      // frees its place for a tile this view does want.
       const lacking = selection.fetch.filter((id) => !failed.has(tileKey(id)));
+      const lackingKeys = new Set(lacking.map(tileKey));
+      for (const [key, controller] of fetching) {
+        if (lackingKeys.has(key)) continue;
+        fetching.delete(key);
+        controller.abort();
+      }
       wanted = lacking.filter((id) => !fetching.has(tileKey(id)));
       pump();
       settleIfIdle();
