@@ -23,7 +23,7 @@ The app has two modes over the same terrain:
 | A Wasatch box of about 100 km by 50 km at 1 m | Coverage outside the Wasatch |
 | Wasatch resorts, in-bounds runs and lifts from OpenStreetMap | Ranking backcountry terrain |
 | Snow, wind and sun as data layers with a time slider | An avalanche forecast or travel advice |
-| Desktop, plus a lower-detail mobile profile | Browsers without WebGPU (they get a clear unsupported screen) |
+| Desktop, and a phone layout with touch controls and the day's data saved for use without signal | Browsers without WebGPU (they get a clear unsupported screen) |
 | Anonymous, read-only use | Accounts, payments, user-generated content |
 
 ## System diagram
