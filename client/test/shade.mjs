@@ -29,12 +29,16 @@ export function shade(terrain, height, gradient, sunDirection, layers = {}) {
   const span = Math.max(terrain.maxHeight - terrain.minHeight, 1);
   const t = Math.min(1, Math.max(0, (height - terrain.minHeight) / span));
   let ground = LOW_COLOR.map((low, channel) => low + (HIGH_COLOR[channel] - low) * t);
-  // A layer that colors the ground is laid over it before the light, as
-  // strongly as it is switched on (ADR 012).
-  const strength = layers.elevation ?? 0;
-  if (strength > 0) {
-    const laid = elevationColor(height);
-    ground = ground.map((value, channel) => value + (laid[channel] - value) * strength);
+  // Layers that color the ground are laid over it before the light, in the
+  // order of src/layers/index.ts, each as strongly as it is switched on
+  // (ADR 012).
+  const lay = (color, cover) => {
+    ground = ground.map((value, channel) => value + (color[channel] - value) * cover);
+  };
+  if ((layers.elevation ?? 0) > 0) lay(elevationColor(height), layers.elevation);
+  if ((layers.slope ?? 0) > 0) {
+    const band = slopeBand(slopeDegrees(gradient));
+    if (band >= 0) lay(SLOPE_COLORS[band], SLOPE_COVER * layers.slope);
   }
 
   const length = Math.hypot(gradient[0], gradient[1], 1);
@@ -67,4 +71,23 @@ export function elevationColor(height) {
   return ELEVATION_STOPS[below].map(
     (low, channel) => low + (ELEVATION_STOPS[below + 1][channel] - low) * (along - below),
   );
+}
+
+/** Where each band of the slope layer starts, in degrees. Also in src/layers/slope.ts. */
+export const SLOPE_BANDS = [30, 35, 45];
+const SLOPE_COLORS = [
+  [0.9, 0.72, 0.05],
+  [0.85, 0.22, 0.03],
+  [0.33, 0.05, 0.45],
+];
+const SLOPE_COVER = 0.8;
+
+/** The slope angle, in degrees from level, of ground that rises by `gradient`. */
+export function slopeDegrees(gradient) {
+  return (Math.atan(Math.hypot(gradient[0], gradient[1])) * 180) / Math.PI;
+}
+
+/** Which band of the slope layer an angle is in: 0, 1 or 2, and -1 for ground under the first. */
+export function slopeBand(degrees) {
+  return SLOPE_BANDS.findLastIndex((start) => degrees >= start);
 }

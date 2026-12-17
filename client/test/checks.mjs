@@ -177,7 +177,15 @@ export function compareShading(
       if (Number.isNaN(gradient[0] + gradient[1])) continue;
       const expected = shade(colorRange, center[2], gradient, frame.sunDirection, layers);
       const drawn = pixelAt(frame, column, row).slice(0, 3);
-      errors.push({ column, row, drawn, expected, off: colorDistance(drawn, expected) });
+      errors.push({
+        column,
+        row,
+        drawn,
+        expected,
+        off: colorDistance(drawn, expected),
+        height: center[2],
+        gradient,
+      });
       drawnBrightness.push(drawn[0] + drawn[1] + drawn[2]);
       expectedBrightness.push(expected[0] + expected[1] + expected[2]);
     }

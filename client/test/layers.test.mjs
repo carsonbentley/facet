@@ -4,9 +4,10 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { callProbe, loadTerrain, openHarness, renderFrame } from "./browser.mjs";
+import { callProbe, loadTerrain, openHarness, renderFrame, renderTiles } from "./browser.mjs";
 import { compareShading, correlation } from "./checks.mjs";
 import { writePng } from "./image.mjs";
+import { SLOPE_BANDS, slopeBand, slopeDegrees } from "./shade.mjs";
 
 const WIDTH = 384;
 const HEIGHT = 256;
@@ -109,4 +110,90 @@ test("with the layer switched off again the frame is the one drawn before", asyn
   assert.ok(before.rgba.equals(after.rgba), "the frame changed");
   const { errors } = compareShading(after, [tile]);
   assert.ok(median(errors) <= 3, "the frame with no layer is not the plain ground");
+});
+
+/** A compared pixel this close to where a band starts, in degrees, may be either side of the line. */
+const NEAR_A_BAND = 1;
+const nearABand = ({ gradient }) =>
+  SLOPE_BANDS.some((start) => Math.abs(slopeDegrees(gradient) - start) < NEAR_A_BAND);
+
+test("the hills are colored by slope in the band the model says", async () => {
+  const layers = { slope: 1 };
+  const frame = await draw("layer-slope-hills", undefined, layers);
+  const { errors } = compareShading(frame, [hills], hills, undefined, layers);
+  const clear = errors.filter((error) => !nearABand(error));
+  // The big hill is 41 degrees at its steepest: level ground and the first two bands are all there.
+  const inBand = [-1, 0, 1].map(
+    (band) => clear.filter(({ gradient }) => slopeBand(slopeDegrees(gradient)) === band).length,
+  );
+  assert.ok(
+    inBand.every((count) => count >= 5),
+    `pixels compared under 30, in 30 to 35 and in 35 to 45 degrees: ${inBand}`,
+  );
+  for (const { column, row, drawn, expected, off } of clear) {
+    assert.ok(off <= 8, `pixel (${column}, ${row}): drawn ${drawn}, the model says ${expected}`);
+  }
+  // The same pixels do not fit the ground with no layer where there is a band.
+  const plain = compareShading(frame, [hills]).errors.filter(
+    (error) => !nearABand(error) && slopeBand(slopeDegrees(error.gradient)) >= 0,
+  );
+  assert.ok(median(plain) > 30, "the banded ground looks like the ground with no layer");
+});
+
+test("the real tile is colored by slope as the model says", async () => {
+  const layers = { slope: 1 };
+  const frame = await draw("layer-slope-tile", TILE_NAME, layers);
+  const { errors } = compareShading(frame, [tile], tile, undefined, layers);
+  const clear = errors.filter((error) => !nearABand(error));
+  const banded = clear.filter(({ gradient }) => slopeBand(slopeDegrees(gradient)) >= 0);
+  if (process.env.RENDER_TEST_VERBOSE) console.log(clear.length, banded.length, median(clear));
+  assert.ok(clear.length >= 30, `only ${clear.length} pixels were compared`);
+  assert.ok(banded.length >= 10, `only ${banded.length} of them are 30 degrees or steeper`);
+  assert.ok(median(clear) <= 4, `half the pixels are more than ${median(clear)} steps off`);
+  assert.ok(median(banded) <= 12, `half the steep pixels are ${median(banded)} steps off`);
+});
+
+/** The share of the frame's pixels that differ by more than 8 of 255 steps between two frames. */
+function clearShare(a, b) {
+  let clear = 0;
+  for (let i = 0; i < a.rgba.length; i += 4) {
+    const off = Math.max(
+      Math.abs(a.rgba[i] - b.rgba[i]),
+      Math.abs(a.rgba[i + 1] - b.rgba[i + 1]),
+      Math.abs(a.rgba[i + 2] - b.rgba[i + 2]),
+    );
+    if (off > 8) clear++;
+  }
+  return clear / (a.width * a.height);
+}
+
+test("the slope bands are the same from a coarse tile as from the fine tiles under it", async () => {
+  // The pair the pyramid test lights the same: a 2 m tile and the four
+  // 1 m tiles under it, from where selection may draw either.
+  const coarse = "1/25/89";
+  const fine = ["0/50/178", "0/51/178", "0/50/179", "0/51/179"];
+  const parent = await loadTerrain(harness.page, `alta-dev/${coarse}`);
+  const side = (parent.size - 1) * parent.spacing;
+  const camera = {
+    target: [parent.west + side / 2, parent.north - side / 2, parent.maxHeight],
+    distance: 700,
+    elevation: (70 * Math.PI) / 180,
+    azimuth: (30 * Math.PI) / 180,
+  };
+  const pair = async (label, options) => {
+    const shot = async (keys, which) => {
+      const frame = await renderTiles(harness.page, "alta-dev", keys, camera, 640, 400, options);
+      writePng(frame, `${OUTPUT_DIR}layer-slope-${label}-${which}.png`);
+      assert.deepEqual(frame.errors, [], "WebGPU reported errors");
+      return frame;
+    };
+    return clearShare(await shot([coarse], "coarse"), await shot(fine, "fine"));
+  };
+  const banded = await pair("morphed", { layers: { slope: 1 } });
+  const plain = await pair("own-samples", { layers: { slope: 1 }, morph: false });
+  const off = await pair("no-layer", {});
+  if (process.env.RENDER_TEST_VERBOSE) console.log({ banded, plain, off });
+  assert.ok(banded <= 0.01, `${(banded * 100).toFixed(2)}% of the pixels change at a level change`);
+  // Drawn from their own samples the two differ far more: the check can tell.
+  assert.ok(plain > 5 * banded, `from their own samples only ${(plain * 100).toFixed(2)}% differ`);
 });
