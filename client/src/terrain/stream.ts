@@ -3,12 +3,15 @@
 // the tiles a view no longer asks for, and keeps loaded tiles inside a
 // memory budget: a tile has textures only while it is being drawn or was
 // lately, and the tiles used longest ago are dropped. A finer tile that goes
-// on screen late is eased in from the shape of the tile it replaces.
+// on screen late is eased in from the shape of the tile it replaces. The
+// normals on a tile's edges are measured again across the edge once the
+// tile on the other side is loaded.
 
 import { LAPTOP_TILE_BUDGET } from "./budget";
 import { loadTileInWorker } from "./decode-pool";
 import { coarsenessAfter, EASE_MS } from "./ease";
-import { heightAt } from "./heightmap";
+import { EDGES, finestMendable } from "./edges";
+import { heightAt, type Heightmap } from "./heightmap";
 import { tileKey, type Pyramid, type TileId, type TileLoader } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
 import { AHEAD_MARGIN, selectTiles, type SelectionView } from "./select";
@@ -38,6 +41,17 @@ export const IDLE_FRAMES = 30;
  * of frames.
  */
 export const LONG_IDLE_FRAMES = 600;
+/**
+ * Edge normals are measured again (edges.ts) only while a frame has spent
+ * less than this many milliseconds on its tiles, uploads included. The
+ * rest is left to the next frame, the tiles on screen first. A tile that
+ * arrives gives work to itself and to each tile beside it, about 0.15 ms
+ * for a tile's four edges once the browser has compiled the code and
+ * several times that before, and up to six tiles arrive in a frame, each
+ * with an upload of its own. A tile that waits keeps the faint line this
+ * removes until its turn, a few frames later.
+ */
+export const MEND_MS_PER_FRAME = 1;
 
 export interface StreamedFrame {
   /** What to draw now. */
@@ -57,6 +71,13 @@ export interface StreamedFrame {
    * picture is final.
    */
   easing: boolean;
+  /**
+   * True while a tile this view uses has edge normals left to measure
+   * again, because a frame spends only so long on them. The picture
+   * changes very slightly when they are done, so the page draws again
+   * for this too.
+   */
+  mending: boolean;
   memory: TileMemory;
 }
 
@@ -112,6 +133,14 @@ export interface StreamOptions {
   now?: () => number;
   /** How far beyond the screen's edge tiles are asked for, in place of AHEAD_MARGIN. 0 asks only for tiles on screen. */
   aheadMargin?: number;
+  /**
+   * False leaves the normals on a tile's edges as they were worked out
+   * from the tile's own heights, one-sided. Left out, they are measured
+   * again across the edge once the tile on the other side is loaded.
+   */
+  mendEdges?: boolean;
+  /** Milliseconds of tile work in a frame after which no more edges are measured again, in place of MEND_MS_PER_FRAME. */
+  mendMsPerFrame?: number;
 }
 
 /** A loaded tile, and what the budget needs to know about it. */
@@ -132,7 +161,19 @@ interface Held {
   fresh: boolean;
   /** What has been freed of its textures since it was last drawn. */
   released: "nothing" | "heights" | "all";
+  /** How many tiles had arrived when the tiles beside this one were last looked for. */
+  mendedAt: number;
+  /** Whether a loaded tile then had samples its edge normals have not been measured with. */
+  toMend: boolean;
 }
+
+/** Where the tile across each edge is, in columns and rows: north, east, south, west. */
+const ACROSS = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+] as const;
 
 /**
  * What a tile takes now: its heights on the CPU, its normals while they
@@ -157,6 +198,8 @@ export function createStreamedTerrain(
     easeMs = EASE_MS,
     now = () => performance.now(),
     aheadMargin = AHEAD_MARGIN,
+    mendEdges: mending = true,
+    mendMsPerFrame = MEND_MS_PER_FRAME,
   }: StreamOptions = {},
 ): StreamedTerrain {
   const { manifest } = pyramid;
@@ -164,6 +207,10 @@ export function createStreamedTerrain(
   const ready = new Map<string, Held>();
   let dropped = 0;
   let remade = 0;
+  /** Counts the tiles that have arrived. The tiles beside a tile are looked for again only after it has grown. */
+  let arrived = 0;
+  /** Milliseconds this frame has spent on its tiles: uploading them, and measuring edges again. */
+  let tileWork = 0;
   /** Counts the views drawn. A tile used by the latest one carries this number. */
   let frameNumber = 0;
   /** The tiles the view before this one drew, by key. */
@@ -185,6 +232,68 @@ export function createStreamedTerrain(
   const release = (held: Held, what: "heights" | "all") => {
     held.tile.release(what);
     held.released = what;
+    // Normals that are worked out again start one-sided again.
+    if (what === "all") held.mendedAt = -1;
+  };
+
+  /**
+   * The loaded heightmap that holds the ground across one edge of a tile:
+   * the neighbor of its own level, or else the finest loaded tile above
+   * that neighbor. Every tile above a drawn tile is loaded, so beside a
+   * drawn tile of another level there is always one to find.
+   */
+  const acrossFrom = (id: TileId, edge: number): Heightmap | undefined => {
+    const [east, south] = ACROSS[edge] as (typeof ACROSS)[number];
+    let column = id.column + east;
+    let row = id.row + south;
+    for (let level = id.level; level <= topLevel; level++, column >>= 1, row >>= 1) {
+      const held = ready.get(tileKey({ level, column, row }));
+      if (held) return held.tile.heightmap;
+    }
+    return undefined;
+  };
+
+  /**
+   * Measures the normals on a tile's edges again, across those edges, if a
+   * tile that has arrived since it was last looked at makes that possible
+   * and the frame has time left for it. True if the tile is left with
+   * edges still to measure.
+   */
+  const mendOne = (held: Held): boolean => {
+    // A tile whose normals were freed has none to mend. It is looked at
+    // again in the frame that draws it, once they are worked out again.
+    if (held.released === "all") return false;
+    if (held.mendedAt !== arrived) {
+      held.mendedAt = arrived;
+      const { heightmap, mendedFrom } = held.tile;
+      // Nothing can be gained on an edge measured with a tile of the same level.
+      held.toMend = EDGES.some((edge) => {
+        const from = mendedFrom[edge] as number;
+        return from > 0 && finestMendable(heightmap, acrossFrom(held.id, edge)) < from;
+      });
+    }
+    if (!held.toMend) return false;
+    if (tileWork > mendMsPerFrame) return true;
+    const start = performance.now();
+    held.tile.mendEdges(EDGES.map((edge) => acrossFrom(held.id, edge)));
+    tileWork += performance.now() - start;
+    held.toMend = false;
+    return false;
+  };
+
+  /**
+   * Measures edge normals again for the tiles the latest view uses, the
+   * ones it draws first. Run once the view's tiles have their textures.
+   * True if work is left for the next frame.
+   */
+  const mend = (drawn: readonly TileId[]): boolean => {
+    if (!mending) return false;
+    let left = false;
+    for (const id of drawn) left = mendOne(ready.get(tileKey(id)) as Held) || left;
+    for (const held of ready.values()) {
+      if (held.lastUsed === frameNumber) left = mendOne(held) || left;
+    }
+    return left;
   };
 
   /**
@@ -284,6 +393,7 @@ export function createStreamedTerrain(
         const tile = renderer.createTile(heightmap, { colorRange, skirt });
         // The latest view asked for it, so it counts as used by that view.
         // Its textures are made in the next frame that asks about it.
+        arrived++;
         ready.set(key, {
           id,
           tile,
@@ -293,6 +403,8 @@ export function createStreamedTerrain(
           easeStart: 0,
           fresh: true,
           released: "nothing",
+          mendedAt: -1,
+          toMend: false,
         });
       })
       .catch((error: unknown) => {
@@ -340,6 +452,7 @@ export function createStreamedTerrain(
       // What is drawn has its textures before memory is counted. A tile
       // that came back on screen gets again what it had lost.
       const time = easeMs > 0 ? now() : 0;
+      const uploadsStart = performance.now();
       const shown = new Map<string, Held>();
       let easing = false;
       for (const id of selection.draw) {
@@ -374,6 +487,9 @@ export function createStreamedTerrain(
         held.fresh = false;
         held.tile.upload();
       }
+      // Then edges are measured again, with what is left of the frame's time for tiles.
+      tileWork = performance.now() - uploadsStart;
+      const mendingLeft = mend(selection.draw);
       trim();
       // Each view replaces the waiting list, so tiles the camera has moved
       // away from are not fetched. One already on its way is given up, which
@@ -413,6 +529,7 @@ export function createStreamedTerrain(
         waiting: lacking.length,
         ahead: aheadOf.length,
         easing,
+        mending: mendingLeft,
         memory: {
           tiles: ready.size,
           bytes,

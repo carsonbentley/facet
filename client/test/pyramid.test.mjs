@@ -496,8 +496,66 @@ const CLEAR_STEPS = 8;
  * this share may differ clearly between the frame before and the frame
  * after, and the average pixel may differ by at most MAX_MEAN_STEPS.
  */
-const MAX_CLEAR_SHARE = 0.002;
+const MAX_CLEAR_SHARE = 0.001;
 const MAX_MEAN_STEPS = 0.5;
+
+/** A pixel that changes by more than this many steps when edge normals are mended is on a tile's edge. */
+const LINE_STEPS = 2;
+
+/**
+ * The line along tile edges, measured. `mended` and `plain` are the same
+ * frame with edge normals measured across the edge and one-sided. The
+ * pixels where the two differ are the edges. Returns how many there are,
+ * and how far each frame is on those pixels from its `reference`: the same
+ * ground drawn with no tile edge there. `not`, if given, is a pair of
+ * frames whose own edges are left out, so only new edges count.
+ */
+function lineAlongEdges({ mended, plain, reference, plainReference = reference, not }) {
+  const steps = (a, b, i) =>
+    Math.max(
+      Math.abs(a.rgba[i] - b.rgba[i]),
+      Math.abs(a.rgba[i + 1] - b.rgba[i + 1]),
+      Math.abs(a.rgba[i + 2] - b.rgba[i + 2]),
+    );
+  let pixels = 0;
+  let mendedSum = 0;
+  let plainSum = 0;
+  for (let i = 0; i < mended.rgba.length; i += 4) {
+    // Ground in every frame: a skirt's wall against the sky is not what is measured here.
+    const pixel = i / 4;
+    if (!(mended.depth[pixel] > 0 && plain.depth[pixel] > 0)) continue;
+    if (!(reference.depth[pixel] > 0 && plainReference.depth[pixel] > 0)) continue;
+    if (steps(mended, plain, i) <= LINE_STEPS) continue;
+    if (not && steps(not[0], not[1], i) > LINE_STEPS) continue;
+    pixels++;
+    mendedSum += steps(mended, reference, i);
+    plainSum += steps(plain, plainReference, i);
+  }
+  return { pixels, mended: mendedSum / pixels, plain: plainSum / pixels };
+}
+
+/**
+ * On the pixels along new edges, the most the picture may change on
+ * average with mended edges, and the least it has to change with
+ * one-sided ones for the check to count: one step of a channel's 255,
+ * which nobody sees, against three. Measured: 0.2 to 0.6, against 3.9 to 7.4.
+ */
+const MAX_LINE_STEPS = 1;
+const MIN_ONE_SIDED_LINE_STEPS = 3;
+
+/** Checks that the line is gone with mended edges, and that the check could see it: it is there without. */
+function assertNoLine(name, line) {
+  if (process.env.RENDER_TEST_VERBOSE) console.log(name, "line along edges", line);
+  assert.ok(line.pixels >= 50, `${name}: only ${line.pixels} pixels are on a tile's edge`);
+  assert.ok(
+    line.mended <= MAX_LINE_STEPS,
+    `${name}: pixels on the new tiles' edges change by ${line.mended.toFixed(2)} steps on average`,
+  );
+  assert.ok(
+    line.plain >= MIN_ONE_SIDED_LINE_STEPS,
+    `${name}: with one-sided edges they change by only ${line.plain.toFixed(2)} steps`,
+  );
+}
 
 /** How far apart two frames are: the share of clearly different pixels, and the average difference in steps. */
 function frameDifference(a, b) {
@@ -564,13 +622,16 @@ test("a frame just before a level change and a frame just after it differ by les
       const b = await draw(`change-${label}-after`, at(near), options, SEAM_SIZE);
       assert.deepEqual(a.frame.drawn, before);
       assert.deepEqual(b.frame.drawn, after);
-      return frameDifference(a.frame, b.frame);
+      return { a: a.frame, b: b.frame, ...frameDifference(a.frame, b.frame) };
     };
     const morphedPair = await pair(`${name}`, { session });
     // The same two frames with every tile drawn from its own samples, as
     // the renderer drew them before: the pop this test is about.
     const plainPair = await pair(`${name}-plain`, { session, morph: false });
-    if (process.env.RENDER_TEST_VERBOSE) console.log(name, gone[0], far, morphedPair, plainPair);
+    if (process.env.RENDER_TEST_VERBOSE) {
+      const numbers = ({ clearShare, mean }) => ({ clearShare, mean });
+      console.log(name, gone[0], far, numbers(morphedPair), numbers(plainPair));
+    }
     assert.ok(
       morphedPair.clearShare <= MAX_CLEAR_SHARE && morphedPair.mean <= MAX_MEAN_STEPS,
       `${name}: when ${gone[0]} gives way, ${(morphedPair.clearShare * 100).toFixed(3)}% of the pixels change clearly, ${morphedPair.mean.toFixed(3)} steps on average`,
@@ -579,6 +640,25 @@ test("a frame just before a level change and a frame just after it differ by les
     assert.ok(
       plainPair.clearShare > 5 * MAX_CLEAR_SHARE,
       `${name}: without morphing only ${(plainPair.clearShare * 100).toFixed(3)}% of the pixels change`,
+    );
+
+    // No line is left along the edges of the new tiles. The same two
+    // frames with edge normals left one-sided, as they were before issue
+    // 80, show where the edges are, and that there was a line to remove.
+    const oneSided = await pair(`${name}-one-sided`, {
+      session: `${session} one-sided`,
+      mendEdges: false,
+    });
+    assertNoLine(
+      name,
+      lineAlongEdges({
+        mended: morphedPair.b,
+        plain: oneSided.b,
+        reference: morphedPair.a,
+        plainReference: oneSided.a,
+        // The edges the frame before had too are not new.
+        not: [morphedPair.a, oneSided.a],
+      }),
     );
   }
   assert.ok(levels.size >= 3, `only levels ${[...levels]} changed`);
@@ -596,11 +676,10 @@ const LONG_MS = 20 * EASE_MS;
 // last two levels arrive. `rounds` is how many rounds of fetching the view
 // gets before they do.
 //
-// Looking steeply down, more of the frame is lit ground, and the one-sided
-// slopes on a tile's edge (issue 80) count for more the coarser the level
-// a tile is held at: a coarser picture of normals has fewer rows, and two
-// of them are always edges. That view is allowed twice the share of an
-// ordinary change of level. Drawn at once, 6.7% of its pixels change.
+// Drawn at once, 6.7% of the pixels of the view from above change. Until
+// slopes on a tile's edge were measured across it (issue 80) that view
+// needed twice the share of an ordinary change of level: the coarser the
+// level a tile is held at, the more of its normals are on an edge.
 const LATE_VIEWS = [
   { name: "close", camera: { distance: 600 }, rounds: 6 },
   {
@@ -612,7 +691,6 @@ const LATE_VIEWS = [
     name: "from above",
     camera: { distance: 1500, elevation: 60 * DEGREES },
     rounds: 5,
-    maxClearShare: 2 * MAX_CLEAR_SHARE,
   },
 ];
 
@@ -628,7 +706,7 @@ function coveredBy(key, keys) {
 
 test("a tile that goes on screen late starts as the ground was drawn before it and is its own a moment later", async () => {
   let mostLevels = 0;
-  for (const { name, camera, rounds, maxClearShare = MAX_CLEAR_SHARE } of LATE_VIEWS) {
+  for (const { name, camera, rounds } of LATE_VIEWS) {
     const late = async (label, options) => {
       const session = `late ${label} ${name}`;
       const shot = (step, more) =>
@@ -669,7 +747,7 @@ test("a tile that goes on screen late starts as the ground was drawn before it a
     const popped = frameDifference(plain.before.frame, plain.arrived.frame);
     if (process.env.RENDER_TEST_VERBOSE) console.log(name, { easedIn, popped });
     assert.ok(
-      easedIn.clearShare <= maxClearShare && easedIn.mean <= MAX_MEAN_STEPS,
+      easedIn.clearShare <= MAX_CLEAR_SHARE && easedIn.mean <= MAX_MEAN_STEPS,
       `${name}: when late tiles arrive, ${(easedIn.clearShare * 100).toFixed(3)}% of the pixels change clearly, ${easedIn.mean.toFixed(3)} steps on average`,
     );
     // The check has to be able to see a pop: drawn at once there is one.
@@ -834,7 +912,7 @@ test("a slope is lit the same from a coarse tile as from the fine tiles under it
         });
       const a = await shot([coarse], "coarse");
       const b = await shot(fine, "fine");
-      return { a, ...frameDifference(a, b) };
+      return { a, b, ...frameDifference(a, b) };
     };
     const morphedPair = await pair(name.replaceAll(" ", "-"), {});
     const plainPair = await pair(`${name.replaceAll(" ", "-")}-plain`, { morph: false });
@@ -858,7 +936,104 @@ test("a slope is lit the same from a coarse tile as from the fine tiles under it
       plainPair.clearShare > 5 * MAX_CLEAR_SHARE,
       `${name}: from their own samples only ${(plainPair.clearShare * 100).toFixed(3)}% of the pixels differ`,
     );
+    // The coarse tile has no edge along its middle, where the four fine
+    // tiles meet. With their normals measured across those edges there is
+    // no line there. Left one-sided there is one.
+    const oneSided = await pair(`${name.replaceAll(" ", "-")}-one-sided`, { mendEdges: false });
+    assertNoLine(
+      name,
+      lineAlongEdges({ mended: morphedPair.b, plain: oneSided.b, reference: morphedPair.a }),
+    );
   }
+});
+
+test("edges are mended a little each frame, and the picture at rest is the same however they were", async () => {
+  const camera = { distance: 1500, elevation: 60 * DEGREES };
+  const shot = (name, { camera: moved, ...options }) =>
+    draw(`mend-${name}`, { ...camera, ...moved }, options, SEAM_SIZE);
+  const { frame: rested } = await shot("rested", { session: "mend rested" });
+  assert.ok(!rested.mending);
+  assert.ok(rested.drawn.length >= 8, `only ${rested.drawn.length} tiles are drawn`);
+
+  // With no time for it, a frame mends one tile and leaves the rest. The
+  // frame says so, which is what has the page draw again.
+  const slow = { session: "mend slow", mendMsPerFrame: 0 };
+  const { frame: first } = await shot("first", { ...slow, rest: false });
+  assert.deepEqual(first.drawn, rested.drawn);
+  assert.ok(first.mending, "the first frame mended every edge");
+  assert.ok(!first.rgba.equals(rested.rgba), "nothing was left to mend");
+  // Frame after frame of the same view, the work ends, and the picture is
+  // the one that was mended all at once, to the bit.
+  let frame = first;
+  let frames = 0;
+  for (; frame.mending; frames++) {
+    assert.ok(frames < 200, "the edges were never all mended");
+    frame = (await shot("later", { ...slow, rest: false })).frame;
+  }
+  assert.ok(frames >= 2, `it took only ${frames} more frames`);
+  assert.ok(frame.rgba.equals(rested.rgba), "mended a tile at a time, the picture differs");
+
+  // Tiles that arrive a level at a time are mended from coarser tiles
+  // first and from their neighbors later. It comes to the same.
+  const stepped = { session: "mend stepped" };
+  for (let rounds = 1; rounds < 6; rounds++) await shot("stepped", { ...stepped, rounds });
+  const { frame: steppedRest } = await shot("stepped", stepped);
+  assert.deepEqual(steppedRest.drawn, rested.drawn);
+  assert.ok(
+    steppedRest.rgba.equals(rested.rgba),
+    "arriving a level at a time, the picture differs",
+  );
+
+  // Every edge between two drawn tiles is measured across, at the level
+  // that is drawn there or finer: a tile beside a coarser one from the
+  // coarser tile's samples, and the coarser one from the tile above its
+  // finer neighbors, which is always loaded.
+  const across = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ];
+  let besideCoarser = 0;
+  let besideFiner = 0;
+  for (const [i, key] of rested.drawn.entries()) {
+    const [level, column, row] = parse(key);
+    for (const [edge, [east, south]] of across.entries()) {
+      const there = `${level}/${column + east}/${row + south}`;
+      const beside = rested.drawn.find((other) => other !== key && overlaps(other, there));
+      if (!beside) continue;
+      const coarser = Math.max(0, levelOf(beside) - level);
+      if (levelOf(beside) > level) besideCoarser++;
+      if (levelOf(beside) < level) besideFiner++;
+      const from = rested.mendedFrom[i][edge];
+      assert.ok(
+        from !== null && from <= coarser,
+        `${key} beside ${beside}: its edge is mended from level ${from}, not ${coarser}`,
+      );
+    }
+  }
+  assert.ok(besideCoarser >= 2 && besideFiner >= 2, "the view has no edge between two levels");
+
+  // A tile whose normals were freed and worked out again is mended again.
+  // From close by, the coarse tiles of the view go off screen and lose
+  // their textures. Back at the view they are drawn in the same frame.
+  const freed = { session: "mend freed", idleFrames: 1, longIdleFrames: 3 };
+  await shot("freed", freed);
+  for (let i = 0; i < 6; i++) await shot("freed-close", { ...freed, camera: { distance: 300 } });
+  const { frame: back } = await shot("freed-back", freed);
+  assert.ok(back.memory.remade >= 1, "no tile had its normals worked out again");
+  assert.deepEqual(back.drawn, rested.drawn);
+  assert.ok(back.rgba.equals(rested.rgba), "normals worked out again were left one-sided");
+
+  // Left one-sided, the same view differs along the edges, and nothing is ever left to mend.
+  const { frame: oneSided } = await shot("one-sided", {
+    session: "mend one-sided",
+    mendEdges: false,
+    rest: false,
+  });
+  assert.ok(!oneSided.mending);
+  const { clearShare, mean } = frameDifference(oneSided, rested);
+  assert.ok(mean > 0 && clearShare < 0.01, `one-sided edges change ${clearShare} of the pixels`);
 });
 
 test("far ground is drawn in the morphed shape, not as the tiles were decoded", async () => {

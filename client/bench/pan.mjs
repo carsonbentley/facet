@@ -65,6 +65,9 @@ function summarize(log) {
     tileMsPerTile: sum(log.tileWork) / log.arrived,
     decodeMsMedian: log.decode.length > 0 ? median(log.decode) : 0,
     uploadMsMedian: median(log.upload),
+    // Edge normals measured again across the edge: every time over the pan, and all of it.
+    mendMsMedian: log.mend.length > 0 ? median(log.mend) : 0,
+    mendMsTotal: sum(log.mend),
     // The first tile also builds the index buffer every tile shares.
     firstTileFrameMs: log.tileWork[first],
     worstFrameTileMs: Math.max(...later),
@@ -79,6 +82,8 @@ function summarize(log) {
 
 const runs = Object.fromEntries(loaders.map((loader) => [loader, []]));
 let browser = "";
+/** One tile's four edges measured again at every level: the first time in a page, and once the code is compiled. */
+let mendOneTile;
 for (let run = 0; run < RUNS; run++) {
   for (const loader of loaders) {
     const harness = await openHarness();
@@ -88,6 +93,13 @@ for (let run = 0; run < RUNS; run++) {
       loader,
       run: `${label}-${run}`,
     });
+    mendOneTile ??= await callProbe(
+      harness.page,
+      "timeMend",
+      NAME,
+      { level: 0, column: 50, row: 180 },
+      2000,
+    );
     await harness.close();
     runs[loader].push(summarize(log));
   }
@@ -107,6 +119,7 @@ const results = {
   processor: `${cpus()[0]?.model}, ${cpus().length} cores`,
   pan: PAN,
   runsEach: RUNS,
+  mendOneTileMs: { first: mendOneTile.first, compiled: mendOneTile.mean },
   medians,
   runs,
 };

@@ -45,8 +45,14 @@ interface Terrain {
    * The tiles to draw for a view, and a line on what is being drawn.
    * `easing` is true while the same view will draw differently a moment
    * later, because a tile that arrived late is still being eased in.
+   * `mending` is true while edge normals are still being measured again.
    */
-  frame(view: SelectionView): { tiles: TerrainTile[]; status: string; easing: boolean };
+  frame(view: SelectionView): {
+    tiles: TerrainTile[];
+    status: string;
+    easing: boolean;
+    mending: boolean;
+  };
   /** Shown in the corner: what is on screen and whose data it is. */
   caption: string;
 }
@@ -84,7 +90,12 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
       heightAt: streamed.heightAt,
       frame(view) {
         const frame = streamed.frame(view);
-        return { tiles: frame.tiles, status: describe(frame), easing: frame.easing };
+        return {
+          tiles: frame.tiles,
+          status: describe(frame),
+          easing: frame.easing,
+          mending: frame.mending,
+        };
       },
       caption: `${built.title ?? "Terrain"}. Bare-earth lidar from the USGS 3D Elevation Program. ${license}`,
     };
@@ -95,7 +106,7 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
     return {
       extent: heightmap,
       heightAt: (x, y) => heightAt(heightmap, x, y),
-      frame: () => ({ tiles, status: "", easing: false }),
+      frame: () => ({ tiles, status: "", easing: false, mending: false }),
       caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
     };
   }
@@ -128,9 +139,10 @@ async function start(): Promise<void> {
   let camera: OrbitCamera | undefined;
 
   // A frame is drawn only when the size, the camera or the sun changes, or
-  // a tile arrives. One thing moves by itself: a tile that arrived late is
-  // eased in over a quarter of a second, and frames follow one another
-  // until it is done.
+  // a tile arrives. Two things go on by themselves, and frames follow one
+  // another until they are done: a tile that arrived late is eased in over
+  // a quarter of a second, and the normals on the edges of tiles that have
+  // just arrived are measured again a few tiles a frame.
   let frameRequested = false;
   const requestFrame = () => {
     if (frameRequested || !terrain || !camera) return;
@@ -146,7 +158,7 @@ async function start(): Promise<void> {
       const matrix = viewProjection(camera, canvas.width / canvas.height);
       const eye = cameraPosition(camera);
       const pixelsPerRadian = canvas.height / (2 * Math.tan(camera.fovY / 2));
-      const { tiles, status, easing } = terrain.frame({
+      const { tiles, status, easing, mending } = terrain.frame({
         eye,
         viewProjection: matrix,
         pixelsPerRadian,
@@ -163,7 +175,7 @@ async function start(): Promise<void> {
         tiles,
       );
       showNote("#status", status);
-      if (easing) requestFrame();
+      if (easing || mending) requestFrame();
     });
   };
 

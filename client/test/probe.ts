@@ -24,6 +24,7 @@ import {
 } from "../src/terrain/budget";
 import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
 import { coarsenessAfter, EASE_MS } from "../src/terrain/ease";
+import { EDGES, mendEdges, UNMENDED, type NormalStrip } from "../src/terrain/edges";
 import { decodeTile, unwrapTile } from "../src/terrain/fht1";
 import {
   createSyntheticHeightmap,
@@ -32,7 +33,7 @@ import {
   storeHeights,
   type Heightmap,
 } from "../src/terrain/heightmap";
-import { bakeNormals, normalLayout } from "../src/terrain/normals";
+import { bakeNormals, normalLayout, NORMAL_TEXEL_BYTES } from "../src/terrain/normals";
 import {
   createTerrainRenderer,
   tileGpuBytes,
@@ -438,6 +439,20 @@ export interface PyramidShotOptions {
    */
   waitMs?: number;
   /**
+   * False leaves the normals on tile edges one-sided, as they were before
+   * they were mended across the edge. Left out, they are mended as on the page.
+   */
+  mendEdges?: boolean;
+  /** Milliseconds of tile work in a frame after which no more edges are mended, in place of the app's. 0 mends one tile at most. */
+  mendMsPerFrame?: number;
+  /**
+   * False draws the frame as soon as its tiles are there, as the page
+   * does, with edges still to mend if the frame's time for them ran out.
+   * Left out, frames of the view follow until none are left, and that
+   * resting picture is drawn.
+   */
+  rest?: boolean;
+  /**
    * True lets the tiles an earlier frame asked for arrive before this one
    * picks its tiles. A frame stopped early by `rounds` leaves tiles on
    * their way, and without this the next frame may or may not have them.
@@ -452,6 +467,14 @@ export interface PyramidFrame extends ProbeFrame {
   waiting: number;
   /** Whether the stream said a tile on screen was still being eased in. */
   easing: boolean;
+  /** Whether the stream said edges were still to be mended. */
+  mending: boolean;
+  /**
+   * For each drawn tile, in the order of `drawn`, the finest level of its
+   * normals that is measured across each edge: north, east, south, west.
+   * Null for an edge that is one-sided at every level.
+   */
+  mendedFrom: (number | null)[][];
   /** How many levels coarser than its own samples each drawn tile was told to be drawn, in the order of `drawn`. */
   coarseness: number[];
   /** How many times new tiles were fetched before the frame was drawn. */
@@ -528,7 +551,7 @@ function watchedStream(
 ): WatchedStream {
   // Streams are kept between frames, as the page keeps its tiles.
   const { skirtCells, finestLevel = 0, budget, idleFrames, longIdleFrames, easeMs = 0 } = options;
-  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.session}`;
+  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.mendEdges} ${options.mendMsPerFrame} ${options.session}`;
   let watched = streams.get(streamKey);
   if (!watched) {
     const live = new Set<string>();
@@ -545,6 +568,8 @@ function watchedStream(
         idleFrames,
         longIdleFrames,
         easeMs,
+        mendEdges: options.mendEdges,
+        mendMsPerFrame: options.mendMsPerFrame,
         now: () => clock.now,
         // The app's own loader: the decode workers.
         load: (from, id, signal) => {
@@ -566,13 +591,23 @@ function watchedStream(
  * as they would be on the page while the camera rests, until the view wants
  * nothing more or `maxRounds` have passed.
  */
-async function settle(stream: StreamedTerrain, view: SelectionView, maxRounds = Infinity) {
+async function settle(
+  stream: StreamedTerrain,
+  view: SelectionView,
+  maxRounds = Infinity,
+  rest = true,
+) {
   let rounds = 0;
   let picked = stream.frame(view);
   while (picked.waiting > 0 && rounds < maxRounds) {
     await stream.idle();
     rounds++;
     if (rounds > 40) throw new Error("The view kept asking for tiles and never settled");
+    picked = stream.frame(view);
+  }
+  // A frame spends only so long measuring edges again. The resting picture has them all.
+  for (let frames = 0; rest && picked.mending && picked.waiting === 0; frames++) {
+    if (frames > 1000) throw new Error("The view's edges were never all mended");
     picked = stream.frame(view);
   }
   return { picked, rounds };
@@ -610,6 +645,8 @@ export async function renderPyramid(
   let drawn: string[] = [];
   let waiting = 0;
   let easing = false;
+  let mending = false;
+  let mendedFrom: (number | null)[][] = [];
   let rounds = 0;
   let failures: string[] = [];
   let memory: TileMemory | undefined;
@@ -621,12 +658,21 @@ export async function renderPyramid(
     lastStream = stream;
     watched.clock.now += options.waitMs ?? 0;
     if (options.landed) await stream.idle();
-    const settled = await settle(stream, selectionViewOf(camera, width, height), options.rounds);
+    const settled = await settle(
+      stream,
+      selectionViewOf(camera, width, height),
+      options.rounds,
+      options.rest !== false,
+    );
     const { picked } = settled;
     rounds = settled.rounds;
     drawn = picked.ids.map(tileKey);
     waiting = picked.waiting;
     easing = picked.easing;
+    mending = picked.mending;
+    mendedFrom = picked.tiles.map((tile) =>
+      tile.mendedFrom.map((level) => (Number.isFinite(level) ? level : null)),
+    );
     failures = stream.failures();
     memory = picked.memory;
     return picked.tiles;
@@ -637,6 +683,8 @@ export async function renderPyramid(
     drawn,
     waiting,
     easing,
+    mending,
+    mendedFrom,
     coarseness: drawn.map((key) => watched?.eased.get(key) ?? 0),
     rounds,
     failures,
@@ -650,7 +698,9 @@ export async function renderPyramid(
  * Draws the named tiles of a pyramid, "level/column/row", and no others,
  * whatever selection would have picked for the view: a tile on its own, or
  * the four finer tiles that cover the same ground. No skirts. Far ground
- * is morphed as on the page unless `morph` is false.
+ * is morphed as on the page unless `morph` is false. The normals on an
+ * edge two of the tiles share are mended across it, as the stream mends
+ * them, unless `mendEdges` is false.
  */
 export async function renderTiles(
   name: string,
@@ -658,7 +708,7 @@ export async function renderTiles(
   overrides: Partial<OrbitCamera>,
   width: number,
   height: number,
-  options: Pick<PyramidShotOptions, "sun" | "morph"> = {},
+  options: Pick<PyramidShotOptions, "sun" | "morph" | "mendEdges"> = {},
 ): Promise<ProbeFrame> {
   const pyramid = await getPyramid(name);
   const { manifest } = pyramid;
@@ -677,6 +727,29 @@ export async function renderTiles(
       made.push(
         renderer.createTile(heightmap, { colorRange: [manifest.minHeight, manifest.maxHeight] }),
       );
+    }
+    if (options.mendEdges !== false) {
+      const side = manifest.tileSamples - 1;
+      for (const tile of made) {
+        const { west, north, spacing } = tile.heightmap;
+        const reach = side * spacing;
+        // North, east, south, west: the tile of the same level whose corner is there.
+        const corners = [
+          [west, north + reach],
+          [west + reach, north],
+          [west, north - reach],
+          [west - reach, north],
+        ] as const;
+        const beside = corners.map(
+          ([x, y]) =>
+            made.find(
+              ({ heightmap }) =>
+                heightmap.spacing === spacing && heightmap.west === x && heightmap.north === y,
+            )?.heightmap,
+        );
+        tile.upload();
+        tile.mendEdges(beside);
+      }
     }
     return made;
   });
@@ -869,6 +942,9 @@ function countingRenderer(): TerrainRenderer {
           heightmap.normals = undefined;
         },
         ease() {},
+        // Mended already, as far as the stream can tell: nothing here has normals.
+        mendedFrom: [0, 0, 0, 0],
+        mendEdges: () => true,
         destroy() {},
       };
     },
@@ -978,6 +1054,62 @@ export function bakedNormals(heights: (number | null)[], size: number, spacing: 
     spacing,
   );
   return { ...normalLayout(size), bytes: Array.from(bytes), gpuBytes: tileGpuBytes(size) };
+}
+
+/** Writes strips over normals laid out as `bakeNormals` returns them, as the renderer writes them over the texture. */
+function writeStrips(normals: Int8Array, size: number, strips: readonly NormalStrip[]): void {
+  const row = normalLayout(size).width * NORMAL_TEXEL_BYTES;
+  for (const { x, y, width, height, data } of strips) {
+    for (let r = 0; r < height; r++) {
+      const from = r * width * NORMAL_TEXEL_BYTES;
+      normals.set(
+        data.subarray(from, from + width * NORMAL_TEXEL_BYTES),
+        (y + r) * row + x * NORMAL_TEXEL_BYTES,
+      );
+    }
+  }
+}
+
+/** A small made-up tile for `mendedNormals`: heights as plain numbers, null for no data. */
+export interface PatchOfGround {
+  heights: (number | null)[];
+  size: number;
+  spacing: number;
+  west: number;
+  north: number;
+}
+
+/**
+ * The normal texture of the first of `tiles`, worked out from its own
+ * heights and then mended across its edges, once for each entry of
+ * `steps`. An entry names the tile beside each edge by its place in
+ * `tiles`, in the order north, east, south, west, with null for none.
+ * Returns the texture after the last step, and after each step the levels
+ * each edge is mended from (null for not at all) and how many strips were
+ * written.
+ */
+export function mendedNormals(tiles: PatchOfGround[], steps: (number | null)[][]) {
+  const heightmaps = tiles.map(({ heights, ...placed }): Heightmap => ({
+    ...placed,
+    ...storeHeights(Float32Array.from(heights, (height) => height ?? NaN)),
+  }));
+  const own = heightmaps[0] as Heightmap;
+  const bytes = bakeNormals(heightsInMeters(own), own.size, own.spacing);
+  let mendedFrom: number[] = EDGES.map(() => UNMENDED);
+  const log = steps.map((step) => {
+    const mended = mendEdges(
+      own,
+      step.map((index) => (index === null ? undefined : heightmaps[index])),
+      mendedFrom,
+    );
+    writeStrips(bytes, own.size, mended.strips);
+    mendedFrom = mended.mendedFrom;
+    return {
+      mendedFrom: mendedFrom.map((level) => (Number.isFinite(level) ? level : null)),
+      strips: mended.strips.length,
+    };
+  });
+  return { ...normalLayout(own.size), bytes: Array.from(bytes), log };
 }
 
 /**
@@ -1214,6 +1346,8 @@ export interface PanOptions {
   frames: number;
   /** Added to every tile's URL, so that no run is served from an earlier run's cache. */
   run: string;
+  /** False leaves edge normals one-sided, as before they were mended. */
+  mendEdges?: boolean;
 }
 
 /** What each frame of the pan took. */
@@ -1232,6 +1366,8 @@ export interface PanLog extends PanPass {
   /** Milliseconds on the page's thread for each tile: the FHT1 decode (page loader only) and the upload. */
   decode: number[];
   upload: number[];
+  /** Milliseconds for each time a tile's edge normals were measured again across its edges. */
+  mend: number[];
   /** Tiles asked for, tiles that had arrived when the pan ended, and tiles given up on the way. */
   fetched: number;
   arrived: number;
@@ -1251,6 +1387,7 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
   const renderer = await getRenderer(await getDevice());
   const decode: number[] = [];
   const upload: number[] = [];
+  const mend: number[] = [];
   let work = 0;
   let arrived = 0;
   let fetched = 0;
@@ -1274,6 +1411,9 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
       tile.upload = () => {
         if (tile.gpuBytes === 0) timed(upload, put);
       };
+      // Measuring edge normals again, and writing them, is tile work too.
+      const mendTile = tile.mendEdges.bind(tile);
+      tile.mendEdges = (beside) => timed(mend, () => mendTile(beside));
       return tile;
     },
   };
@@ -1291,6 +1431,7 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
   const load = options.loader === "page" ? onPage : inWorker;
   const stream = createStreamedTerrain(pyramid, timedRenderer, () => {}, {
     easeMs: 0,
+    mendEdges: options.mendEdges,
     load: (from, id, signal) => {
       fetched++;
       signal?.addEventListener("abort", () => givenUp++);
@@ -1334,7 +1475,7 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
     return log;
   };
 
-  return { ...(await pass()), decode, upload, fetched, arrived, givenUp };
+  return { ...(await pass()), decode, upload, mend, fetched, arrived, givenUp };
 }
 
 export interface LateSwapOptions {
@@ -1695,4 +1836,46 @@ export async function settled(name: string, start: OrbitCamera) {
 /** The view-projection matrix the app builds for a camera, column-major. */
 export function matrixOf(camera: OrbitCamera, aspect: number): number[] {
   return Array.from(viewProjection(camera, aspect));
+}
+
+/**
+ * Milliseconds to measure all four edges of a tile again at every level,
+ * with neighbors of its own level on every side: the first time in this
+ * page, when the code has not been compiled yet, and on average over
+ * `times` more. The page's clock ticks in tenths of a millisecond, so
+ * only the average of many says anything about a tenth.
+ */
+export async function timeMend(name: string, id: TileId, times: number) {
+  const pyramid = await getPyramid(name);
+  const own = await loadPyramidTile(pyramid, id);
+  const beside = await Promise.all(
+    [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ].map(([east, south]) =>
+      loadPyramidTile(pyramid, {
+        level: id.level,
+        column: id.column + (east as number),
+        row: id.row + (south as number),
+      }),
+    ),
+  );
+  const unmended = EDGES.map(() => UNMENDED);
+  const took: number[] = [];
+  let texels = 0;
+  for (let i = 0; i <= times; i++) {
+    const start = performance.now();
+    const { strips } = mendEdges(own, beside, unmended);
+    took.push(performance.now() - start);
+    texels = strips.reduce((sum, { width, height }) => sum + width * height, 0);
+  }
+  const later = took.slice(1);
+  return {
+    first: took[0],
+    mean: later.reduce((a, b) => a + b, 0) / later.length,
+    /** Normals worked out in one go: every edge sample of every level. */
+    texels,
+  };
 }

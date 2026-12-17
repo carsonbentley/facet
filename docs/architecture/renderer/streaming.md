@@ -109,7 +109,7 @@ At 60 frames a second a frame has 16.7 ms. This is how M3 splits it on the page'
 | Part of a frame | Budget | Worst measured |
 | --- | ---: | ---: |
 | Choosing tiles (`select.ts`, `stream.ts`) | 2 ms | 1.6 ms |
-| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms (5.0 ms as the code is now) |
+| Tiles that arrive: placing and uploading them, and measuring their edge normals again | 6 ms | 5.1 ms (4.9 ms as the code is now) |
 | Everything else: draw calls, the browser, the GPU | 8.7 ms | not measured, see below |
 
 The first tile of a visit is the one exception. It also builds the index buffer every tile shares, which takes 12 ms, once, before there is any ground on screen.
@@ -130,7 +130,7 @@ The first tile of a visit is the one exception. It also builds the index buffer 
 
 Moving the decode alone took 1.9 ms a tile off the page, and left frames as bad as before: up to six tiles land in one frame, and each still cost 4 ms to upload. Both changes together hold the budget.
 
-The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measured 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`). With heights kept in 16 bits it measures 0.9 ms a tile, 68 ms over the pan and 3.2 ms in the worst frame (`pan-heights16.json`). With a tile's textures made in the first frame that asks about it, and not when it arrives, it measures 0.9 ms a tile, 67 ms over the pan and 3.8 ms in the worst frame (`pan-textures.json`). With tiles [asked for ahead](#asked-for-ahead) it measures 0.9 ms a tile, 72 ms over the pan and 5.0 ms in the worst frame, because tiles that used to arrive one after another as each scrolled in now arrive together, and choosing tiles went from 0.8 ms to 1.6 ms in its worst frame (`pan-ahead.json`).
+The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measured 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`). With heights kept in 16 bits it measures 0.9 ms a tile, 68 ms over the pan and 3.2 ms in the worst frame (`pan-heights16.json`). With a tile's textures made in the first frame that asks about it, and not when it arrives, it measures 0.9 ms a tile, 67 ms over the pan and 3.8 ms in the worst frame (`pan-textures.json`). With tiles [asked for ahead](#asked-for-ahead) it measures 0.9 ms a tile, 72 ms over the pan and 5.0 ms in the worst frame, because tiles that used to arrive one after another as each scrolled in now arrive together, and choosing tiles went from 0.8 ms to 1.6 ms in its worst frame (`pan-ahead.json`). With [edge normals measured across the edge](#slopes-across-a-tiles-edge) it measures 1.3 ms a tile and 99 ms over the pan, of which 28 ms is that measuring, and 4.9 ms in the worst frame, because a frame that has already spent a millisecond on its tiles leaves the edges to the next one (`pan-edges.json`).
 
 **What these numbers are not.** No frame is drawn in this measurement. The test browser has a software GPU that would spend longer on the triangles than on everything above, so the third row of the budget is not checked. The local server answers at once, so no tile was given up on the way. On a real connection a fast pan gives up many. A real GPU, a phone and a real network are still to be measured ([issue 76](https://github.com/carsonbentley/facet/issues/76)). The full results are in `client/bench/results/`.
 
@@ -183,7 +183,7 @@ The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipelin
 
 **One color scale.** The height tint runs over the whole pyramid's height range, from the manifest, and not each tile's own. A height is the same color in every tile, so colors meet at the seams.
 
-**Missing ground.** A sample with no data is uploaded as a height far below any real one. The vertex shader flags such a vertex, and the fragment shader discards every triangle that has one at a corner. Slopes beside missing ground are measured one-sided, as they are on a tile's edge, and a missing sample is given the average normal of its neighbors, so that the ground beside a hole is not lit as if the hole were level.
+**Missing ground.** A sample with no data is uploaded as a height far below any real one. The vertex shader flags such a vertex, and the fragment shader discards every triangle that has one at a corner. Slopes beside missing ground are measured one-sided, from the side that has ground, and a missing sample is given the average normal of its neighbors, so that the ground beside a hole is not lit as if the hole were level.
 
 **Seams between levels.** Two neighbors of the same level share their edge samples exactly. A coarser neighbor has only every second one. Morphing, below, makes both draw the same edge. One thing is left: the fine tile has a vertex in the middle of each of the coarse tile's edge cells, and the rounding of two meshes that meet that way can leave a single pixel of sky. Each tile therefore hangs a **skirt** from its four edges: a wall four cells deep, colored like the edge above it. From above it is hidden behind the neighbor, and where there is a pixel of sky it fills it with ground color. The skirt's vertices need no data: they are numbered after the grid's own, and the shader places each one under its edge sample. The skirt also covers the larger gap beside a tile that is still on screen closer than its level allows, because its children have not arrived.
 
@@ -220,22 +220,56 @@ A tile is 512 cells wide, and on that frame band 1 starts 309 cells away, so one
 
 **Skirts.** A skirt is as deep as the level drawn at that spot needs: four cells of the tile's own up close, twice that one level up. Otherwise the wall at the edge of the built area would halve in one frame.
 
-**How much is left.** The render test finds four level changes, closes in on each to a tenth of a millimeter of camera travel, and compares the frame before with the frame after, 768 by 512 pixels. A pixel has changed clearly if a color channel moved by more than 8 of its 255 steps. The written threshold is **at most 0.2% of the pixels changed clearly, and at most 0.5 steps on average**.
+**How much is left.** The render test finds four level changes, closes in on each to a tenth of a millimeter of camera travel, and compares the frame before with the frame after, 768 by 512 pixels. A pixel has changed clearly if a color channel moved by more than 8 of its 255 steps. The written threshold is **at most 0.1% of the pixels changed clearly, and at most 0.5 steps on average**. It was 0.2% until [slopes on a tile's edge were measured across it](#slopes-across-a-tiles-edge), and the first column was 0.05% to 0.09% then.
 
 | Change | Pixels changed clearly, morphed | Without morphing | Average change, morphed | Without |
 | --- | ---: | ---: | ---: | ---: |
-| An 8 m tile to four 4 m tiles, from above | 0.07% | 5.73% | 0.23 steps | 2.54 |
-| The same tile, low over the ground, with the skirt at the edge of the area against the sky | 0.09% | 2.45% | 0.16 steps | 1.54 |
-| A 4 m tile to four 2 m tiles, low over the ground | 0.06% | 1.73% | 0.08 steps | 0.65 |
-| A 2 m tile to four 1 m tiles, opening angle | 0.05% | 1.57% | 0.09 steps | 0.93 |
+| An 8 m tile to four 4 m tiles, from above | 0.04% | 5.61% | 0.21 steps | 2.50 |
+| The same tile, low over the ground, with the skirt at the edge of the area against the sky | 0.09% | 2.31% | 0.15 steps | 1.50 |
+| A 4 m tile to four 2 m tiles, low over the ground | 0.04% | 1.65% | 0.07 steps | 0.63 |
+| A 2 m tile to four 1 m tiles, opening angle | 0.05% | 1.56% | 0.09 steps | 0.92 |
 
 Along the edges between drawn tiles of different levels, the fine tile's edge is within 0.008 cells of its coarser neighbor's. Unmorphed it is up to 0.52 cells away, about a pixel.
 
-**What is left, and why.** The pixels that still change are of two kinds, and a third case is outside what morphing can do.
+**What is left, and why.** The line along the new tiles' edges, which used to be one of the things left, [is gone](#slopes-across-a-tiles-edge). The pixels that still change are of two kinds, and a third case is outside what morphing can do.
 
-- **A line along the new tiles' edges.** A tile has no samples beyond its edge, so slopes there are measured one-sided. The parent measured the same spot from both sides. It was there before as a faint line along every tile edge. The normal texture does not remove it, because the worker that makes it has one tile's heights and nothing beyond its edge ([issue 80](https://github.com/carsonbentley/facet/issues/80)).
 - **Contour lines flicker by a few steps.** A line is one pixel wide and its edge is worked out from how fast height changes between pixels. The rasterizer blends height across a large triangle and across four small ones with slightly different rounding.
+- **A skirt against the sky can change depth.** In the second view above, 144 of the 336 pixels that change clearly are one patch: the wall at the corner of the built area hangs about five pixels lower after the change than before. It is why that view measures twice the others ([issue 91](https://github.com/carsonbentley/facet/issues/91)).
 - **A tile that arrives late.** If the children load after the camera has come closer than band 1.5 of theirs, distance has nothing left to hide them with. Morphing hides a swap made at the distance selection asks for. It cannot hide a download. Such a tile is eased in over time, below.
+
+## Slopes across a tile's edge
+
+A tile has no samples beyond its own edge. When its normals are worked out, the slope at an edge sample is therefore measured over one step, from the inside. The tile on the other side measures the same spot from its side. The two disagree a little, the light does too, and on rough ground that showed as a faint line along every tile edge. It was also what was left of a level change: the parent measured the slope along its middle from both sides, and the four tiles that replaced it met there with one-sided slopes.
+
+**The missing sample is in a tile the page already holds**: the neighbor across the edge. [ADR 022](../../adr/022-edge-normals-from-loaded-tiles.md) records why it is taken from there and not put in the tile's file. `edges.ts` works the normals along a tile's four edges out again with those samples, by the same rule `normals.ts` follows inside a tile, and the renderer writes them over the edge rows and columns of the tile's normal texture. Nothing else of the texture changes, and nothing is stored: about 4,100 normals for a tile, 10 small texture writes an edge.
+
+**Every level has its own edge.** The normal texture holds one picture for each level a tile can be drawn at, and each has an edge. At a level that keeps every fourth sample, the sample beyond the edge is four of the tile's samples away. A neighbor of the tile's own level has all of them.
+
+**A coarser tile will do for the coarser levels.** Beside a tile drawn one level coarser, the tile's own neighbor is often not loaded. The coarser tile has every second sample of that ground, which is what the tile's second level and all coarser ones need. And those are the levels drawn there: ground on that edge is far enough away to be drawn at the coarser tile's level or beyond, whichever tile draws it. So the stream looks for the neighbor of the tile's own level and, failing that, the finest loaded tile above it, which can be the tile's own parent. The coarser tile on the other side of such an edge needs its own neighbor, which is a tile above the finer ones and therefore loaded, since selection walks down through it. When the tile's own neighbor arrives later, the levels that were still one-sided are done then.
+
+**When.** The stream looks at a tile's edges again whenever a tile has arrived since it last looked, for every tile the view uses, the ones on screen first. That includes tiles that have arrived and wait for the rest of their four, so they are usually done before they are drawn. A tile whose normals were freed and worked out again starts one-sided and is done again.
+
+**A little each frame.** Measuring a tile's four edges takes 0.13 ms once the browser has compiled the code, and 1.4 to 3.7 ms the first time, and a tile that arrives gives work to itself and to each of its neighbors. So a frame measures edges only while it has spent less than 1 ms on its tiles, uploads included (`MEND_MS_PER_FRAME`). What is left waits for the next frame. Until its turn a tile has the faint line it had before. While any is waiting the stream says so (`mending`), and the page asks for another frame, as it does while a tile is eased in.
+
+**The same camera at rest still draws the same picture**, whichever order the tiles arrived in and however the work was spread over frames. The test compares them bit for bit.
+
+**What it does to the line.** The pixels on a tile's edge are found by drawing a frame both ways and taking the pixels that differ by more than 2 steps. On those pixels, the frame after a level change differs from the frame before it by this much on average:
+
+| Change | Pixels on new edges | Change there, one-sided | Measured across |
+| --- | ---: | ---: | ---: |
+| An 8 m tile to four 4 m tiles, from above | 756 | 6.3 steps | 0.4 |
+| The same tile, low over the ground | 173 | 6.2 steps | 0.5 |
+| A 4 m tile to four 2 m tiles, low over the ground | 302 | 7.4 steps | 0.5 |
+| A 2 m tile to four 1 m tiles, opening angle | 168 | 4.0 steps | 0.4 |
+
+For comparison, the whole of each frame changes by 0.07 to 0.21 steps on average, sky included. The test asks for at most 1 step on the edges with them measured across, and at least 3 without.
+
+**What it does not do.**
+
+- **The outer edge of the built area stays one-sided.** There is no ground beyond it to measure with.
+- **A tile beside a neighbor that is neither loaded nor covered by a loaded coarser tile stays one-sided on that side.** That is ground beyond the view.
+- **A sample with no data keeps the normal it had**, the average of its neighbors inside the tile. It is never drawn.
+- **It has not been seen on a real screen** ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 
 ## A tile that arrives late
 
@@ -282,11 +316,11 @@ The number is one `f32` in the tile's uniform block. It took the block's 4 bytes
 
 | View | Pixels changed clearly in the frame the tiles arrive, eased | Drawn at once | Average change, eased | At once |
 | --- | ---: | ---: | ---: | ---: |
-| Close, opening angle: 1 m and 2 m tiles over four 4 m tiles | 0.02% | 1.85% | 0.20 steps | 1.59 |
-| Low over the ground | 0.11% | 1.41% | 0.19 steps | 1.21 |
-| From steeply above: 2 m and 4 m tiles over two 8 m tiles | 0.28% | 6.68% | 0.32 steps | 2.96 |
+| Close, opening angle: 1 m and 2 m tiles over four 4 m tiles | 0.02% | 1.85% | 0.18 steps | 1.59 |
+| Low over the ground | 0.02% | 1.40% | 0.15 steps | 1.21 |
+| From steeply above: 2 m and 4 m tiles over two 8 m tiles | 0.04% | 6.63% | 0.20 steps | 2.95 |
 
-The first two are inside the threshold of an ordinary change of level, 0.2%. The third is not, and the test allows it 0.4%. What is left there is the one-sided slopes on a tile's edge ([issue 80](https://github.com/carsonbentley/facet/issues/80)): a coarser picture of a tile's normals has fewer rows, two of them are always edges, and from above most of the frame is lit ground. For the same reason a tile held four or more levels up, which only happens while the page opens, is lit visibly differently from the tile it replaced: in one run by hand, with the whole pyramid arriving in one instant, tiles held seven levels up changed 8.7% of the pixels of that view when the next levels replaced them, against 18% drawn at once.
+All three are inside the threshold of an ordinary change of level, 0.1%. Before [slopes on a tile's edge were measured across it](#slopes-across-a-tiles-edge) the second measured 0.11% and the third 0.28%, and the test allowed the third 0.4%: a coarser picture of a tile's normals has fewer rows, two of them are always edges, and from above most of the frame is lit ground. A tile held four or more levels up, which only happens while the page opens, was lit visibly differently from the tile it replaced for the same reason: in one run by hand, with the whole pyramid arriving in one instant, tiles held seven levels up changed 8.7% of the pixels of that view when the next levels replaced them, against 18% drawn at once. That run has not been repeated with the edges measured across.
 
 **What easing does not do.**
 
@@ -327,10 +361,13 @@ The camera orbits a target point, and panning slides that point over the ground 
 - No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
 - Every picture is checked against a second copy of the morphing rule, written for the test on the CPU (`test/morph.mjs`): depth against a ray cast of the morphed tiles, and color against the shading model with the normal the rule calls for, rounded to bytes and blended as the texture is, which half the compared pixels match exactly and 95% to within one step.
 - Far ground is drawn in the morphed shape: the depth buffer is at least three times closer to a ray cast of the morphed tiles than to one of the tiles as decoded.
-- Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the skirt at the edge of the built area against the sky. Drawn without morphing, the same pairs differ by seven times the threshold or more, so the check is known to see a pop.
-- A tile drawn alone and the four finer tiles under it drawn alone, from where selection may draw either, differ by less than the same threshold: 0.005% to 0.05% of the pixels at 2 m against 1 m and 4 m against 2 m. Drawn from their own samples they differ by 1% to 5%.
+- Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the skirt at the edge of the built area against the sky. Drawn without morphing, the same pairs differ by fifteen times the threshold or more, so the check is known to see a pop.
+- After each of those changes, the pixels on the new tiles' edges differ from the frame before by less than a step on average. With edge normals left one-sided they differ by three steps or more, so the check is known to see the line.
+- A tile drawn alone and the four finer tiles under it drawn alone, from where selection may draw either, differ by less than the same threshold: 0.004% to 0.04% of the pixels at 2 m against 1 m and 4 m against 2 m. Drawn from their own samples they differ by 1% to 5%. Along the middle of the coarse tile, where the four fine tiles meet, there is no line, and there is one with edge normals left one-sided.
+- Made-up rough ground cut into four small tiles: a tile's normals, mended with the tiles beside it, are those of the ground worked out as one piece, at every sample of every level. On its own it differs along the shared edges and nowhere else. With only the tile above it to go by, every level but its own is mended, and its own level when the neighbors come. A corner keeps what one edge gave it when the other is mended after the first neighbor has gone, and an edge with a hole is written around the hole.
+- A view of mixed levels is mended one tile a frame when given no time, says so until it is done, and then draws the same picture, bit for bit, as when it is mended at once, and as when its tiles arrive a level at a time. Every edge between two drawn tiles is measured across at the level drawn there or finer. Coarse tiles that lost their normals while the camera was close are mended again in the frame they return.
 - Along every edge between drawn tiles of different levels, the morphed fine edge lies on its coarser neighbor's ground to within a fortieth of a cell.
-- Tiles let in two levels late, with the camera at rest, are held as many levels up as the tile they replaced was above them, and the frame they arrive in differs from the frame before by less than the threshold of a change of level, or twice it from steeply above. Drawn at once the same frames differ by seven times the threshold or more. Half an ease later every tile is where the test's own copy of the curve puts it, and once the ease is over the frame is the one a stream that never eased draws, bit for bit.
+- Tiles let in two levels late, with the camera at rest, are held as many levels up as the tile they replaced was above them, and the frame they arrive in differs from the frame before by less than the threshold of a change of level. Drawn at once the same frames differ by fourteen times the threshold or more. Half an ease later every tile is where the test's own copy of the curve puts it, and once the ease is over the frame is the one a stream that never eased draws, bit for bit.
 - A tile held coarser is drawn in that shape: the depth buffer matches a ray cast of the tiles morphed by the test's copy of the rule with the same number, and is at least three times farther from the ground the view comes to rest on. The app's curve matches the test's copy, never rises, never steps by more than a tenth of a level in 25 ms at its even pace, and ends after one ease from one level up and after 3.1 from eight.
 - A coarser tile put back over finer ones in the same instant takes what they had left beyond its own level, and the first tile of a visit starts at 0.
 - A view asks for the tiles just off screen as well: the same tiles are drawn as without them, none of the extra ones is drawn, each is in use, and among the tiles started from one frame's list the ones the view needs come first. Fetched in the other order, the test fails.
@@ -345,6 +382,5 @@ Each check was made to fail once by breaking the line it guards.
 
 These remain in M3:
 
-- **Two-sided slopes on a tile's edge.** They are one-sided, which leaves a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.

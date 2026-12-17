@@ -27,3 +27,4 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | [019](019-station-data-source.md) | Station data source | Public sources (SNOTEL, NWS API) as the base; Synoptic optional if approved | Accepted | M6 |
 | [020](020-normals-for-lighting.md) | Normals for lighting | Worked out by the client from each tile's own heights, one picture per level in a texture; the pipeline publishes none | Accepted | M3 |
 | [021](021-easing-in-late-tiles.md) | Late tiles | Eased in over a quarter second from the shape of the tile they replace; the view at rest is unchanged | Accepted | M3 |
+| [022](022-edge-normals-from-loaded-tiles.md) | Slopes on a tile's edge | Measured across the edge with samples of the tile beside it that the page already holds; the tile format is unchanged | Accepted | M3 |
