@@ -9,7 +9,7 @@ The first stage of the terrain pipeline: one elevation grid for an area, built f
 | `test_core.py` | Tests for the arithmetic. They run in CI |
 | `preview.py` | Draws a mosaic as a shaded picture tinted by source |
 | [`results/alta-seam.json`](results/alta-seam.json) | The report from the test area |
-| `data/` | Output folders. Ignored by git |
+| `data/` | Output folders, and `data/state/` for the Utah survey tiles it downloads. Ignored by git |
 
 ## Run it
 
@@ -23,3 +23,5 @@ python -m venv .venv
 ```
 
 With no arguments it builds the test area, a 4 km square at Alta, in a few seconds. It needs a network connection, because it reads the USGS files directly. Name another area with `--west`, `--south`, `--east` and `--north` in UTM meters and `--name` for its folder.
+
+Where the area holds ground the 2020 survey flew over snow, the stage takes it from an older survey, as [`snow-sources-2020.json`](../sources/snow-sources-2020.json) and [`snow-2020.png`](../sources/snow-2020.png) say. Two of those surveys are Utah's own and are downloaded whole, a tile at a time, into `data/state/` the first time an area needs them. See [older surveys under the snow](../../docs/architecture/pipelines/terrain-snow-sources.md#in-the-terrain).

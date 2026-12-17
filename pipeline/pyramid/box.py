@@ -104,7 +104,7 @@ def build_cell(cell: dict, out: Path, work: Path, compression: str, threads: int
     """Builds one cell: its mosaic, its tiles for levels 0 to CELL_LEVEL, its
     measurements. Writes the record last, and returns it."""
     started = time.monotonic()
-    sources = json.loads(mosaic.SOURCES.read_text())
+    sources = mosaic.load_sources()
     priority = {project["project"]: project["priority"] for project in sources["projects"]}
     area = {edge: cell[edge] for edge in ("west", "south", "east", "north")}
     record = {
@@ -225,7 +225,7 @@ def finish(
     compression: str,
 ) -> dict:
     """Step 3: the coarse levels, the manifest and the report, from the cells' records."""
-    sources = json.loads(mosaic.SOURCES.read_text())
+    sources = mosaic.load_sources()
     records = [json.loads(record_path(work, cell).read_text()) for cell in cells]
 
     # One grid of the whole area at 16 m, from what each cell kept.
@@ -449,12 +449,15 @@ def main() -> None:
         "area": snapped,
         "compression": args.compression,
         "sourcesSha256": hashlib.sha256(mosaic.SOURCES.read_bytes()).hexdigest(),
+        "snowSha256": hashlib.sha256(
+            mosaic.SNOW.read_bytes() + mosaic.SNOW_MARKS.read_bytes()
+        ).hexdigest(),
     }
     settings_file = work / "build.json"
     if settings_file.exists():
         if json.loads(settings_file.read_text()) != settings:
             raise SystemExit(
-                f"{work} was started with a different area, compression or source list."
+                f"{work} was started with a different area, compression, source list or snow map."
                 " Use another --version, or delete that folder and the tiles beside it."
             )
     else:
