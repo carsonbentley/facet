@@ -68,7 +68,7 @@ At 60 frames a second a frame has 16.7 ms. This is how M3 splits it on the page'
 | Part of a frame | Budget | Worst measured |
 | --- | ---: | ---: |
 | Choosing tiles (`select.ts`, `stream.ts`) | 2 ms | 1.0 ms |
-| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms (4.8 ms with the normal texture) |
+| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms (3.8 ms as the code is now) |
 | Everything else: draw calls, the browser, the GPU | 8.7 ms | not measured, see below |
 
 The first tile of a visit is the one exception. It also builds the index buffer every tile shares, which takes 12 ms, once, before there is any ground on screen.
@@ -89,7 +89,7 @@ The first tile of a visit is the one exception. It also builds the index buffer 
 
 Moving the decode alone took 1.9 ms a tile off the page, and left frames as bad as before: up to six tiles land in one frame, and each still cost 4 ms to upload. Both changes together hold the budget.
 
-The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measured 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`). With heights kept in 16 bits it measures 0.9 ms a tile, 68 ms over the pan and 3.2 ms in the worst frame (`pan-heights16.json`).
+The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measured 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`). With heights kept in 16 bits it measures 0.9 ms a tile, 68 ms over the pan and 3.2 ms in the worst frame (`pan-heights16.json`). With a tile's textures made in the first frame that asks about it, and not when it arrives, it measures 0.9 ms a tile, 67 ms over the pan and 3.8 ms in the worst frame (`pan-textures.json`).
 
 **What these numbers are not.** No frame is drawn in this measurement. The test browser has a software GPU that would spend longer on the triangles than on everything above, so the third row of the budget is not checked. The local server answers at once, so no tile was given up on the way. On a real connection a fast pan gives up many. A real GPU, a phone and a real network are still to be measured ([issue 76](https://github.com/carsonbentley/facet/issues/76)). The full results are in `client/bench/results/`.
 
@@ -97,18 +97,29 @@ The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after
 
 Without a limit the page would keep every tile it ever drew. One flight along the crest of the whole range loads 2,934 tiles, which is 5.1 GB. `stream.ts` therefore counts what it holds and drops tiles to stay inside a written budget (`budget.ts`).
 
-**What a tile costs.** Every tile is 513 by 513 samples, so every tile costs the same: 0.5 MB for the heights on the CPU, which the camera reads to stay on the ground, 0.5 MB for the same heights in a texture on the GPU, and 0.76 MB for the texture of normals it is lit with. That is 1.77 MB a tile. Both copies of the heights are the 16-bit numbers of the tile's file. While they were 32-bit floats a tile cost 2.77 MB. The index buffer all tiles share is 6.0 MB once, and is not counted. (A megabyte in this section is 1,048,576 bytes, as in the page's readout.)
+**What a tile costs.** Every tile is 513 by 513 samples. Its heights are 0.5 MB on the CPU, which the camera reads to stay on the ground. A tile that is drawn also has its textures: 0.5 MB for the same heights on the GPU and 0.76 MB for the normals it is lit with. That is 1.77 MB for a tile on screen and 0.5 MB for a tile that is only held. Both copies of the heights are the 16-bit numbers of the tile's file. While they were 32-bit floats a tile cost 2.77 MB. The index buffer all tiles share is 6.0 MB once, and is not counted. (A megabyte in this section is 1,048,576 bytes, as in the page's readout.)
 
 **The budget.**
 
-| Device | Budget | Tiles | Most tiles one view used |
+| Device | Budget | Tiles with textures | Most one view needed |
 | --- | --- | --- | --- |
-| Laptop or desktop | 512 MB | 289 | 176 (311 MB), on a 2880 by 1800 screen |
-| Phone | 256 MB | 144 | 127 (224 MB), on a 1179 by 2556 screen |
+| Laptop or desktop | 512 MB | 289 | 235 MB: 176 tiles, 116 of them drawn, on a 2880 by 1800 screen |
+| Phone | 256 MB | 144 | 165 MB: 126 tiles, 80 of them drawn, on a 1179 by 2556 screen |
 
 A browser does not tell a page how much memory it may use, so the page sorts the device into one of the two rows: a phone if the browser reports 4 GB of memory or less, or reports nothing and the main pointer is a finger.
 
-The last column is measured, not estimated. The test flies the whole range's manifest through the real selection code at both screen sizes, four ways: low along the crest, skimming the ground, over the shoulder and looking down. The low views need the most, because they see fine tiles in front and every coarser level behind them out to the horizon. Looking down needs 69 tiles on the laptop screen.
+The last column is measured, not estimated. The test flies the whole range's manifest through the real selection code at both screen sizes, four ways: low along the crest, skimming the ground, over the shoulder and looking down. The low views need the most, because they see fine tiles in front and every coarser level behind them out to the horizon. Looking down needs 68 tiles on the laptop screen, 85 MB. What a view needs is the textures of the tiles it draws and the heights of every tile it uses.
+
+**Textures only for what is drawn.** About a third of the tiles a view uses are not on screen. They are the coarser tiles above the drawn ones. Selection walks through them for their height range, and they go back on screen when the camera pulls away or turns toward ground that is not loaded yet. They do not need textures until then:
+
+- **A tile gets its textures in the first frame that asks about it after it arrives**, not when it arrives. A tile the camera has left by then is never uploaded.
+- **After 30 frames off screen a tile loses its heightmap texture.** That texture is a copy of the heights the tile keeps anyway, so one texture write brings it back, a fraction of a millisecond.
+- **After 600 frames off screen it loses its normals too.** Bringing those back means working them out again from the heights, on the page's thread, about 3 ms. That is why they are kept twenty times longer.
+- **It is back on screen in the same frame it is needed.** The renderer makes again whatever a tile lacks before it draws it, and the picture is the one a tile that never lost anything gives, byte for byte.
+
+Frames are counted, not seconds, because the page draws only when something changes. While the camera moves, the tiles just above the drawn ones go on and off screen every few frames, and keep everything. The tiles that lose their normals are the coarse ones far above what is drawn, which come back rarely. Flying the four test flights in 10 m steps for 2,000 frames, normals were worked out again 18 times at most in a flight, never twice in one frame, and not once in the two low flights. That count was taken once by hand and is not in the tests.
+
+With textures on every tile, as it was, the worst laptop view held 311 MB and the worst phone view 224 MB. They now need 235 MB and 165 MB, a quarter less.
 
 **What is dropped.** Once a frame, if the total is over the budget, tiles are dropped until it is not: **the tile used longest ago goes first**. Of tiles last used in the same frame, the finest go first, because a view that comes back is whole again as soon as its coarse tiles are there.
 
@@ -120,15 +131,13 @@ The last column is measured, not estimated. The test flies the whole range's man
 
 Selection asks the stream about exactly these tiles and no others, so each question is recorded as a use. Nothing else has to keep track.
 
-**The view comes before the budget.** If one view needs more than the budget, its tiles are all kept and the total stays over until the camera moves on. Dropping a tile the view uses would only fetch it again in the next frame. No view measured does. On the laptop screen the worst view leaves 113 tiles of room. On the phone screen it leaves 17: skimming the ground needs 224 MB, low along the crest 223 MB, over the shoulder 168 MB and looking down 80 MB. The test asserts that every flight fits its device's budget. The phone's margin is thin, and the mobile profile in M10, which draws fewer pixels, is what widens it ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
+**The view comes before the budget.** A tile the latest frame used is never dropped, because dropping it would only fetch it again in the next frame. If the tiles of one view alone pass the budget, the ones that are not on screen lose their textures at once, without waiting for 30 or 600 frames. If that is still not enough, the total stays over until the camera moves on. No view measured comes to that. On the laptop screen the worst view leaves room for 156 more tiles with textures. On the phone screen it leaves room for 51: low along the crest needs 165 MB, skimming the ground 162 MB, over the shoulder 116 MB and looking down 49 MB. The test asserts that every flight fits its device's budget, and that a flight given a budget of 256 MB on the laptop screen, less than its views held with textures on every tile, stays inside it. The mobile profile in M10, which draws fewer pixels, widens the phone's margin further ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
 
-**A dropped tile is an ordinary missing tile.** Its textures and uniform block are destroyed and its heights released. When the camera returns, selection asks for it again and its parent covers the ground until it arrives, exactly as on first load. The browser's own cache usually still has the file.
-
-A third of the tiles a view uses are the coarser tiles above the drawn ones. They are needed for their height range and as cover, but each still holds 1.77 MB of textures that are not being drawn. Not uploading them until the tile is first drawn would cut what a view needs by about a fifth ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
+**A dropped tile is an ordinary missing tile.** Whatever it has on the GPU is destroyed and its heights released. When the camera returns, selection asks for it again and its parent covers the ground until it arrives, exactly as on first load. The browser's own cache usually still has the file.
 
 ## Drawing many tiles
 
-The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns its heightmap texture, its normal texture and a 32-byte uniform block. See [Frame](frame.md) for the layout.
+The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns its heightmap texture, its normal texture and a 40-byte uniform block, from the frame before it is first drawn and for [as long as it stays near the screen](#the-memory-budget). See [Frame](frame.md) for the layout.
 
 **One color scale.** The height tint runs over the whole pyramid's height range, from the manifest, and not each tile's own. A height is the same color in every tile, so colors meet at the seams.
 
@@ -208,9 +217,11 @@ The camera orbits a target point, and panning slides that point over the ground 
 - While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
 - Frames of mixed levels match the ray cast in depth and the shading model in color, and missing ground is sky.
 - A tile's counted cost is its 16-bit heights twice over and its normal texture, and the count equals the tiles the renderer has made and not freed.
+- A tile the view uses and does not draw loses its heightmap texture after the set number of frames, and its normals after the longer one, and the bytes counted are exactly what is left. When the camera pulls away, the coarse tiles that lost them are on screen in the same frame, and the picture and the depth are those of a stream that has drawn nothing else, byte for byte. Normals are worked out again once for each tile that had lost them, and not at all for a tile that had lost only its heightmap texture.
+- A view given a budget with room for the textures of its drawn tiles and the heights of the rest fits it exactly, with no tile dropped and the same picture.
 - With a budget that three spots of the test area fill exactly, a fourth spot pushes out as many tiles as it brings: only tiles of the spot visited longest ago, finest first. The two spots visited since are drawn again with nothing fetched. Back at the first spot the dropped tiles are fetched again and the picture is the first one, byte for byte.
 - A view that needs more than its budget is still drawn whole and right, and the tiles it leaves behind are dropped in the next frame.
-- Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, never hold more than the device's budget or, where one view needs more than that, more than the view. No view does, on either screen, and the test fails if one comes to. Each flight is flown both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does.
+- Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, never hold more than the device's budget or, where one view needs more than that, more than the view. No view does, on either screen, and the test fails if one comes to. Each flight is flown both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does. What the worst view of each flight needs is at least a sixth less than it held with textures on every tile. Skimming the ground on the laptop screen with a budget of 256 MB, which no view of that flight fit before, every step stays inside the budget and every drawn tile has its textures.
 - A worker decodes a tile of every level to the bits the test's own decoder reads from the file, and the page fetches nothing while it does. The normal texture it sends along is byte for byte the one the page works out for the same tile.
 - For a small plane the normal texture holds the plane's normal at every sample of every level, at the places the layout says, and zero elsewhere. Samples with no data take their neighbors' normal. With a worker script that does not exist, the same tiles come out of the page's own loader.
 - A tile given up gets no answer from its worker, which goes on to the next. A tile already given up is never sent.
@@ -230,7 +241,6 @@ Each check was made to fail once by breaking the line it guards.
 
 These remain in M3:
 
-- **Textures only for tiles that are drawn.** The coarse tiles above the drawn ones hold a texture they do not need ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
 - **Two-sided slopes on a tile's edge.** They are one-sided, which leaves a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.

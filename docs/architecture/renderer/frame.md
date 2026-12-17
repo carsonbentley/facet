@@ -46,7 +46,7 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 
 **Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
 
-**Group 1, the tile.** One 40-byte buffer and two textures per tile, written once when the tile is uploaded.
+**Group 1, the tile.** One 40-byte buffer and two textures per tile, written when the tile is first drawn. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |

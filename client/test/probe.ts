@@ -415,6 +415,9 @@ export interface PyramidShotOptions {
   session?: string;
   /** The most the session's tiles may take, in bytes. The app's laptop budget when left out. */
   budget?: number;
+  /** Frames off screen before a tile in use loses its heightmap texture, and its normals. The app's when left out. */
+  idleFrames?: number;
+  longIdleFrames?: number;
   sun?: Partial<Sun>;
   /**
    * False draws every tile with its own samples as they are. Left out, far
@@ -491,8 +494,8 @@ function watchedStream(
   options: PyramidShotOptions,
 ): WatchedStream {
   // Streams are kept between frames, as the page keeps its tiles.
-  const { skirtCells, finestLevel = 0, budget } = options;
-  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${options.session}`;
+  const { skirtCells, finestLevel = 0, budget, idleFrames, longIdleFrames } = options;
+  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${options.session}`;
   let watched = streams.get(streamKey);
   if (!watched) {
     const live = new Set<string>();
@@ -504,6 +507,8 @@ function watchedStream(
       {
         skirtCells,
         budget,
+        idleFrames,
+        longIdleFrames,
         // The app's own loader: the decode workers.
         load: (from, id, signal) => {
           fetched.push(tileKey(id));
@@ -670,6 +675,9 @@ export interface FlightOptions {
   height: number;
   /** The most the tiles may take, in bytes. */
   budget: number;
+  /** Frames off screen before a tile in use loses its heightmap texture, and its normals. The app's when left out. */
+  idleFrames?: number;
+  longIdleFrames?: number;
   /** The cameras of the flight, in order. Left-out fields are the opening view's. */
   path: Partial<OrbitCamera>[];
   /**
@@ -684,8 +692,9 @@ export interface FlightLog {
   steps: (TileMemory & { drawn: number; waiting: number })[];
   /** How many tiles were fetched over the whole flight. */
   fetched: number;
-  /** One tile's bytes, as the stream counted it. */
+  /** One tile's bytes when it has its textures, and when it has only its heights. */
   tileBytes: number;
+  bareBytes: number;
   /** Faults found on the way. Empty for a sound flight. */
   faults: string[];
 }
@@ -708,20 +717,15 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
   const live = new Set<string>();
   const faults: string[] = [];
   let fetched = 0;
-  const counting: TerrainRenderer = {
-    render() {},
-    createTile: (heightmap) => ({
-      heightmap,
-      gpuBytes: createdBytes(heightmap.size),
-      destroy() {},
-    }),
-  };
+  const counting = countingRenderer();
   const stream = createStreamedTerrain(
     pyramid,
     watchTiles(counting, nameIn(pyramid), live),
     () => {},
     {
       budget: options.budget,
+      idleFrames: options.idleFrames,
+      longIdleFrames: options.longIdleFrames,
       load: async (from, id) => {
         fetched++;
         const { west, north, spacing, side } = from.footprint(id);
@@ -754,7 +758,8 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
   );
 
   const steps: FlightLog["steps"] = [];
-  let tileBytes = 0;
+  const bareBytes = tileSamples * tileSamples * Uint16Array.BYTES_PER_ELEMENT;
+  const tileBytes = bareBytes + tileGpuBytes(tileSamples);
   for (const [step, overrides] of options.path.entries()) {
     const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
     const view = {
@@ -770,7 +775,6 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       picked = stream.frame(view);
     }
     const { memory } = picked;
-    if (memory.tiles > 0) tileBytes = memory.bytes / memory.tiles;
     if (live.size !== memory.tiles) {
       faults.push(
         `view ${step}: ${live.size} tiles are on the GPU and ${memory.tiles} are counted`,
@@ -782,11 +786,41 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
     }
     steps.push({ ...memory, drawn: picked.ids.length, waiting: picked.waiting });
   }
-  return { steps, fetched, tileBytes, faults };
+  return { steps, fetched, tileBytes, bareBytes, faults };
 }
 
-/** What the app's renderer reports for a tile of `size` samples a side. */
-const createdBytes = tileGpuBytes;
+/**
+ * A renderer with no GPU that draws nothing and only counts: a tile has
+ * the bytes the app's renderer reports for it, from `upload` until `release`.
+ */
+function countingRenderer(): TerrainRenderer {
+  return {
+    render() {},
+    createTile(heightmap) {
+      const { size } = heightmap;
+      let heights = false;
+      let normals = false;
+      return {
+        heightmap,
+        get gpuBytes() {
+          const all = tileGpuBytes(size);
+          return normals ? (heights ? all : all - size * size * 2) : 0;
+        },
+        upload() {
+          heights = normals = true;
+          heightmap.normals = undefined;
+        },
+        release(what) {
+          heights = false;
+          if (what === "heights") return;
+          normals = false;
+          heightmap.normals = undefined;
+        },
+        destroy() {},
+      };
+    },
+  };
+}
 
 // The decode workers.
 
@@ -1029,14 +1063,7 @@ export async function moveWhileLoading(
   const givenUp: string[] = [];
   let held: { key: string; release(): void }[] = [];
   let holding = true;
-  const counting: TerrainRenderer = {
-    render() {},
-    createTile: (heightmap) => ({
-      heightmap,
-      gpuBytes: createdBytes(heightmap.size),
-      destroy() {},
-    }),
-  };
+  const counting = countingRenderer();
   const stream = createStreamedTerrain(
     pyramid,
     watchTiles(counting, nameIn(pyramid), live),
@@ -1187,7 +1214,14 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
     render() {},
     createTile(heightmap, tileOptions) {
       arrived++;
-      return timed(upload, () => renderer.createTile(heightmap, tileOptions));
+      // Timed for the first tile's sake: it builds the index buffer all tiles share.
+      const tile = timed([], () => renderer.createTile(heightmap, tileOptions));
+      // The upload is put off until a frame asks about the tile, and is timed there.
+      const put = tile.upload.bind(tile);
+      tile.upload = () => {
+        if (tile.gpuBytes === 0) timed(upload, put);
+      };
+      return tile;
     },
   };
   // The steps of the app's page loader, with the decode timed.
@@ -1234,7 +1268,8 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
       const arrivedBefore = arrived;
       const selectStart = performance.now();
       stream.frame(viewOf(cameraAt(frame / (options.frames - 1))));
-      log.selectWork.push(performance.now() - selectStart);
+      // Uploads happen inside the stream's frame now. They are tile work, not selection.
+      log.selectWork.push(performance.now() - selectStart - work);
       await nextFrame();
       const now = performance.now();
       log.intervals.push(now - last);
