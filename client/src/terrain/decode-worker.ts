@@ -1,9 +1,10 @@
 // Runs in a Web Worker. Fetches a tile, removes its compression and decodes
 // it and works out its normals, all off the page's thread, and hands the
-// heights and the normals back without a copy.
+// 16-bit heights and the normals back without a copy.
 // decode-pool.ts is the page's side of this.
 
 import { fetchTile } from "./fht1";
+import { heightsInMeters } from "./heightmap";
 import { bakeNormals } from "./normals";
 
 /** What the page asks of the worker. `job` names the request in the answer. */
@@ -23,9 +24,10 @@ export type DecodeReply =
       job: number;
       ok: true;
       size: number;
+      base: number;
       step: number;
-      /** The heights' buffer, moved to the page and not copied. */
-      heights: ArrayBuffer;
+      /** The buffer of the 16-bit stored heights, moved to the page and not copied. */
+      stored: ArrayBuffer;
       minHeight: number;
       maxHeight: number;
       missing: number;
@@ -43,17 +45,18 @@ async function load(job: number, url: string, spacing: number): Promise<void> {
   let reply: DecodeReply;
   try {
     const tile = await fetchTile(url, controller.signal);
-    const heights = tile.heights.buffer as ArrayBuffer;
     reply = {
       job,
       ok: true,
       size: tile.size,
+      base: tile.base,
       step: tile.step,
-      heights,
+      stored: tile.stored.buffer as ArrayBuffer,
       minHeight: tile.minHeight,
       maxHeight: tile.maxHeight,
       missing: tile.missing,
-      normals: bakeNormals(tile.heights, tile.size, spacing).buffer as ArrayBuffer,
+      // The heights in meters live only as long as this call.
+      normals: bakeNormals(heightsInMeters(tile), tile.size, spacing).buffer as ArrayBuffer,
     };
   } catch (error) {
     reply = { job, ok: false, error: String(error) };
@@ -61,7 +64,7 @@ async function load(job: number, url: string, spacing: number): Promise<void> {
   running.delete(job);
   // The page has stopped listening for a job it cancelled.
   if (controller.signal.aborted) return;
-  postMessage(reply, { transfer: reply.ok ? [reply.heights, reply.normals] : [] });
+  postMessage(reply, { transfer: reply.ok ? [reply.stored, reply.normals] : [] });
 }
 
 addEventListener("message", ({ data }: MessageEvent<DecodeRequest>) => {

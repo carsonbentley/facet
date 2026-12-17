@@ -6,7 +6,7 @@
 import type { Mat4 } from "wgpu-matrix";
 import { DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, type FrameTarget } from "../gpu/targets";
 import shaderSource from "../shaders/terrain.wgsl?raw";
-import type { Heightmap } from "./heightmap";
+import { heightsInMeters, type Heightmap } from "./heightmap";
 import { bakeNormals, normalBytes, normalLayout, NORMAL_TEXEL_BYTES } from "./normals";
 
 /** What changes from one frame to the next. */
@@ -67,17 +67,13 @@ const SUN_DIRECTION_OFFSET = 64;
 const EYE_OFFSET = 80;
 const INVERSE_FULL_DETAIL_DISTANCE_OFFSET = 92;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
-const TILE_UNIFORM_SIZE = 32;
-/**
- * The height uploaded for a sample with no data. The shader reads anything
- * below its NO_DATA_LIMIT as missing. A real number is used and not NaN,
- * because shader compilers are free to assume a value is never NaN.
- */
-const NO_DATA_HEIGHT = -100_000;
+const TILE_UNIFORM_SIZE = 40;
+/** Bytes a height takes in the heightmap texture: the 16-bit number the tile's file holds. */
+const HEIGHT_TEXEL_BYTES = Uint16Array.BYTES_PER_ELEMENT;
 
 /** Bytes a tile of `size` samples a side takes on the GPU. */
 export function tileGpuBytes(size: number): number {
-  return size * size * Float32Array.BYTES_PER_ELEMENT + normalBytes(size) + TILE_UNIFORM_SIZE;
+  return size * size * HEIGHT_TEXEL_BYTES + normalBytes(size) + TILE_UNIFORM_SIZE;
 }
 
 /**
@@ -134,27 +130,6 @@ export function buildGridIndices(size: number): Uint32Array {
     }
   });
   return indices;
-}
-
-/**
- * The heights as the GPU takes them: NO_DATA_HEIGHT where there is no data.
- * A heightmap with every sample present is handed back as it is.
- *
- * This runs on the page's thread for every tile that arrives, so it is
- * written as plain loops. Array methods that call a function for each of
- * a quarter of a million samples took five times as long.
- */
-function withoutNaN({ heights, missing }: Heightmap): Float32Array {
-  let first = 0;
-  if (missing === 0) return heights;
-  // NaN is the one value that is not equal to itself.
-  while (first < heights.length && heights[first] === heights[first]) first++;
-  if (first === heights.length) return heights;
-  const filled = heights.slice();
-  for (let i = first; i < filled.length; i++) {
-    if (filled[i] !== filled[i]) filled[i] = NO_DATA_HEIGHT;
-  }
-  return filled;
 }
 
 export function createTerrainRenderer(
@@ -234,23 +209,24 @@ export function createTerrainRenderer(
       const texture = device.createTexture({
         label: "heightmap",
         size: [size, size],
-        // One 32-bit float per sample: heights in meters, with no packing to undo.
-        format: "r32float",
+        // The 16-bit numbers of the tile's file, as they are. The shader
+        // turns one into meters with the tile's base and step, and reads
+        // 65,535 as "no data". Half the bytes of a 32-bit float a sample.
+        format: "r16uint",
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
       });
-      // Missing samples are NaN on the CPU and a far-off height on the GPU.
-      const heights = withoutNaN(heightmap);
       device.queue.writeTexture(
         { texture },
-        heights,
-        { bytesPerRow: size * Float32Array.BYTES_PER_ELEMENT },
+        heightmap.stored,
+        { bytesPerRow: size * HEIGHT_TEXEL_BYTES },
         [size, size],
       );
 
       // A streamed tile brings its normals, worked out in the decode worker.
       // Anything else has them worked out here.
       const layout = normalLayout(size);
-      const normals = heightmap.normals ?? bakeNormals(heightmap.heights, size, heightmap.spacing);
+      const normals =
+        heightmap.normals ?? bakeNormals(heightsInMeters(heightmap), size, heightmap.spacing);
       const normalTexture = device.createTexture({
         label: "normals",
         size: [layout.width, layout.height],
@@ -276,6 +252,8 @@ export function createTerrainRenderer(
       data.setFloat32(16, low, true);
       data.setFloat32(20, high, true);
       data.setFloat32(24, options.skirt ?? 0, true);
+      data.setFloat32(28, heightmap.base, true);
+      data.setFloat32(32, heightmap.step, true);
       const uniforms = device.createBuffer({
         label: "tile uniforms",
         size: TILE_UNIFORM_SIZE,

@@ -27,13 +27,18 @@ struct Tile {
   // How far the skirt hangs below the tile's edge where the tile's own
   // samples are drawn, in meters. 0 for no skirt.
   skirt: f32,
+  // A stored height in meters is base + stored * step: the height of a
+  // stored 0, and the meters each whole number above it adds (ADR 010).
+  base: f32,
+  step: f32,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 // Blends the four normals around a point. See `normal_at`.
 @group(0) @binding(1) var normal_sampler: sampler;
 @group(1) @binding(0) var<uniform> tile: Tile;
-@group(1) @binding(1) var heightmap: texture_2d<f32>;
+// The tile's heights as the 16-bit numbers its file holds.
+@group(1) @binding(1) var heightmap: texture_2d<u32>;
 // The tile's surface normals, worked out from its heights when it was
 // loaded (src/terrain/normals.ts): one picture for each level of detail.
 @group(1) @binding(2) var normals: texture_2d<f32>;
@@ -50,12 +55,18 @@ struct VertexOut {
   @location(3) has_data: f32,
 }
 
-// A sample with no data is uploaded as this height (NO_DATA_HEIGHT in
-// renderer.ts). Anything below the limit is read as "nothing here".
+// The stored value of a sample with no data (NO_DATA in heightmap.ts).
+const NO_DATA = 65535u;
+// Such a sample is given this height, far below any ground, and anything
+// below the limit is read as "nothing here". A real number is used and not
+// NaN, because shader compilers are free to assume a value is never NaN.
+const NO_DATA_HEIGHT = -100000.0;
 const NO_DATA_LIMIT = -50000.0;
 
+// A sample's height in meters.
 fn height_at(sample: vec2i) -> f32 {
-  return textureLoad(heightmap, sample, 0).r;
+  let stored = textureLoad(heightmap, sample, 0).r;
+  return select(tile.base + f32(stored) * tile.step, NO_DATA_HEIGHT, stored == NO_DATA);
 }
 
 fn has_data(height: f32) -> bool {

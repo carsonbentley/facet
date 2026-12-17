@@ -117,7 +117,7 @@ export function createDecodePool(
           try {
             const heightmap = placeTile(pyramid, id, {
               ...reply,
-              heights: new Float32Array(reply.heights),
+              stored: new Uint16Array(reply.stored),
             });
             resolve({ ...heightmap, normals: new Int8Array(reply.normals) });
           } catch (error) {
