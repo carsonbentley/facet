@@ -83,11 +83,12 @@ export function pan(camera: OrbitCamera, dx: number, dy: number, viewHeight: num
   camera.target[1] += right[1] * across + forward[1] * along;
 }
 
-/** A square of ground: its north-west corner and the length of its side, in world meters. */
+/** A rectangle of ground, by its four edges in world meters. */
 export interface Bounds {
   west: number;
+  east: number;
+  south: number;
   north: number;
-  side: number;
 }
 
 /** Ground height in meters at a world position, or undefined where none is known. */
@@ -103,8 +104,8 @@ export const CAMERA_CLEARANCE = 10;
  * yet, heights are left as they are.
  */
 export function settleOnGround(camera: OrbitCamera, bounds: Bounds, ground: GroundHeight): void {
-  camera.target[0] = clamp(camera.target[0], bounds.west, bounds.west + bounds.side);
-  camera.target[1] = clamp(camera.target[1], bounds.north - bounds.side, bounds.north);
+  camera.target[0] = clamp(camera.target[0], bounds.west, bounds.east);
+  camera.target[1] = clamp(camera.target[1], bounds.south, bounds.north);
   camera.target[2] = ground(camera.target[0], camera.target[1]) ?? camera.target[2];
 
   // A ridge between the camera and its target would put the camera inside

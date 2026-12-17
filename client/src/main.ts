@@ -3,6 +3,7 @@ import {
   cameraPosition,
   settleOnGround,
   viewProjection,
+  type Bounds,
   type GroundHeight,
   type OrbitCamera,
 } from "./camera/orbit";
@@ -12,7 +13,7 @@ import { attachSunControls } from "./lighting/controls";
 import { createDefaultSun, sunDirection } from "./lighting/sun";
 import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
-import { loadPyramid } from "./terrain/pyramid";
+import { loadPyramid, type Pyramid } from "./terrain/pyramid";
 import { LAYERS } from "./layers";
 import { attachLayerControls } from "./layers/controls";
 import { pickRun } from "./layers/pick";
@@ -27,7 +28,7 @@ import {
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
 import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
-import { defaultViewOf } from "./terrain/view";
+import { defaultViewOf, openingViewOf } from "./terrain/view";
 import { showUnsupported } from "./unsupported";
 
 /** Matches the canvas's drawing buffer to its size on screen, in device pixels. */
@@ -42,10 +43,33 @@ function resizeToDisplay(canvas: HTMLCanvasElement, maxSize: number): boolean {
 }
 
 /**
- * The terrain pyramid served with the page: the Alta test area, built by
- * pipeline/pyramid. BASE_URL is "/" in dev and "/facet/" when deployed.
+ * Where the terrain pyramid is looked for, in order. First the whole range,
+ * read from the storage bucket through the tile Worker (ADR 027). Then the
+ * Alta test area served with the page, so that a day when the Worker has
+ * no requests left still shows real ground. BASE_URL is "/" in dev and
+ * "/facet/" when deployed.
+ *
+ * Nothing is ever added to these addresses: the Worker refuses a query
+ * string, so that every file has one address and is cached once.
  */
-const PYRAMID_URL = `${import.meta.env.BASE_URL}tiles/alta-dev/`;
+const PYRAMID_URLS = [
+  "https://facet-tiles.carsonbentley7.workers.dev/terrain/wasatch-2/",
+  `${import.meta.env.BASE_URL}tiles/alta-dev/`,
+];
+
+/** The first pyramid whose manifest loads. */
+async function loadFirstPyramid(urls: string[]): Promise<Pyramid> {
+  let failure: unknown;
+  for (const url of urls) {
+    try {
+      return await loadPyramid(url);
+    } catch (error) {
+      console.warn(`Could not load the terrain at ${url}.`, error);
+      failure = error;
+    }
+  }
+  throw failure;
+}
 /** How far the pointer may move between going down and coming up, in pixels, and still be a click. */
 const CLICK_SLACK = 4;
 /**
@@ -56,8 +80,10 @@ const CLICK_SLACK = 4;
 const RUNS_URL = "https://facet-tiles.carsonbentley7.workers.dev/resorts/wasatch-1/runs.json";
 
 interface Terrain {
-  /** The square of ground the opening view frames. */
-  extent: Parameters<typeof defaultViewOf>[0];
+  /** The camera the page opens with. */
+  opening: OrbitCamera;
+  /** The ground the camera's target is kept inside. */
+  bounds: Bounds;
   /** Where on the map the world is measured from, in meters (UTM 12N). */
   worldOrigin: { easting: number; northing: number };
   /** Ground height at a world position, where it is known. */
@@ -105,7 +131,7 @@ async function loadTerrain(
   paint: (tile: TerrainTile) => void,
 ): Promise<Terrain> {
   try {
-    const pyramid = await loadPyramid(PYRAMID_URL);
+    const pyramid = await loadFirstPyramid(PYRAMID_URLS);
     const budget = tileBudgetFor({
       deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory,
       coarsePointer: window.matchMedia("(pointer: coarse)").matches,
@@ -113,7 +139,8 @@ async function loadTerrain(
     const streamed = createStreamedTerrain(pyramid, renderer, onChange, { budget, paint });
     const { built, license } = pyramid.manifest;
     return {
-      extent: pyramid.extent,
+      opening: openingViewOf(pyramid),
+      bounds: pyramid.bounds,
       worldOrigin: pyramid.worldOrigin,
       heightAt: streamed.heightAt,
       frame(view) {
@@ -132,8 +159,15 @@ async function loadTerrain(
     console.warn("Could not load the terrain manifest, showing stand-in hills instead.", error);
     const heightmap = createSyntheticHeightmap();
     const tiles = [renderer.createTile(heightmap)];
+    const side = (heightmap.size - 1) * heightmap.spacing;
     return {
-      extent: heightmap,
+      opening: defaultViewOf(heightmap),
+      bounds: {
+        west: heightmap.west,
+        east: heightmap.west + side,
+        south: heightmap.north - side,
+        north: heightmap.north,
+      },
       // Made-up hills are nowhere on the map.
       worldOrigin: { easting: 0, northing: 0 },
       heightAt: (x, y) => heightAt(heightmap, x, y),
@@ -198,8 +232,7 @@ async function start(): Promise<void> {
       resizeToDisplay(canvas, maxSize);
       // The camera may have been moved since the last frame, and finer
       // ground may have arrived under it.
-      const { west, north, size, spacing } = terrain.extent;
-      settleOnGround(camera, { west, north, side: (size - 1) * spacing }, terrain.heightAt);
+      settleOnGround(camera, terrain.bounds, terrain.heightAt);
       const matrix = viewProjection(camera, canvas.width / canvas.height);
       const eye = cameraPosition(camera);
       const pixelsPerRadian = canvas.height / (2 * Math.tan(camera.fovY / 2));
@@ -245,7 +278,7 @@ async function start(): Promise<void> {
 
   terrain = await loadTerrain(renderer, requestFrame, paint);
   const loaded = terrain;
-  camera = defaultViewOf(terrain.extent);
+  camera = terrain.opening;
 
   new ResizeObserver(requestFrame).observe(canvas);
   attachOrbitControls(canvas, camera, requestFrame);

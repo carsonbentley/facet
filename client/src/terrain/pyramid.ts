@@ -58,6 +58,12 @@ export interface Pyramid {
   worldOrigin: { easting: number; northing: number };
   /** The built area in world coordinates, as a square that holds all of it. */
   extent: Pick<Heightmap, "size" | "spacing" | "west" | "north" | "minHeight" | "maxHeight">;
+  /**
+   * The built area itself in world coordinates. The whole range is two and
+   * a half times as long as it is wide, so the square of `extent` reaches
+   * far past it to the east.
+   */
+  bounds: { west: number; east: number; south: number; north: number };
   /** The tiles of the coarsest level, where selection starts. */
   roots: TileId[];
   /** Whether the manifest lists a tile. A tile with no ground in it was never written. */
@@ -119,6 +125,12 @@ export function createPyramid(manifest: PyramidManifest, baseUrl: string): Pyram
       north: built.north - worldOrigin.northing,
       minHeight: manifest.minHeight,
       maxHeight: manifest.maxHeight,
+    },
+    bounds: {
+      west: built.west - worldOrigin.easting,
+      east: built.east - worldOrigin.easting,
+      south: built.south - worldOrigin.northing,
+      north: built.north - worldOrigin.northing,
     },
     roots: top.tiles.map(([column, row]) => ({ level: top.level, column, row })),
     has: (id) => existing.has(tileKey(id)),
