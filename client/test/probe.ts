@@ -58,7 +58,12 @@ import {
   type StreamedTerrain,
   type TileMemory,
 } from "../src/terrain/stream";
-import { fullDetailDistance, offScreenTest, type SelectionView } from "../src/terrain/select";
+import {
+  fullDetailDistance,
+  offScreenTest,
+  selectTiles,
+  type SelectionView,
+} from "../src/terrain/select";
 import { defaultViewOf } from "../src/terrain/view";
 
 export interface ProbeFrame {
@@ -698,6 +703,8 @@ function watchedStream(
         mendEdges: options.mendEdges,
         mendMsPerFrame: options.mendMsPerFrame,
         now: () => clock.now,
+        // Tiles are asked for only where the camera is, whatever the test's clock does.
+        tileMs: 0,
         bake: options.bakeAhead === false ? false : undefined,
         // The app's own loader: the decode workers.
         load: (from, id, signal) => {
@@ -949,6 +956,14 @@ export interface FlightOptions {
    * tile, on the page's thread.
    */
   bakeFrames?: number;
+  /**
+   * How long a tile is taken to be on its way, in milliseconds, with each
+   * camera of the path `frameMs` after the one before. Tiles are then
+   * asked for where the camera will be after that long. Left out, they are
+   * asked for only where it is.
+   */
+  tileMs?: number;
+  frameMs?: number;
 }
 
 export interface FlightLog {
@@ -984,6 +999,8 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
   const counting = countingRenderer();
   const { bakeFrames = 3 } = options;
   let frames = 0;
+  /** Counted milliseconds: `frameMs` on for each camera of the path. */
+  let clock = 0;
   /** Normals asked for, each with the frame it is back in. */
   let baking: { due: number; finish: () => void }[] = [];
   const stream = createStreamedTerrain(
@@ -996,6 +1013,8 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       longIdleFrames: options.longIdleFrames,
       easeMs: 0,
       aheadMargin: options.aheadMargin,
+      tileMs: options.tileMs ?? 0,
+      now: () => clock,
       bake:
         bakeFrames > 0 &&
         ((heightmap, signal) =>
@@ -1055,6 +1074,7 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       await new Promise((resolve) => setTimeout(resolve, 0));
     };
     await landNormals();
+    clock += options.frameMs ?? 0;
     let picked = stream.frame(view);
     for (let round = 0; picked.waiting > 0; round++) {
       if (options.roundsPerStep > 0 && round >= options.roundsPerStep) break;
@@ -1499,6 +1519,7 @@ export async function moveWhileLoading(
     watchTiles(counting, nameIn(pyramid), live),
     () => {},
     {
+      tileMs: 0,
       load: (from, id, signal) => {
         const key = tileKey(id);
         fetched.push(key);
@@ -1737,6 +1758,12 @@ export interface LateSwapOptions {
   fromEmpty: boolean;
   /** How far beyond the screen's edge tiles are asked for. The app's when left out. */
   aheadMargin?: number;
+  /**
+   * False asks for tiles only where the camera is, as before issue 89.
+   * Left out, they are asked for where it will be once they arrive, going
+   * by its speed and by how long tiles have taken, as in the app.
+   */
+  lead?: boolean;
 }
 
 export interface LateSwapLog {
@@ -1783,7 +1810,9 @@ export async function lateSwaps(name: string, options: LateSwapOptions): Promise
   const due: { at: number; deliver: () => void }[] = [];
   const stream = createStreamedTerrain(pyramid, countingRenderer(), () => {}, {
     easeMs: 0,
-    aheadMargin: options.aheadMargin,
+    aheadMargin: options.aheadMargin ?? undefined,
+    now: () => now,
+    tileMs: options.lead === false ? 0 : undefined,
     load: (_, id, signal) => {
       fetched++;
       signal?.addEventListener("abort", () => givenUp++);
@@ -1882,8 +1911,18 @@ export async function lateSwaps(name: string, options: LateSwapOptions): Promise
  * the view, widened by `margin`: that would be a hole in the ground.
  * `ruledOut` counts the boxes ruled out, and `inView` the ones with a
  * point in view.
+ *
+ * With `led`, each camera is also given a made-up way it will move, up to
+ * twice its distance long, and a box counts as in view if a point of it is
+ * from any of nine places along that way.
  */
-export function offScreenTrial(count: number, margin: number, width: number, height: number) {
+export function offScreenTrial(
+  count: number,
+  margin: number,
+  width: number,
+  height: number,
+  led = false,
+) {
   // A small generator with a fixed seed, so every run tries the same boxes.
   let seed = 12345;
   const random = () => {
@@ -1903,7 +1942,17 @@ export function offScreenTrial(count: number, margin: number, width: number, hei
       elevation: between(2, 88) * (Math.PI / 180),
     };
     const view = selectionViewOf(camera, width, height);
-    const isOff = offScreenTest(view, margin);
+    // Without a way nothing is drawn for it, so the boxes are the ones tried before.
+    const way = led ? 2 * camera.distance * random() : 0;
+    const heading = led ? between(0, 2 * Math.PI) : 0;
+    const climb = led ? between(-0.5, 0.5) : 0;
+    const lead = [
+      way * Math.cos(climb) * Math.cos(heading),
+      way * Math.cos(climb) * Math.sin(heading),
+      way * Math.sin(climb),
+    ] as const;
+    const isOff = led ? offScreenTest(view, margin, lead) : offScreenTest(view, margin);
+    const places = led ? 8 : 0;
     const matrix = view.viewProjection as unknown as number[];
     // A tile's box: a square on the map, as high as its ground goes.
     const side = 2 ** Math.floor(between(8, 14));
@@ -1917,12 +1966,17 @@ export function offScreenTrial(count: number, margin: number, width: number, hei
     };
     let seen = false;
     const steps = 12;
-    for (let i = 0; i <= steps && !seen; i++) {
-      for (let j = 0; j <= steps && !seen; j++) {
-        for (let k = 0; k <= 2 && !seen; k++) {
-          const x = box.low[0] + (side * i) / steps;
-          const y = box.low[1] + (side * j) / steps;
-          const z = box.low[2] + ((box.high[2] - box.low[2]) * k) / 2;
+    for (let place = 0; place <= places && !seen; place++) {
+      // Seen from a camera that has moved, a point is where it would be had it moved the other way.
+      const moved = places > 0 ? place / places : 0;
+      for (let spot = 0; spot < (steps + 1) * (steps + 1) * 3 && !seen; spot++) {
+        const i = spot % (steps + 1);
+        const j = Math.floor(spot / (steps + 1)) % (steps + 1);
+        const k = Math.floor(spot / ((steps + 1) * (steps + 1)));
+        {
+          const x = box.low[0] + (side * i) / steps - lead[0] * moved;
+          const y = box.low[1] + (side * j) / steps - lead[1] * moved;
+          const z = box.low[2] + ((box.high[2] - box.low[2]) * k) / 2 - lead[2] * moved;
           const at = (row: number) =>
             (matrix[row] as number) * x +
             (matrix[4 + row] as number) * y +
@@ -1939,6 +1993,70 @@ export function offScreenTrial(count: number, margin: number, width: number, hei
     if (seen && off) wrong++;
   }
   return { wrong, ruledOut, inView };
+}
+
+export interface LedSelection {
+  /** The tiles drawn from where the camera is, asked with the lead and without. */
+  drawn: string[];
+  drawnUnled: string[];
+  /** The tiles drawn once the camera has moved by the lead. */
+  drawnThere: string[];
+  /** Of those, the ones selection did not ask about from where the camera is, with the lead and without. */
+  unasked: string[];
+  unaskedUnled: string[];
+}
+
+/**
+ * Picks the tiles for one view of a pyramid that is loaded whole, with a
+ * `lead` (how far the camera is expected to move) and without, and for the
+ * view the camera has once it has moved that far.
+ */
+export async function ledSelection(
+  name: string,
+  overrides: Partial<OrbitCamera>,
+  lead: [number, number, number],
+  width: number,
+  height: number,
+): Promise<LedSelection> {
+  const pyramid = await getPyramid(name);
+  const ranges = new Map<string, readonly [number, number]>();
+  for (const { level, tiles } of pyramid.manifest.levels) {
+    for (const [column, row] of tiles) {
+      const id = { level, column, row };
+      const { minHeight, maxHeight } = await loadPyramidTile(pyramid, id);
+      ranges.set(tileKey(id), [minHeight, maxHeight]);
+    }
+  }
+  const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+  const [x, y, z] = camera.target;
+  const there = {
+    ...camera,
+    target: [x + lead[0], y + lead[1], z + lead[2]] as typeof camera.target,
+  };
+  const select = (from: OrbitCamera, by?: [number, number, number]) => {
+    const asked = new Set<string>();
+    const { draw } = selectTiles(
+      pyramid,
+      selectionViewOf(from, width, height),
+      (id) => {
+        asked.add(tileKey(id));
+        return ranges.get(tileKey(id));
+      },
+      undefined,
+      by,
+    );
+    return { drawn: draw.map(tileKey), asked };
+  };
+  const led = select(camera, lead);
+  const unled = select(camera);
+  const drawnThere = select(there).drawn;
+  return {
+    drawn: led.drawn,
+    drawnUnled: unled.drawn,
+    drawnThere,
+    unasked: drawnThere.filter((key) => !led.asked.has(key)),
+    unaskedUnled: drawnThere.filter((key) => !unled.asked.has(key)),
+  };
 }
 
 export interface FetchOrder {
@@ -1972,6 +2090,7 @@ export async function fetchOrder(
     easeMs: 0,
     // Left out, it reaches here as null.
     aheadMargin: aheadMargin ?? undefined,
+    tileMs: 0,
     load: (from, id) => {
       started.push({ key: tileKey(id), frame });
       return loadPyramidTile(from, id);
