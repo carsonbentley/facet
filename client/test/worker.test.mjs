@@ -174,7 +174,7 @@ test("a tile's normals are laid out level by level, and a hole takes its neighbo
     ]);
     assert.deepEqual([baked.width, baked.height], [14, 10]);
     assert.equal(baked.bytes.length, 14 * 10 * 2);
-    assert.equal(baked.gpuBytes, size * size * 4 + 14 * 10 * 2 + 32);
+    assert.equal(baked.gpuBytes, size * size * 2 + 14 * 10 * 2 + 40);
     const inLevel = (x, y) =>
       baked.levels.some((l) => x >= l.x && x < l.x + l.size && y >= l.y && y < l.y + l.size);
     for (let y = 0; y < baked.height; y++) {
