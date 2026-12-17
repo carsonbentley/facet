@@ -1,0 +1,773 @@
+{
+  "description": "When UT_StatewideNCentral_2020_A20 flew the ground it supplies to the Wasatch box, and how much of that ground showed snow in the satellite scenes around each flight. Written by pipeline/sources/flight_dates.py. Days are Utah days.",
+  "survey": "UT_StatewideNCentral_2020_A20",
+  "workUnit": "UT_StatewideNCentral_2_2020",
+  "swaths": "https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/metadata/UT_StatewideNCentral_2020_A20/UT_StatewideNCentral_2_2020/spatial_metadata/contractor_provided/QL1_UTM12_Swaths.shp",
+  "suppliesSquareKm": 2275.0,
+  "flownOnMoreThanOneDaySquareKm": 236.52,
+  "snowRule": {
+    "index": 0.4,
+    "nearInfrared": 0.11,
+    "onlyAbove": 2000,
+    "scenes": [
+      "2020-05-27",
+      "2020-06-01",
+      "2020-06-11",
+      "2020-06-21",
+      "2020-07-06",
+      "2020-07-21"
+    ]
+  },
+  "flownOverSnow": {
+    "atMostSquareKm": 9.27,
+    "atLeastSquareKm": 3.05,
+    "atMostAbove2750": 2.42,
+    "alsoFlownBareInJuly": 0.13,
+    "heights": [
+      2526,
+      2687,
+      2992
+    ],
+    "facing": {
+      "N": 0.28,
+      "NE": 0.37,
+      "E": 0.19,
+      "SE": 0.03,
+      "S": 0.01,
+      "SW": 0.01,
+      "W": 0.02,
+      "NW": 0.1
+    }
+  },
+  "days": [
+    {
+      "day": "2020-05-29",
+      "swaths": 9,
+      "squareKm": 28.67,
+      "above2500": 7.47,
+      "above2750": 1.23,
+      "highest": 2971,
+      "sceneBefore": {
+        "day": "2020-05-27",
+        "snowSquareKm": 2.2,
+        "snowAbove2750": 0.55,
+        "hiddenAbove2500": 0.97
+      },
+      "sceneAfter": {
+        "day": "2020-06-01",
+        "snowSquareKm": 0.88,
+        "snowAbove2750": 0.29,
+        "hiddenAbove2500": 0.31
+      }
+    },
+    {
+      "day": "2020-05-31",
+      "swaths": 9,
+      "squareKm": 97.58,
+      "above2500": 5.44,
+      "above2750": 0.66,
+      "highest": 2905,
+      "sceneBefore": {
+        "day": "2020-05-27",
+        "snowSquareKm": 1.01,
+        "snowAbove2750": 0.11,
+        "hiddenAbove2500": 0.29
+      },
+      "sceneAfter": {
+        "day": "2020-06-01",
+        "snowSquareKm": 0.36,
+        "snowAbove2750": 0.05,
+        "hiddenAbove2500": 0.22
+      }
+    },
+    {
+      "day": "2020-06-01",
+      "swaths": 3,
+      "squareKm": 62.95,
+      "above2500": 6.65,
+      "above2750": 0.36,
+      "highest": 2850,
+      "sceneBefore": {
+        "day": "2020-06-01",
+        "snowSquareKm": 0.66,
+        "snowAbove2750": 0.05,
+        "hiddenAbove2500": 0.32
+      },
+      "sceneAfter": {
+        "day": "2020-06-01",
+        "snowSquareKm": 0.66,
+        "snowAbove2750": 0.05,
+        "hiddenAbove2500": 0.32
+      }
+    },
+    {
+      "day": "2020-06-02",
+      "swaths": 33,
+      "squareKm": 362.9,
+      "above2500": 33.01,
+      "above2750": 4.94,
+      "highest": 2956,
+      "sceneBefore": {
+        "day": "2020-06-01",
+        "snowSquareKm": 3.75,
+        "snowAbove2750": 1.03,
+        "hiddenAbove2500": 1.08
+      },
+      "sceneAfter": {
+        "day": "2020-06-11",
+        "snowSquareKm": 1.07,
+        "snowAbove2750": 0.39,
+        "hiddenAbove2500": 0.91
+      }
+    },
+    {
+      "day": "2020-06-03",
+      "swaths": 13,
+      "squareKm": 320.41,
+      "above2500": 28.8,
+      "above2750": 1.22,
+      "highest": 2961,
+      "sceneBefore": {
+        "day": "2020-06-01",
+        "snowSquareKm": 1.38,
+        "snowAbove2750": 0.14,
+        "hiddenAbove2500": 0.79
+      },
+      "sceneAfter": {
+        "day": "2020-06-11",
+        "snowSquareKm": 0.22,
+        "snowAbove2750": 0.03,
+        "hiddenAbove2500": 1.4
+      }
+    },
+    {
+      "day": "2020-06-05",
+      "swaths": 14,
+      "squareKm": 296.1,
+      "above2500": 9.12,
+      "above2750": 0.62,
+      "highest": 2834,
+      "sceneBefore": {
+        "day": "2020-06-01",
+        "snowSquareKm": 0.03,
+        "snowAbove2750": 0.03,
+        "hiddenAbove2500": 0.04
+      },
+      "sceneAfter": {
+        "day": "2020-06-11",
+        "snowSquareKm": 0.01,
+        "snowAbove2750": 0.01,
+        "hiddenAbove2500": 0.01
+      }
+    },
+    {
+      "day": "2020-06-12",
+      "swaths": 14,
+      "squareKm": 445.58,
+      "above2500": 10.0,
+      "above2750": 0.02,
+      "highest": 2793,
+      "sceneBefore": {
+        "day": "2020-06-11",
+        "snowSquareKm": 0.0,
+        "snowAbove2750": 0.0,
+        "hiddenAbove2500": 0.0
+      },
+      "sceneAfter": {
+        "day": "2020-06-21",
+        "snowSquareKm": 0.0,
+        "snowAbove2750": 0.0,
+        "hiddenAbove2500": 0.03
+      }
+    },
+    {
+      "day": "2020-06-13",
+      "swaths": 6,
+      "squareKm": 182.54,
+      "above2500": 8.54,
+      "above2750": 0.4,
+      "highest": 2825,
+      "sceneBefore": {
+        "day": "2020-06-11",
+        "snowSquareKm": 0.01,
+        "snowAbove2750": 0.0,
+        "hiddenAbove2500": 0.77
+      },
+      "sceneAfter": {
+        "day": "2020-06-21",
+        "snowSquareKm": 0.0,
+        "snowAbove2750": 0.0,
+        "hiddenAbove2500": 0.01
+      }
+    },
+    {
+      "day": "2020-06-14",
+      "swaths": 16,
+      "squareKm": 447.04,
+      "above2500": 17.35,
+      "above2750": 1.47,
+      "highest": 2917,
+      "sceneBefore": {
+        "day": "2020-06-11",
+        "snowSquareKm": 0.04,
+        "snowAbove2750": 0.01,
+        "hiddenAbove2500": 4.54
+      },
+      "sceneAfter": {
+        "day": "2020-06-21",
+        "snowSquareKm": 0.0,
+        "snowAbove2750": 0.0,
+        "hiddenAbove2500": 0.04
+      }
+    },
+    {
+      "day": "2020-07-19",
+      "swaths": 20,
+      "squareKm": 125.77,
+      "above2500": 90.39,
+      "above2750": 42.2,
+      "highest": 3426,
+      "sceneBefore": {
+        "day": "2020-07-06",
+        "snowSquareKm": 0.43,
+        "snowAbove2750": 0.41,
+        "hiddenAbove2500": 0.51
+      },
+      "sceneAfter": {
+        "day": "2020-07-21",
+        "snowSquareKm": 0.03,
+        "snowAbove2750": 0.03,
+        "hiddenAbove2500": 0.09
+      }
+    },
+    {
+      "day": "2020-07-20",
+      "swaths": 12,
+      "squareKm": 83.74,
+      "above2500": 36.03,
+      "above2750": 18.31,
+      "highest": 3444,
+      "sceneBefore": {
+        "day": "2020-07-06",
+        "snowSquareKm": 0.15,
+        "snowAbove2750": 0.14,
+        "hiddenAbove2500": 0.96
+      },
+      "sceneAfter": {
+        "day": "2020-07-21",
+        "snowSquareKm": 0.01,
+        "snowAbove2750": 0.01,
+        "hiddenAbove2500": 0.27
+      }
+    },
+    {
+      "day": "2020-07-23",
+      "swaths": 10,
+      "squareKm": 61.24,
+      "above2500": 1.46,
+      "above2750": 0.0,
+      "highest": 2708,
+      "sceneBefore": {
+        "day": "2020-07-21",
+        "snowSquareKm": 0.0,
+        "snowAbove2750": 0.0,
+        "hiddenAbove2500": 0.0
+      },
+      "sceneAfter": null
+    }
+  ],
+  "bands": [
+    {
+      "from": 1250,
+      "to": 1500,
+      "squareKm": 19.61,
+      "firstFlown": {
+        "May 29 to June 5": 17.06,
+        "June 12 to 14": 2.54,
+        "July 19 to 23": 0.01
+      },
+      "snowAtMost": 0.0,
+      "snowAtLeast": 0.0
+    },
+    {
+      "from": 1500,
+      "to": 1750,
+      "squareKm": 376.55,
+      "firstFlown": {
+        "May 29 to June 5": 197.45,
+        "June 12 to 14": 176.74,
+        "July 19 to 23": 2.37
+      },
+      "snowAtMost": 0.0,
+      "snowAtLeast": 0.0
+    },
+    {
+      "from": 1750,
+      "to": 2000,
+      "squareKm": 664.12,
+      "firstFlown": {
+        "May 29 to June 5": 342.81,
+        "June 12 to 14": 312.15,
+        "July 19 to 23": 9.16
+      },
+      "snowAtMost": 0.0,
+      "snowAtLeast": 0.0
+    },
+    {
+      "from": 2000,
+      "to": 2250,
+      "squareKm": 638.13,
+      "firstFlown": {
+        "May 29 to June 5": 302.1,
+        "June 12 to 14": 316.0,
+        "July 19 to 23": 20.03
+      },
+      "snowAtMost": 0.02,
+      "snowAtLeast": 0.02
+    },
+    {
+      "from": 2250,
+      "to": 2500,
+      "squareKm": 349.89,
+      "firstFlown": {
+        "May 29 to June 5": 159.94,
+        "June 12 to 14": 153.65,
+        "July 19 to 23": 36.3
+      },
+      "snowAtMost": 0.28,
+      "snowAtLeast": 0.09
+    },
+    {
+      "from": 2500,
+      "to": 2750,
+      "squareKm": 158.72,
+      "firstFlown": {
+        "May 29 to June 5": 75.54,
+        "June 12 to 14": 29.63,
+        "July 19 to 23": 53.54
+      },
+      "snowAtMost": 6.55,
+      "snowAtLeast": 2.1
+    },
+    {
+      "from": 2750,
+      "to": 3000,
+      "squareKm": 53.32,
+      "firstFlown": {
+        "May 29 to June 5": 8.95,
+        "June 12 to 14": 1.87,
+        "July 19 to 23": 42.5
+      },
+      "snowAtMost": 1.97,
+      "snowAtLeast": 0.8
+    },
+    {
+      "from": 3000,
+      "to": 3250,
+      "squareKm": 13.11,
+      "firstFlown": {
+        "May 29 to June 5": 0.0,
+        "June 12 to 14": 0.0,
+        "July 19 to 23": 13.11
+      },
+      "snowAtMost": 0.41,
+      "snowAtLeast": 0.02
+    },
+    {
+      "from": 3250,
+      "to": 3500,
+      "squareKm": 1.55,
+      "firstFlown": {
+        "May 29 to June 5": 0.0,
+        "June 12 to 14": 0.0,
+        "July 19 to 23": 1.55
+      },
+      "snowAtMost": 0.05,
+      "snowAtLeast": 0.0
+    }
+  ],
+  "places": [
+    {
+      "name": "Willard Peak",
+      "height": 2971,
+      "flown": [
+        "2020-05-29"
+      ],
+      "snowNearbySquareKm": 0.83
+    },
+    {
+      "name": "Mount Ogden (Snowbasin)",
+      "height": 2905,
+      "flown": [
+        "2020-05-31"
+      ],
+      "snowNearbySquareKm": 0.63
+    },
+    {
+      "name": "Thurston Peak",
+      "height": 2956,
+      "flown": [
+        "2020-06-02"
+      ],
+      "snowNearbySquareKm": 0.47
+    },
+    {
+      "name": "Francis Peak",
+      "height": 2901,
+      "flown": [
+        "2020-06-02"
+      ],
+      "snowNearbySquareKm": 0.37
+    },
+    {
+      "name": "Bountiful Peak",
+      "height": 2816,
+      "flown": [
+        "2020-06-02"
+      ],
+      "snowNearbySquareKm": 0.17
+    },
+    {
+      "name": "Grandview Peak",
+      "height": 2859,
+      "flown": [
+        "2020-06-03"
+      ],
+      "snowNearbySquareKm": 0.12
+    },
+    {
+      "name": "Murdock Peak (Park City ridgeline)",
+      "height": 2917,
+      "flown": [
+        "2020-06-14",
+        "2020-07-19"
+      ],
+      "snowNearbySquareKm": 0.0
+    },
+    {
+      "name": "Ninety-Nine 90 (Park City ridgeline)",
+      "height": 3043,
+      "flown": [
+        "2020-07-19"
+      ],
+      "snowNearbySquareKm": 0.0
+    },
+    {
+      "name": "Gobblers Knob",
+      "height": 3112,
+      "flown": [
+        "2020-07-19"
+      ],
+      "snowNearbySquareKm": 0.03
+    },
+    {
+      "name": "Mount Raymond",
+      "height": 3111,
+      "flown": [
+        "2020-07-19"
+      ],
+      "snowNearbySquareKm": 0.0
+    },
+    {
+      "name": "Reynolds Peak",
+      "height": 2867,
+      "flown": [
+        "2020-07-19"
+      ],
+      "snowNearbySquareKm": 0.0
+    },
+    {
+      "name": "Kessler Peak",
+      "height": 3157,
+      "flown": [
+        "2020-07-19"
+      ],
+      "snowNearbySquareKm": 0.0
+    }
+  ],
+  "stations": [
+    {
+      "name": "Thaynes Canyon",
+      "elevation": 2822,
+      "latitude": 40.6235,
+      "longitude": -111.53322,
+      "bareFrom": "2020-05-26",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-06-09"
+      ]
+    },
+    {
+      "name": "Snowbird",
+      "elevation": 2795,
+      "latitude": 40.56914,
+      "longitude": -111.65852,
+      "bareFrom": "2020-06-12",
+      "depthCm": {
+        "2020-05-29": 53,
+        "2020-05-31": 33,
+        "2020-06-01": 20,
+        "2020-06-02": 10,
+        "2020-06-03": 5,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-06-17",
+        "2020-06-18",
+        "2020-06-30"
+      ]
+    },
+    {
+      "name": "Mill-D North",
+      "elevation": 2725,
+      "latitude": 40.65883,
+      "longitude": -111.63683,
+      "bareFrom": "2020-05-20",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-05-23",
+        "2020-06-07",
+        "2020-06-08",
+        "2020-06-09",
+        "2020-06-10",
+        "2020-06-17"
+      ]
+    },
+    {
+      "name": "Monte Cristo",
+      "elevation": 2722,
+      "latitude": 41.46547,
+      "longitude": -111.49688,
+      "bareFrom": "2020-05-30",
+      "depthCm": {
+        "2020-05-29": 15,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": []
+    },
+    {
+      "name": "Brighton",
+      "elevation": 2679,
+      "latitude": 40.59936,
+      "longitude": -111.58167,
+      "bareFrom": "2020-05-17",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-06-08",
+        "2020-06-09"
+      ]
+    },
+    {
+      "name": "Parleys Upper",
+      "elevation": 2539,
+      "latitude": 40.70194,
+      "longitude": -111.60619,
+      "bareFrom": "2020-05-28",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-06-08",
+        "2020-06-09"
+      ]
+    },
+    {
+      "name": "Timpanogos Divide",
+      "elevation": 2493,
+      "latitude": 40.42817,
+      "longitude": -111.61633,
+      "bareFrom": "2020-05-12",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-05-23",
+        "2020-06-08",
+        "2020-06-09"
+      ]
+    },
+    {
+      "name": "Lookout Peak",
+      "elevation": 2484,
+      "latitude": 40.83731,
+      "longitude": -111.70965,
+      "bareFrom": "2020-05-27",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-06-07",
+        "2020-06-08",
+        "2020-06-09",
+        "2020-06-17"
+      ]
+    },
+    {
+      "name": "Farmington",
+      "elevation": 2414,
+      "latitude": 40.97462,
+      "longitude": -111.80975,
+      "bareFrom": "2020-05-27",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-06-08",
+        "2020-06-09"
+      ]
+    },
+    {
+      "name": "Parrish Creek",
+      "elevation": 2365,
+      "latitude": 40.93417,
+      "longitude": -111.81372,
+      "bareFrom": "2020-05-15",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-05-23",
+        "2020-06-09"
+      ]
+    },
+    {
+      "name": "Ben Lomond Peak",
+      "elevation": 2344,
+      "latitude": 41.37603,
+      "longitude": -111.94405,
+      "bareFrom": "2020-05-17",
+      "depthCm": {
+        "2020-05-29": 0,
+        "2020-05-31": 0,
+        "2020-06-01": 0,
+        "2020-06-02": 0,
+        "2020-06-03": 0,
+        "2020-06-05": 0,
+        "2020-06-12": 0,
+        "2020-06-13": 0,
+        "2020-06-14": 0,
+        "2020-07-19": 0,
+        "2020-07-20": 0,
+        "2020-07-23": 0
+      },
+      "laterSnowDays": [
+        "2020-05-21",
+        "2020-06-07",
+        "2020-06-08",
+        "2020-06-09",
+        "2020-06-17",
+        "2020-06-30"
+      ]
+    }
+  ]
+}
