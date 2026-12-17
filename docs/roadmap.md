@@ -12,6 +12,7 @@ Efforts are rough part-time estimates. Exit criteria are tightened when a milest
 | Terrain | M2 to M4 | The whole range, streamed at any zoom, with slope, aspect and elevation layers |
 | Resort and conditions | M5 to M8 | Runs and lifts on the terrain, snow and wind over time, and the powder score |
 | Backcountry and polish | M9, M10 | Backcountry mode, status adapters, atmosphere and a mobile profile |
+| Snowpack and mobile | M11 | Optionally, the modelled layers of the snowpack at a point |
 
 M8 is the first point where the app answers "where should I ski today?". M3 is the deepest engineering.
 
@@ -54,6 +55,16 @@ M2 has built the pipeline and [run it on the whole range](architecture/pipelines
 | M9 | Wind-loading and sun layers, routes and trailheads, UAC link | Backcountry mode ships with disclaimers and no ranking anywhere | 2 to 3 weeks |
 | M10 | Status adapters, atmosphere, mobile profile, performance budget | At least one resort adapter runs and fails soft; the mobile profile holds its budget on a phone | 3 to 4 weeks |
 
+### Snowpack and mobile
+
+Two milestones were added on 2026-12-16. They keep the numbers after M10 so that nothing already written is renumbered. A milestone's number is its name; [the order](#why-this-order) is below.
+
+| # | Milestone | Done when | Effort |
+| --- | --- | --- | --- |
+| M11 | Modelled snowpack (optional) | The scheduled job models the layers of the snowpack at each station and on virtual slopes from the season's first snowfall to today; a point on the map shows its modelled layers; the model has been compared with observed snow pits | 3 to 5 weeks |
+
+**M11 runs a snow model that already exists.** [SNOWPACK](https://snowpack.slf.ch/), from the Swiss snow and avalanche research institute SLF, works out the layers of a snowpack from weather alone: which layer fell when, what its grains have turned into, where crusts and weak layers sit. It is open source under the LGPL version 3 and is run as a program of its own by a scheduled job, never linked into Facet's code, so Facet's MIT license is untouched. Its weather comes from the archive that M6 starts, read and gap-filled by SLF's MeteoIO library, which ships with it. A station rarely measures sunlight, so that is mostly estimated. A snowpack remembers the whole winter, so each run has to start at the first snowfall: station readings from before the archive began are gone, and that gap is filled from the HRRR model's files, which NOAA keeps back to October. What is shown is the model's layers, labelled as modelled, and never a statement about stability. The milestone is optional: no other milestone waits on it, and M8's score works without it.
+
 ## Why this order
 
 - **Terrain before data.** Every later layer is drawn on the terrain and sampled from it, so the tile pipeline and streaming come first.
@@ -61,6 +72,7 @@ M2 has built the pipeline and [run it on the whole range](architecture/pipelines
 - **Runs before conditions.** The resort pipeline (M5) fixes stable run-segment ids. Scores are keyed by those ids, so they have to exist before anything is scored.
 - **Sun before score.** Sun exposure since the storm is a scoring factor, so M7 lands before M8.
 - **Resort mode before backcountry mode.** Backcountry mode reuses the same factors as layers and adds no new pipeline, so it is cheap once resort mode works.
+- **The modelled snowpack after the snow data, and off the main line.** It needs M6's archive and its station files, and nothing needs it. It can be built any time after M6, or not at all.
 - **Polish last.** Status adapters are optional by design and atmosphere is visual only. Neither blocks the product, so both wait for M10.
 
 ## How work lands
