@@ -8,18 +8,18 @@ The 2020 statewide survey flew about 8 square kilometers of the Wasatch box whil
 ## The answer
 
 - **Older surveys cover 4.58 of the 8.12 square kilometers.** The flight dates page said no other survey covers this ground. That was true of the 1 m files USGS publishes. Utah publishes two older surveys of its own that USGS never made 1 m files from, flown in 2011 and in 2006, and they reach most of the snow north of Farmington Canyon.
-- **3.70 square kilometers can be replaced, and 4.42 stay as snow.** Willard Peak and Ben Lomond come from the 2011 survey, Mount Ogden above Snowbasin and part of the Thurston Peak stretch from the 2006 survey. Most of the Thurston and Francis Peak stretch has no older survey at all.
+- **4.03 square kilometers are replaced, and 4.42 stay as snow.** 3.70 of the replaced ground is snow the satellite mapped and 0.33 is snow just past its line. Willard Peak and Ben Lomond come from the 2011 survey, Mount Ogden above Snowbasin and part of the Thurston Peak stretch from the 2006 survey. Most of the Thurston and Francis Peak stretch has no older survey at all.
 - **The 2006 survey was flown over a winter, and in the Sessions Mountains it was on deeper snow than the 2020 survey.** It is not used there.
 - **The snow was about 30 to 55 cm deep at the median, with drifts over 2.5 m.** This is the first measurement of the ground flown from May 29 to June 2. Until now depth had been measured on two slopes in Mill Creek, flown on June 3.
 
-| Stretch of the crest | Snow under the 2020 flight | Replaced | From | Stays as snow |
+| Stretch of the crest | Snow under the 2020 flight | Replaced, with the ground past the snow line | From | Stays as snow |
 | --- | --- | --- | --- | --- |
-| Willard Peak and Ben Lomond | 2.20 km² | 2.18 km² | Utah 2011, and USGS 2018 on 0.16 km² | 0.02 km² |
-| Mount Ogden, above Snowbasin | 0.85 km² | 0.85 km² | Utah 2006 | none |
-| Weber Canyon to Bountiful Peak (Thurston and Francis Peaks) | 3.82 km² | 0.66 km² | Utah 2006 | 3.16 km² |
+| Willard Peak and Ben Lomond | 2.20 km² | 2.32 km² | Utah 2011, and USGS 2018 on 0.16 km² | 0.02 km² |
+| Mount Ogden, above Snowbasin | 0.85 km² | 0.98 km² | Utah 2006 | none |
+| Weber Canyon to Bountiful Peak (Thurston and Francis Peaks) | 3.82 km² | 0.72 km² | Utah 2006 | 3.16 km² |
 | Sessions Mountains | 1.05 km² | none | | 1.05 km² |
 | Mill Creek and south | 0.19 km² | 0.01 km² | USGS 2018 | 0.18 km² |
-| All | 8.12 km² | 3.70 km² | | 4.42 km² |
+| All | 8.12 km² | 4.03 km² | | 4.42 km² |
 
 ## The surveys
 
@@ -68,13 +68,15 @@ An older survey replaces the 2020 survey on a stretch of snow when both hold:
 
 Where two surveys pass for the same square, the newer one is used.
 
+3. **A replacement grows a little past the satellite's snow line.** The line is drawn in 20 m squares and the snow does not stop at it. A replacement takes in a neighboring square, up to three squares out, when the 2020 survey flew it in the same days and stands more than 25 cm above the older survey there at the median. That adds 0.33 square kilometers.
+
 That takes Willard Peak from the 2011 and 2018 surveys, Mount Ogden and the Thurston Peak stretch from the 2006 survey, and a hundredth of a square kilometer in Mill Creek from the 2018 survey. It leaves out the 2006 survey in the Sessions Mountains, by the first test, and in Mill Creek, by the second.
 
 ## What a replacement costs
 
 - **Mount Ogden and the Thurston Peak stretch lose detail.** The 2006 survey has one height every 2 m. Replaced ground there is a 2 m surface filled in to 1 m, so a feature narrower than a few meters is softer than on the ground around it. Against that, the snow it replaces was over half a meter deep on half of Mount Ogden.
 - **The 2006 survey cannot be shown to have been bare, only to have been lower.** Its report gives no day for any one hillside. The test shows it stood below the 2020 snow surface almost everywhere on these two stretches. If a little early snow lay under it, it was less than the snow it replaces.
-- **The edge of a replacement is a join between two surveys.** The offset is taken off, so the step at the edge is the depth of the snow there, which is where the snow ran out.
+- **The edge of a replacement is a join between two surveys.** The offset is taken off, so the step at the edge is the depth of the snow there. [In the terrain](#in-the-terrain) gives the measured step.
 - **Willard Peak loses nothing in spacing.** The 2011 survey is 1 m, flown bare in one day in September.
 
 ## The map
@@ -87,9 +89,30 @@ That takes Willard Peak from the 2011 and 2018 surveys, Mount Ogden and the Thur
 - **The Thurston and Francis Peak stretch is mostly untouched.** 3.16 of its 3.82 square kilometers have no older survey. Nothing can be done for them until that ground is flown again.
 - **Depth is 2020 minus an older survey, not a second flight of the same summer.** The spread on bare ground, a few decimeters for nine samples in ten, is the limit on what one sample shows. The medians are over hundreds of thousands of samples and are good to a few centimeters.
 
-## What is not done here
+## In the terrain
 
-The terrain build does not use these files yet. Teaching the mosaic stage to read the map and take the replaced ground from the older surveys, with the offsets above, is the second half of [issue 71](https://github.com/carsonbentley/facet/issues/71). The tiles are rebuilt when they are published ([issue 48](https://github.com/carsonbentley/facet/issues/48)).
+The [mosaic stage](terrain-mosaic.md) reads the map and the results file. Where a square is marked with a replacement and the 2020 survey would have supplied the sample, the older survey supplies it, with the stretch's offset added so it sits at the 2020 survey's level. Nothing else changes: a sample that another survey supplied, or that lies on an unmarked square, is the same as before. The whole-box build goes through the same code, and its record of how the tiles were built now includes the checksum of these two files.
+
+![The same 700 m of hillside below Willard Peak, before and after](willard-snow-replaced.jpg)
+
+*700 m of hillside below Willard Peak in shaded relief, lit from the north-west. Left, the 2020 survey: the snow is the smooth sheet across the middle and the left. Right, the same ground with the 2011 survey in its place: the boulder field and the trail's switchbacks were under the snow.*
+
+Two 2 km squares were built to check it, one at the thickest replacement below Willard Peak and one on Mount Ogden.
+
+| | Willard Peak, from the 2011 survey | Mount Ogden, from the 2006 survey |
+| --- | --- | --- |
+| Samples replaced | 1,527,200 | 670,000 |
+| Samples changed outside the marked squares | 0 | 0 |
+| The ground drops by, at the median | 0.38 m | 0.52 m |
+| The ground drops by, for one sample in twenty | over 1.7 m | over 2.5 m |
+| Step at the edge, at the median | 0.07 m | 0.10 m |
+| Step at the edge, for one sample in twenty | over 1.4 m | over 1.5 m |
+
+- **The median step at the edge is under the 13 cm of the box's main join** between two surveys ([mosaic stage](terrain-mosaic.md#seams)).
+- **One edge sample in eight steps by more than 80 cm.** The map is drawn in 20 m squares and a drift does not end on the side of a square. Where a square is mostly bare it stays with the 2020 survey, and the drift in its corner is cut off there. Growing the replacement further does not help: with a limit of forty squares in place of three the figures above did not move. A finer map would, and it would have to come from the two surveys themselves, because the satellite has nothing finer. That is not done. In the picture the cuts are the few short straight edges on the right.
+- **The 2006 ground is filled in from 2 m to 1 m** by weighing the four heights around each sample by distance. A sample beside ground the 2006 survey lacks takes the heights it has.
+
+The tiles are rebuilt when they are published ([issue 48](https://github.com/carsonbentley/facet/issues/48)). Until then the tiles on the page are the Alta test area, which has no snow-flown ground.
 
 ## Run it again
 
@@ -101,3 +124,10 @@ python -m venv .venv
 ```
 
 The second script downloads about 300 MB of state tiles and reads the 2020 survey beside them. It takes about ten minutes.
+
+To build a square of terrain with the replacements in it, run the mosaic stage on any area that holds marked squares:
+
+```sh
+.venv/bin/pip install -r pipeline/mosaic/requirements.txt
+.venv/bin/python pipeline/mosaic/mosaic.py --help
+```
