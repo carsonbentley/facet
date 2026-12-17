@@ -1,0 +1,14 @@
+# The tile Worker. Deployed by .github/workflows/deploy-worker.yml.
+name = "facet-tiles"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Served at facet-tiles.<account subdomain>.workers.dev and nowhere else.
+workers_dev = true
+preview_urls = false
+
+# The bucket stays private. This binding is the Worker's only way in, and
+# the Worker only ever reads.
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "facet-tiles"

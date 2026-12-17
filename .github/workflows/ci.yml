@@ -37,6 +37,18 @@ jobs:
       - name: Test the mosaic and pyramid arithmetic and the upload guard
         run: python -m pytest pipeline/mosaic pipeline/pyramid pipeline/publish
 
+  worker:
+    name: Tile Worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test the Worker against a stand-in bucket
+        run: node --test
+        working-directory: worker
+
   client:
     name: Client
     runs-on: ubuntu-latest
