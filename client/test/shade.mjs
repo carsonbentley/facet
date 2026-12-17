@@ -40,6 +40,10 @@ export function shade(terrain, height, gradient, sunDirection, layers = {}) {
     const band = slopeBand(slopeDegrees(gradient));
     if (band >= 0) lay(SLOPE_COLORS[band], SLOPE_COVER * layers.slope);
   }
+  if ((layers.aspect ?? 0) > 0) {
+    const sector = aspectSector(gradient);
+    if (sector >= 0) lay(ASPECT_COLORS[sector], ASPECT_COVER * layers.aspect);
+  }
 
   const length = Math.hypot(gradient[0], gradient[1], 1);
   const normal = [-gradient[0] / length, -gradient[1] / length, 1 / length];
@@ -90,4 +94,30 @@ export function slopeDegrees(gradient) {
 /** Which band of the slope layer an angle is in: 0, 1 or 2, and -1 for ground under the first. */
 export function slopeBand(degrees) {
   return SLOPE_BANDS.findLastIndex((start) => degrees >= start);
+}
+
+/** Ground under this many degrees is given no aspect. Also in src/layers/aspect.ts. */
+export const ASPECT_FLAT = 5;
+/** The aspect layer's colors from north clockwise, in linear light. */
+const ASPECT_COLORS = [
+  [0.05, 0.15, 0.6],
+  [0.05, 0.4, 0.55],
+  [0.1, 0.5, 0.2],
+  [0.55, 0.6, 0.05],
+  [0.85, 0.55, 0.03],
+  [0.8, 0.2, 0.03],
+  [0.6, 0.05, 0.3],
+  [0.3, 0.08, 0.6],
+];
+const ASPECT_COVER = 0.7;
+
+/** The way ground that rises by `gradient` faces: degrees clockwise from north, 0 to 360. Downhill. */
+export function aspectDegrees(gradient) {
+  return ((Math.atan2(-gradient[0], -gradient[1]) * 180) / Math.PI + 360) % 360;
+}
+
+/** Which of the eight sectors that is, 0 for north and on clockwise, and -1 for ground too flat to face anywhere. */
+export function aspectSector(gradient) {
+  if (slopeDegrees(gradient) < ASPECT_FLAT) return -1;
+  return Math.round(aspectDegrees(gradient) / 45) % 8;
 }
