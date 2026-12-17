@@ -1,0 +1,80 @@
+name: Publish terrain
+
+# Builds the tile pyramid for the whole range and uploads it to the storage
+# host (ADR 018). Started by hand, never by a push: a build takes about an
+# hour and a half, and an upload spends from the free allowance.
+#
+# The upload goes through pipeline/publish/publish.py and no other way. It
+# refuses before the first file if a cap of the free-tier budget would be
+# passed (docs/architecture/pipelines/free-tier-budget.md). A dry run, which
+# is the default, builds everything and says what an upload would cost.
+#
+# Needs the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version folder to build and publish, such as wasatch-2. A rebuild with other sources needs a new one."
+        required: true
+        default: wasatch-2
+      upload:
+        description: "Upload for real. Left off, the run is a dry run."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Two uploads at once would each count the bucket without the other.
+concurrency:
+  group: publish-terrain
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            pipeline/pyramid/requirements.txt
+            pipeline/publish/requirements.txt
+      - name: Check the version's name
+        run: |
+          case "$VERSION" in
+            *[!a-z0-9-]*|"") echo "::error::The version may hold small letters, digits and hyphens only."; exit 1 ;;
+          esac
+      - run: pip install -r pipeline/pyramid/requirements.txt -r pipeline/publish/requirements.txt
+      - name: Build the pyramid
+        # The build is resumable: a cell that failed on a dropped connection
+        # is built by the next try, and cells already built are kept.
+        run: |
+          for attempt in 1 2 3; do
+            if python pipeline/pyramid/box.py --version "$VERSION"; then exit 0; fi
+            echo "::warning::Build attempt $attempt did not finish. Trying again."
+          done
+          exit 1
+      - name: Keep the manifest and the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: terrain-${{ inputs.version }}
+          path: |
+            pipeline/pyramid/data/terrain/${{ inputs.version }}/manifest.json
+            pipeline/pyramid/data/terrain/${{ inputs.version }}/report.json
+      - name: Publish
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          DRY_RUN: ${{ inputs.upload && '' || '--dry-run' }}
+        run: |
+          python pipeline/publish/publish.py "pipeline/pyramid/data/terrain/$VERSION" \
+            --prefix "terrain/$VERSION" --content-encoding br $DRY_RUN
