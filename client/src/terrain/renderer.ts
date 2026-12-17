@@ -42,6 +42,15 @@ export interface TileOptions {
    * slivers of sky between the two. The skirt fills them. 0 for none.
    */
   skirt?: number;
+  /**
+   * Closes the ground where it ends with a wall down to `floor`, a height
+   * in meters, so that nobody sees under it. Inside the tile that is
+   * wherever ground has samples with no data beside it. `open` says which
+   * of the tile's edges (north, east, south, west) has no tile beside it:
+   * the skirt of such an edge goes down to the floor. Left out, the
+   * ground just ends.
+   */
+  walls?: { floor: number; open: readonly boolean[] };
 }
 
 /**
@@ -121,10 +130,12 @@ const SUN_DIRECTION_OFFSET = 64;
 const EYE_OFFSET = 80;
 const INVERSE_FULL_DETAIL_DISTANCE_OFFSET = 92;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
-const TILE_UNIFORM_SIZE = 40;
+const TILE_UNIFORM_SIZE = 48;
 /** Where a tile's coarseness is in that block. It is the one part that changes after the tile is made. */
 const COARSENESS_OFFSET = 36;
 /** Bytes a height takes in the heightmap texture: the 16-bit number the tile's file holds. */
+/** The bit of a tile's `walls` that closes the ground's edges inside the tile. See `Tile` in terrain.wgsl. */
+const WALL_INSIDE = 16;
 const HEIGHT_TEXEL_BYTES = Uint16Array.BYTES_PER_ELEMENT;
 
 /** Bytes a tile of `size` samples a side takes on the GPU. */
@@ -326,6 +337,15 @@ export function createTerrainRenderer(
     data.setFloat32(28, heightmap.base, true);
     data.setFloat32(32, heightmap.step, true);
     data.setFloat32(COARSENESS_OFFSET, coarseness, true);
+    data.setFloat32(40, options.walls?.floor ?? low, true);
+    let walls = 0;
+    if (options.walls) {
+      walls = WALL_INSIDE;
+      options.walls.open.forEach((open, edge) => {
+        if (open) walls |= 1 << edge;
+      });
+    }
+    data.setUint32(44, walls, true);
     const uniforms = device.createBuffer({
       label: "tile uniforms",
       size: TILE_UNIFORM_SIZE,

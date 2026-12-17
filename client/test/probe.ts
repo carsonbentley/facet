@@ -409,6 +409,8 @@ export async function pyramidTile(name: string, id: TileId): Promise<ProbeTerrai
 export interface PyramidShotOptions {
   /** Skirt depth in cells. The app's own when left out. */
   skirtCells?: number;
+  /** False leaves the ground open where it ends, as it was before it had walls. */
+  walls?: boolean;
   /** Tiles finer than this level fail to load, as if the network dropped them. */
   finestLevel?: number;
   /** Stop after this many rounds of fetching, to see a view before it is final. */
@@ -550,8 +552,16 @@ function watchedStream(
   options: PyramidShotOptions,
 ): WatchedStream {
   // Streams are kept between frames, as the page keeps its tiles.
-  const { skirtCells, finestLevel = 0, budget, idleFrames, longIdleFrames, easeMs = 0 } = options;
-  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.mendEdges} ${options.mendMsPerFrame} ${options.session}`;
+  const {
+    skirtCells,
+    walls,
+    finestLevel = 0,
+    budget,
+    idleFrames,
+    longIdleFrames,
+    easeMs = 0,
+  } = options;
+  const streamKey = `${name} ${skirtCells} ${walls} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.mendEdges} ${options.mendMsPerFrame} ${options.session}`;
   let watched = streams.get(streamKey);
   if (!watched) {
     const live = new Set<string>();
@@ -564,6 +574,7 @@ function watchedStream(
       () => {},
       {
         skirtCells,
+        walls,
         budget,
         idleFrames,
         longIdleFrames,

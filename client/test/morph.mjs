@@ -43,7 +43,8 @@ function cornersAt(column, row, step) {
 
 /**
  * Height at a sample as the tile `step` samples coarser has it. NaN if a
- * corner that counts has no data.
+ * corner that counts has no data: the point is then not on the ground but
+ * on a wall that closes the ground's edge, or on nothing.
  */
 function coarseHeight({ size, heights }, column, row, step) {
   let height = 0;
@@ -96,9 +97,11 @@ export function easedCoarseness(start, elapsedMs, easeMs) {
  * The heightmap as the renderer draws it for a camera at `eye`: the same
  * grid, with each sample moved to the shape of the level its distance
  * calls for. `fullDetailDistance` is the frame's. 0 leaves the tile as it
- * is. `coarseness` is what a tile being eased in is held at.
+ * is. `coarseness` is what a tile being eased in is held at. `floor` is the
+ * height a sample with no data stands at, which its distance is measured
+ * to. Left out, such a sample stays without ground at every level.
  */
-export function morphed(heightmap, eye, fullDetailDistance, coarseness = 0) {
+export function morphed(heightmap, eye, fullDetailDistance, coarseness = 0, floor = NaN) {
   if (!(fullDetailDistance > 0)) return heightmap;
   const { size, spacing, west, north, heights } = heightmap;
   const coarsest = halvings(size - 1);
@@ -108,14 +111,18 @@ export function morphed(heightmap, eye, fullDetailDistance, coarseness = 0) {
       const index = row * size + column;
       const own = heights[index];
       out[index] = own;
-      if (Number.isNaN(own)) continue;
+      const standsAt = Number.isNaN(own) ? floor : own;
+      if (Number.isNaN(standsAt)) continue;
       const distance = Math.hypot(
         west + column * spacing - eye[0],
         north - row * spacing - eye[1],
-        own - eye[2],
+        standsAt - eye[2],
       );
       const { level, t } = morphAt(distance / (spacing * fullDetailDistance), coarsest, coarseness);
       if (level === 0 && t === 0) continue;
+      // The ground is where the level drawn has ground, and the next one
+      // too once the change into it has begun. A sample with no data of
+      // its own is ground where the coarser level draws ground over it.
       const near = coarseHeight(heightmap, column, row, 2 ** level);
       const far = t > 0 ? coarseHeight(heightmap, column, row, 2 ** (level + 1)) : near;
       out[index] = near + (far - near) * t;

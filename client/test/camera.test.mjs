@@ -273,8 +273,8 @@ test("any corner of the area can be brought to 1 m detail", async () => {
   ];
   for (const [x, y] of corners) {
     const start = { ...info.camera, target: [x, y, 2900], distance: 600 };
-    // Without skirts, so the frame can be compared with the heightmaps alone.
-    const bare = { skirtCells: 0 };
+    // Without skirts or walls, so the frame can be compared with the heightmaps alone.
+    const bare = { skirtCells: 0, walls: false };
     await load("corner-first", start, bare);
     // Settle on the ground that view loaded, as the page does each frame.
     const { camera } = await probe("settled", NAME, start);

@@ -37,7 +37,18 @@ struct Tile {
   // tile it replaced, 1 for its parent, and comes down to 0 over a few
   // frames. The part after the point is how far into the next level.
   coarseness: f32,
+  // Where the ground ends it is closed with a wall down to this height, so
+  // that nobody sees under it: see `walls`.
+  floor: f32,
+  // Which walls the tile has. Bits 0 to 3: the tile's north, east, south
+  // and west edge has no tile beside it in the pyramid, so its skirt goes
+  // down to the floor. Bit 4: inside the tile, ground that has samples
+  // with no data beside it ends in a wall too. 0 for none: the ground then
+  // just ends.
+  walls: u32,
 }
+
+const WALL_INSIDE = 16u;
 
 @group(0) @binding(0) var<uniform> frame: Frame;
 // Blends the four normals around a point. See `normal_at`.
@@ -57,8 +68,10 @@ struct VertexOut {
   @location(1) grid: vec2f,
   // How far the point is from the camera, in bands. See `bands_at`.
   @location(2) bands: f32,
-  // 1 where the sample has data and 0 where it has none.
-  @location(3) has_data: f32,
+  // How much ground there is, as the level drawn here has it (x) and as
+  // the next coarser level has it (y): 1 on the ground, 0 where there is
+  // none, and between the two on a wall that closes the ground's edge.
+  @location(3) ground: vec2f,
 }
 
 // The stored value of a sample with no data (NO_DATA in heightmap.ts).
@@ -95,6 +108,12 @@ fn sample_of(index: i32, size: i32) -> vec2i {
     case 2: { return vec2i(along, size - 1); }
     default: { return vec2i(0, along); }
   }
+}
+
+// Whether a skirt vertex hangs from an edge with no tile beside it.
+fn on_open_edge(index: i32, size: i32) -> bool {
+  let skirt_index = index - size * size;
+  return skirt_index >= 0 && (tile.walls & (1u << u32(skirt_index / size))) != 0u;
 }
 
 // Level of detail by distance.
@@ -173,20 +192,21 @@ fn corners_at(grid: vec2f, step: i32, size: i32) -> Corners {
   );
 }
 
-// Height and whether there is ground: x is the height, y is 1 or 0.
+// Height and how much ground there is: x is the height, and y is 1 on
+// ground, 0 where there is none, and between the two on the triangles in
+// between. A corner with no data stands on the floor, as it does in the
+// coarser tile, so those triangles slope from the ground's edge down to
+// the floor: y is the share of the height that comes from corners with data.
 fn coarse_height(sample: vec2i, step: i32, size: i32) -> vec2f {
   let corners = corners_at(vec2f(sample), step, size);
   var height = 0.0;
-  var present = 1.0;
+  var present = 0.0;
   for (var i = 0; i < 3; i++) {
     let weight = corners.weights[i];
     let stored = height_at(corners.samples[i]);
-    // A corner with no data spoils the triangle, as it makes the coarser
-    // tile leave the triangle out.
-    if (weight > 0.0) {
-      height += weight * stored;
-      if (!has_data(stored)) { present = 0.0; }
-    }
+    let known = has_data(stored);
+    height += weight * select(tile.floor, stored, known);
+    present += select(0.0, weight, known);
   }
   return vec2f(height, present);
 }
@@ -230,19 +250,27 @@ fn vs(@builtin(vertex_index) index: u32) -> VertexOut {
     tile.north_west.y - f32(sample.y) * tile.spacing,
   );
   let stored = height_at(sample);
-  let bands = bands_at(vec3f(place, stored));
+  // A sample with no data is as far away as the floor below it.
+  let bands = bands_at(vec3f(place, select(tile.floor, stored, has_data(stored))));
   let morph = morph_at(bands, size);
   let near = coarse_height(sample, i32(1u << morph.level), size);
   let far = coarse_height(sample, next_step(morph.level, size), size);
-  let here = has_data(stored) && near.y > 0.0 && (morph.t <= 0.0 || far.y > 0.0);
-  // A vertex with no data still needs a finite position. Its triangles are
-  // thrown away in the fragment shader.
-  let height = select(tile.height_range.x, mix(near.x, far.x, morph.t), here);
+  // Where there is no ground the vertex stands on the floor. A triangle
+  // between it and ground is the wall that closes the ground's edge, if
+  // the tile has walls. If not, the fragment shader throws it away. Like
+  // the ground, the wall is the next coarser level's by the end of a band.
+  let height = mix(near.x, far.x, morph.t);
   // A skirt vertex hangs straight below its edge sample. The skirt is as
   // deep as the level drawn here needs, so it too is the same before and
   // after a tile is swapped: twice as deep for each level coarser.
   let skirt = tile.skirt * exp2(f32(morph.level)) * (1.0 + morph.t);
-  let world = vec3f(place, height - select(0.0, skirt, on_skirt));
+  // On an edge with no tile beside it the skirt is that wall, and goes
+  // down to the floor.
+  let open = on_open_edge(i32(index), size);
+  // No skirt hangs below the floor, or it would show under a wall.
+  let lowest = select(height - skirt, tile.floor, (tile.walls & WALL_INSIDE) != 0u);
+  let hung = select(max(height - skirt, lowest), tile.floor, open);
+  let world = vec3f(place, select(height, hung, on_skirt));
 
   var out: VertexOut;
   out.position = frame.view_projection * vec4f(world, 1.0);
@@ -251,7 +279,7 @@ fn vs(@builtin(vertex_index) index: u32) -> VertexOut {
   out.height = height;
   out.grid = vec2f(sample);
   out.bands = bands;
-  out.has_data = select(0.0, 1.0, here);
+  out.ground = select(vec2f(near.y, far.y), vec2f(0.0), open);
   return out;
 }
 
@@ -265,6 +293,8 @@ const SUN_LIGHT = 0.8;
 // Light from the whole sky on level ground. A wall gets half of it, because
 // it sees half the sky.
 const SKY_LIGHT = 0.2;
+// The color of a wall that closes the ground's edge, in linear light.
+const WALL_COLOR = vec3f(0.11, 0.14, 0.17);
 const CONTOUR_INTERVAL = 50.0;
 
 // Linear light to the sRGB encoding a display expects.
@@ -276,9 +306,12 @@ fn to_srgb(linear: vec3f) -> vec3f {
 
 @fragment
 fn fs(in: VertexOut) -> @location(0) vec4f {
-  // A triangle with a corner on missing ground is not drawn at all: the
-  // blended value is below 1 everywhere inside it.
-  if (in.has_data < 0.9999) {
+  let size = i32(tile.size);
+  let morph = morph_at(in.bands, size);
+  // A triangle with a corner on missing ground is a wall, or not drawn at
+  // all if the tile has no walls: the blended value is below 1 everywhere
+  // inside it. Where all three corners are missing there is nothing to draw.
+  if (mix(in.ground.x, in.ground.y, morph.t) < select(0.9999, 0.00001, (tile.walls & WALL_INSIDE) != 0u)) {
     discard;
   }
 
@@ -289,8 +322,6 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   // The normal comes from the tile's normal texture and follows the same
   // rule as the height: the level this distance calls for, changing into
   // the next coarser one over the far part of its band.
-  let size = i32(tile.size);
-  let morph = morph_at(in.bands, size);
   let coarsest = countTrailingZeros(u32(size - 1));
   let leaning = mix(
     normal_at(in.grid, morph.level, size),
@@ -309,6 +340,11 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   let pixels_from_line = abs(fract(level - 0.5) - 0.5) / max(fwidth(level), 1e-6);
   let line = 1.0 - clamp(pixels_from_line, 0.0, 1.0);
   color = mix(color, color * 0.4, line * 0.6);
+  // A wall is a cut through the ground and not a slope: one color all
+  // over. Ground that is a wall one level coarser turns into one over the
+  // far part of the band, as its shape does.
+  let on_wall = select(vec2f(0.0), vec2f(1.0), in.ground < vec2f(0.9999));
+  color = mix(color, WALL_COLOR, mix(on_wall.x, on_wall.y, morph.t));
 
   return vec4f(to_srgb(color), 1.0);
 }

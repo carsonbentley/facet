@@ -28,6 +28,7 @@ import { decodeTile } from "./fht1.mjs";
 import { heightAt } from "./raycast.mjs";
 import { depthAt, project, rayThrough, writePng } from "./image.mjs";
 import { easedCoarseness, morphed, shadedSlopeAt } from "./morph.mjs";
+import { WALL_COLOR } from "./shade.mjs";
 
 const NAME = "alta-dev";
 /** The whole range's manifest. Its 30,308 tiles are not kept in the repo, so flights over it use made-up ground. */
@@ -46,6 +47,10 @@ const HEIGHT = 256;
 const DEGREES = Math.PI / 180;
 /** The app's MAX_CELL_PIXELS (src/terrain/select.ts): the widest a drawn cell may be on screen. */
 const MAX_CELL_PIXELS = 2;
+/** The app's FLOOR_BELOW (src/terrain/stream.ts): how far below the lowest ground the floor is, as a share of the height range. */
+const FLOOR_BELOW = 0.1;
+/** The height the walls that close the ground's edge go down to. */
+const FLOOR = manifest.minHeight - FLOOR_BELOW * (manifest.maxHeight - manifest.minHeight);
 
 let harness;
 let info;
@@ -82,8 +87,10 @@ async function draw(name, camera, options, [width, height] = [WIDTH, HEIGHT]) {
   writePng(frame, `${OUTPUT_DIR}pyramid-${name}.png`);
   assert.deepEqual(frame.errors, [], "WebGPU reported errors");
   const tiles = await Promise.all(frame.drawn.map(appTile));
+  // A sample with no data stands on the floor, or at the lowest ground color if there are no walls.
+  const floor = options?.walls === false ? manifest.minHeight : FLOOR;
   const heightmaps = tiles.map((tile, i) =>
-    morphed(tile, frame.eye, frame.fullDetailDistance, frame.coarseness[i]),
+    morphed(tile, frame.eye, frame.fullDetailDistance, frame.coarseness[i], floor),
   );
   return { frame, heightmaps, tiles };
 }
@@ -361,8 +368,11 @@ test("the opening view frames the whole built area", async () => {
 
 for (const view of VIEWS) {
   test(`tiles of mixed levels are drawn where a ray cast says they are: ${view.name}`, async () => {
-    // Without skirts, so the picture is the heightmaps and nothing else.
-    const { frame, heightmaps } = await draw(`depth-${view.name}`, view.camera, { skirtCells: 0 });
+    // Without skirts or walls, so the picture is the heightmaps and nothing else.
+    const { frame, heightmaps } = await draw(`depth-${view.name}`, view.camera, {
+      skirtCells: 0,
+      walls: false,
+    });
     const counted = assertDepthMatchesRayCast(frame, heightmaps);
     assert.ok(
       counted.ground >= view.ground,
@@ -450,6 +460,112 @@ test("no sky shows between tiles of different levels", async () => {
   assert.ok(withoutSkirts > 0, "the views no longer show slivers without skirts");
 });
 
+// Walls where the ground ends.
+
+/** The world position a pixel shows, from its depth, or null for sky. */
+function shownAt(frame, column, row) {
+  const depth = depthAt(frame, column, row);
+  if (depth === 0) return null;
+  const m = frame.inverseViewProjection;
+  const v = [
+    ((column + 0.5) / frame.width) * 2 - 1,
+    1 - ((row + 0.5) / frame.height) * 2,
+    depth,
+    1,
+  ];
+  const out = [0, 1, 2, 3].map(
+    (r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3],
+  );
+  return [out[0] / out[3], out[1] / out[3], out[2] / out[3]];
+}
+
+const isWall = (frame, pixel) =>
+  WALL_COLOR.every((value, channel) => Math.abs(frame.rgba[pixel * 4 + channel] - value) <= 1);
+
+/**
+ * In how many columns of the frame the lowest thing drawn is at the floor,
+ * and in how many it is above it, with nothing but sky below. Columns
+ * where the drawing runs out of the frame's bottom are left out.
+ */
+function columnFeet(frame) {
+  let onFloor = 0;
+  let above = 0;
+  for (let column = 0; column < frame.width; column++) {
+    let last = -1;
+    for (let row = 0; row < frame.height; row++) if (depthAt(frame, column, row) !== 0) last = row;
+    if (last < 0 || last === frame.height - 1) continue;
+    const foot = shownAt(frame, column, last);
+    // What one pixel is tall at that distance, on a wall.
+    const pixel =
+      (Math.hypot(...foot.map((value, axis) => value - frame.eye[axis])) *
+        2 *
+        Math.tan(info.camera.fovY / 2)) /
+      frame.height;
+    if (foot[2] <= FLOOR + 2 * pixel) onFloor++;
+    else above++;
+  }
+  return { onFloor, above };
+}
+
+test("where the ground ends, a wall of one color closes it down to the floor", async () => {
+  // The two views that see the edge of the built area from low down: tile
+  // edges with no tile beyond them, and ground that ends inside a tile.
+  const views = [
+    {
+      name: "low, far",
+      camera: { distance: 5500, elevation: 12 * DEGREES, azimuth: 300 * DEGREES },
+    },
+    {
+      name: "from the south-east",
+      camera: { distance: 7000, elevation: 15 * DEGREES, azimuth: 130 * DEGREES },
+    },
+  ];
+  for (const { name, camera } of views) {
+    const walled = (await draw(`walls-${name}`, camera, { session: "walls" }, SEAM_SIZE)).frame;
+    const open = (
+      await draw(`walls-open-${name}`, camera, { session: "open", walls: false }, SEAM_SIZE)
+    ).frame;
+
+    // Nobody sees under the ground: below it there is wall down to the floor.
+    const feet = columnFeet(walled);
+    if (process.env.RENDER_TEST_VERBOSE) console.log(name, feet, columnFeet(open));
+    assert.ok(feet.onFloor >= 300, `${name}: only ${feet.onFloor} columns were checked`);
+    // At either end of the outline a wall's far edge runs up through a column or two.
+    assert.ok(
+      feet.above <= 4,
+      `${name}: in ${feet.above} columns the drawing ends above the floor`,
+    );
+    // The check can see open ground: without walls no column reaches the floor.
+    assert.equal(
+      columnFeet(open).onFloor,
+      0,
+      `${name}: without walls a column still reaches the floor`,
+    );
+
+    // The walls change nothing but themselves: every pixel that differs is wall, in the one wall color.
+    let walls = 0;
+    let other = 0;
+    let lowest = Infinity;
+    for (let pixel = 0; pixel < walled.depth.length; pixel++) {
+      const same = [0, 1, 2].every((c) => walled.rgba[pixel * 4 + c] === open.rgba[pixel * 4 + c]);
+      if (same) continue;
+      if (!isWall(walled, pixel)) {
+        other++;
+        continue;
+      }
+      walls++;
+      const height = shownAt(walled, pixel % walled.width, Math.floor(pixel / walled.width))[2];
+      lowest = Math.min(lowest, height);
+      assert.ok(height <= manifest.maxHeight + 1, `${name}: wall at ${height} m, above all ground`);
+    }
+    if (process.env.RENDER_TEST_VERBOSE) console.log(name, { walls, other, lowest, FLOOR });
+    assert.ok(walls >= 0.02 * walled.depth.length, `${name}: only ${walls} pixels of wall`);
+    // A pixel on the line where wall meets ground or sky can be either.
+    assert.ok(other <= 0.02 * walls, `${name}: ${other} changed pixels are not wall`);
+    assert.ok(lowest >= FLOOR - 1, `${name}: a wall goes down to ${lowest} m, below the floor`);
+  }
+});
+
 test("tiles drawn together are lit and colored as one piece of ground", async () => {
   // The ground color runs over the whole pyramid's height range, not each tile's own.
   const colorRange = { minHeight: manifest.minHeight, maxHeight: manifest.maxHeight };
@@ -496,7 +612,7 @@ const CLEAR_STEPS = 8;
  * this share may differ clearly between the frame before and the frame
  * after, and the average pixel may differ by at most MAX_MEAN_STEPS.
  */
-const MAX_CLEAR_SHARE = 0.001;
+const MAX_CLEAR_SHARE = 0.0006;
 const MAX_MEAN_STEPS = 0.5;
 
 /** A pixel that changes by more than this many steps when edge normals are mended is on a tile's edge. */
@@ -574,10 +690,22 @@ function frameDifference(a, b) {
   return { clearShare: clear / pixels, mean: sum / pixels };
 }
 
+/** How many pixels are sky in one frame and not in the other. */
+function skyChange(a, b) {
+  let changed = 0;
+  for (let i = 0; i < a.depth.length; i++) if ((a.depth[i] === 0) !== (b.depth[i] === 0)) changed++;
+  return changed;
+}
+
+/** The most pixels that may turn from sky to ground or back at a level change: rounding along the skyline. Measured: 0 to 7. */
+const MAX_SKY_CHANGE = 20;
+
 // Four ways of coming closer, each from a distance a little beyond a
 // change of level: a tile of 8 m, of 4 m and of 2 m samples gives way to
-// its finer tiles. The second sees the skirt at the edge of the built area
-// against the sky, where a skirt that halved its depth would show.
+// its finer tiles. The second sees the edge of the built area against the
+// sky from low down. Without a wall there, the camera sees under the
+// ground, and a skirt between two of the new tiles shows from below
+// (issue 91).
 const APPROACHES = [
   { name: "from above", from: 6000, camera: { elevation: 60 * DEGREES } },
   { name: "low, far", from: 6000, camera: { elevation: 12 * DEGREES, azimuth: 300 * DEGREES } },
@@ -641,6 +769,29 @@ test("a frame just before a level change and a frame just after it differ by les
       plainPair.clearShare > 5 * MAX_CLEAR_SHARE,
       `${name}: without morphing only ${(plainPair.clearShare * 100).toFixed(3)}% of the pixels change`,
     );
+    // The outline of the ground against the sky stays where it is.
+    const outline = skyChange(morphedPair.a, morphedPair.b);
+    if (process.env.RENDER_TEST_VERBOSE) console.log(name, "sky change", outline);
+    assert.ok(
+      outline <= MAX_SKY_CHANGE,
+      `${name}: ${outline} pixels turn from sky to ground or back`,
+    );
+    if (name === "low, far") {
+      // Without walls this view sees under the ground, where a skirt of
+      // the new tiles hangs that the old tile did not have.
+      const open = await pair(`${name}-open`, { session: `${session} open`, walls: false });
+      const openOutline = skyChange(open.a, open.b);
+      if (process.env.RENDER_TEST_VERBOSE)
+        console.log(name, "sky change without walls", openOutline);
+      assert.ok(
+        openOutline > 5 * MAX_SKY_CHANGE,
+        `${name}: without walls only ${openOutline} pixels change`,
+      );
+      assert.ok(
+        open.clearShare > MAX_CLEAR_SHARE,
+        `${name}: without walls only ${(open.clearShare * 100).toFixed(3)}% of the pixels change clearly`,
+      );
+    }
 
     // No line is left along the edges of the new tiles. The same two
     // frames with edge normals left one-sided, as they were before issue
@@ -1126,7 +1277,7 @@ const above = (x, y) => ({
 });
 // Four spots far enough apart that no two share a 1 m tile.
 /** One tile with its textures: 16-bit heights on the CPU and the GPU, the normals, the uniform block. */
-const TILE_BYTES = 513 * 513 * 4 + 770 * 520 * 2 + 40;
+const TILE_BYTES = 513 * 513 * 4 + 770 * 520 * 2 + 48;
 /** One tile with its heights only. */
 const BARE_BYTES = 513 * 513 * 2;
 /** A stream that never frees the textures of a tile it still uses, to test dropping on its own. */
@@ -1152,7 +1303,7 @@ test("a drawn tile costs its 16-bit heights twice over and its normals once, and
   // Two bytes a sample on the CPU, two in the texture, the normals and the
   // uniform block. Every tile here was on screen a few frames ago at most.
   const { tiles, textured, bytes } = frame.memory;
-  assert.equal(TILE_BYTES, samples * 4 + normals + 40);
+  assert.equal(TILE_BYTES, samples * 4 + normals + 48);
   assert.equal(BARE_BYTES, samples * 2);
   assert.equal(bytes, tiles * TILE_BYTES);
   assert.equal(textured, tiles);
