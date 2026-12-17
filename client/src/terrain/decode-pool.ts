@@ -115,7 +115,11 @@ export function createDecodePool(
           signal?.removeEventListener("abort", cancel);
           if (!reply.ok) return reject(new Error(reply.error));
           try {
-            resolve(placeTile(pyramid, id, { ...reply, heights: new Float32Array(reply.heights) }));
+            const heightmap = placeTile(pyramid, id, {
+              ...reply,
+              heights: new Float32Array(reply.heights),
+            });
+            resolve({ ...heightmap, normals: new Int8Array(reply.normals) });
           } catch (error) {
             reject(error);
           }
@@ -125,7 +129,12 @@ export function createDecodePool(
           loadPyramidTile(pyramid, id, signal).then(resolve, reject);
         },
       });
-      send({ type: "load", job, url: new URL(pyramid.url(id), location.href).href });
+      send({
+        type: "load",
+        job,
+        url: new URL(pyramid.url(id), location.href).href,
+        spacing: pyramid.footprint(id).spacing,
+      });
     });
   };
 }

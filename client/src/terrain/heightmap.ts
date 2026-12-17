@@ -24,6 +24,12 @@ export interface Heightmap {
    * renderer a pass over the heights to find out.
    */
   missing?: number;
+  /**
+   * The tile's normal texture (`bakeNormals` in normals.ts), when whoever
+   * made the heightmap worked it out. The decode worker does. The renderer
+   * uploads it and then clears this field, so the bytes are not held twice.
+   */
+  normals?: Int8Array;
 }
 
 /**
