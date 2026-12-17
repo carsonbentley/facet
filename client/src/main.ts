@@ -14,7 +14,7 @@ import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid } from "./terrain/pyramid";
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
-import type { SelectionView } from "./terrain/select";
+import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
 import { defaultViewOf } from "./terrain/view";
 import { showUnsupported } from "./unsupported";
@@ -138,14 +138,18 @@ async function start(): Promise<void> {
       const { west, north, size, spacing } = terrain.extent;
       settleOnGround(camera, { west, north, side: (size - 1) * spacing }, terrain.heightAt);
       const matrix = viewProjection(camera, canvas.width / canvas.height);
-      const { tiles, status } = terrain.frame({
-        eye: cameraPosition(camera),
-        viewProjection: matrix,
-        pixelsPerRadian: canvas.height / (2 * Math.tan(camera.fovY / 2)),
-      });
+      const eye = cameraPosition(camera);
+      const pixelsPerRadian = canvas.height / (2 * Math.tan(camera.fovY / 2));
+      const { tiles, status } = terrain.frame({ eye, viewProjection: matrix, pixelsPerRadian });
       renderer.render(
         targets.current(),
-        { viewProjection: matrix, sunDirection: sunDirection(sun) },
+        {
+          viewProjection: matrix,
+          sunDirection: sunDirection(sun),
+          // The same distance selection goes by, so the ground changes
+          // shape exactly where the tiles change.
+          morph: { eye, fullDetailDistance: fullDetailDistance(pixelsPerRadian) },
+        },
         tiles,
       );
       showNote("#status", status);

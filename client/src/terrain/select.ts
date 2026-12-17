@@ -16,6 +16,16 @@ import { childrenOf, type Pyramid, type TileFootprint, type TileId } from "./pyr
  */
 export const MAX_CELL_PIXELS = 2;
 
+/**
+ * How far away a 1 m grid cell is exactly MAX_CELL_PIXELS wide, in meters.
+ * A tile with samples `spacing` apart is fine enough from `spacing` times
+ * this distance on. The renderer is given the same number, so that the
+ * ground it draws changes shape exactly where selection changes tiles.
+ */
+export function fullDetailDistance(pixelsPerRadian: number): number {
+  return pixelsPerRadian / MAX_CELL_PIXELS;
+}
+
 export interface SelectionView {
   /** The camera position in world meters. */
   eye: readonly [number, number, number];
@@ -121,8 +131,8 @@ export function selectTiles(pyramid: Pyramid, view: SelectionView, loaded: Loade
     if (isOffScreen(box, view.viewProjection)) return;
 
     const distance = Math.max(distanceTo(box, view.eye), 1e-3);
-    const cellPixels = (footprint.spacing * view.pixelsPerRadian) / distance;
-    if (id.level === 0 || cellPixels <= MAX_CELL_PIXELS) {
+    const fineEnoughFrom = footprint.spacing * fullDetailDistance(view.pixelsPerRadian);
+    if (id.level === 0 || distance >= fineEnoughFrom) {
       draw.push(id);
       return;
     }
