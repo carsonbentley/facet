@@ -82,7 +82,7 @@ All fifteen surveys in the [source list](terrain-sources.md) were read. Each 1 m
 | UT_Wasatch_L3_2013 | Nov to Dec 2013 | 198 | 3.4% |
 | UT_Area1WasatchFault_2013 | Oct to Nov 2013 | 161 | 2.7% |
 
-These agree with what the source survey predicted from one sample every 40 m, to within a square kilometer or two per survey.
+These agree with what the source survey predicted from one sample every 40 m, to within a square kilometer or two per survey. The Flown column is each project's whole range. Over the box, the 2020 statewide survey flew from May 29 to July 23 ([flight dates](terrain-flight-dates.md)).
 
 ## Three things the full build found
 
@@ -162,12 +162,21 @@ The test is the one the [mosaic stage](terrain-mosaic.md#snow) used at Alta: whe
 - **The 2020 survey sits about 22 cm above the 2023 Salt Lake County survey at every elevation.** A constant offset is most likely a difference in how the two were tied to the vertical datum. It is not something lying on the ground. It is the largest such offset in the box, and it is the 22 cm seam in the table above.
 - **Against the August 2018 survey the two agree to 2 cm**, from 1,750 m to 3,500 m.
 
-**What this does not prove.** The 2020 survey overlaps other surveys on 44 square kilometers, 2% of what it supplies, and nearly all of that is along its edges. Above 2,750 m the overlap is 3 square kilometers out of 68, nearly all of it near Alta and Brighton. The high ground it supplies alone, such as the Park City ridgeline, the north side of Big Cottonwood Canyon and the peaks above Ogden, has no second survey to test against. The answer there needs the flight date of each strip, which USGS publishes with the point clouds. That check is issue #69.
+**What this could not test.** The 2020 survey overlaps other surveys on 44 square kilometers, 2% of what it supplies, and nearly all of that is along its edges. Above 2,750 m the overlap is 3 square kilometers out of 68, nearly all of it near Alta and Brighton. The high ground it supplies alone has no second survey to test against.
+
+**The flight dates answer it: the high ground is bare, and 8 square kilometers further north are not.** The [flight dates page](terrain-flight-dates.md) dates every swath of the survey from the contractor's records and checks each flight day against satellite scenes and snow stations. In short:
+
+- **Nothing in the box was flown before May 29.** The April start belongs to other parts of the project. The box was flown on twelve days: May 29 to June 5, June 12 to 14 and July 19 to 23, 2020.
+- **Of the 68 square kilometers above 2,750 m, 57 were first flown on July 19 and 20**, and so was everything above 3,000 m. That covers the north side of Big Cottonwood Canyon and the Park City ridgeline. They were bare, apart from at most a few remnant patches.
+- **About 8 square kilometers were flown over the last of the snow** in the first week (between 3 and 9, depending on the satellite scene). They are north and east faces at 2,500 to 2,850 m on the crest from the Sessions Mountains to Willard Peak, with 0.85 of them on Mount Ogden above Snowbasin. No other resort is touched.
+- **Where it could be measured, the snow was thin with drifts.** On two slopes flown on June 3 and again in July, the June surface stood 9 and 24 cm above the July ground at the median, more than 0.5 m above it on a fifth to a third of each slope, and more than 2 m on 1 to 3%.
+
+The overlap test above missed this because none of that ground overlaps another survey. What to do with those 8 square kilometers is issue #71.
 
 ## What is not done here
 
 - **Publishing.** The tiles are on the build machine. Putting them on Cloudflare R2 and pointing the client at them is issue #48.
-- **Flight dates for the 2020 survey's high ground**, as above (issue #69).
+- **The 8 square kilometers flown over late snow** are found and mapped ([flight dates](terrain-flight-dates.md)) and left as they are. No other survey covers them. Marking or correcting them is issue #71.
 - **Filling the gap.** One rectangle of valley floor near Draper has no data. It is far from any ski terrain. The choices are to leave it, or to fill it from the national 10 m model and say so in the manifest.
 - **The 22 cm offset** between the 2020 statewide and 2023 Salt Lake County surveys is measured and left alone. ADR 005 says seams are smoothed only if they show. Whether this one shows in shaded relief has to be looked at on the real page once the tiles are published.
 
