@@ -46,7 +46,7 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 
 **Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
 
-**Group 1, the tile.** One 32-byte buffer and two textures per tile, written once when the tile is uploaded.
+**Group 1, the tile.** One 40-byte buffer and two textures per tile, written once when the tile is uploaded.
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
@@ -55,8 +55,10 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 12 | `size` | `u32` | Samples along each side |
 | 16 | `height_range` | `vec2f` | The heights that get the lowest and highest ground color. The same for every tile of a pyramid |
 | 24 | `skirt` | `f32` | Meters of skirt hung below the tile's edges where its own samples are drawn, 0 for none |
+| 28 | `base` | `f32` | The height of a stored 0, in meters |
+| 32 | `step` | `f32` | Meters per stored unit. The last 4 bytes of the 40 are padding |
 
-The first texture is the heightmap itself: `r32float`, one height in meters per sample, read with `textureLoad` so no sampler or filtering is involved. A sample with no data holds −100,000, which the shader reads as missing.
+The first texture is the heightmap itself: `r16uint`, the 16-bit number the tile's file holds for each sample ([ADR 010](../../adr/010-tile-addressing-and-encoding.md)), read with `textureLoad` so no sampler or filtering is involved. The shader turns one into meters as `base + stored × step`. A stored 65,535 means no data, which the shader reads as missing.
 
 The second is the tile's normals: `rg8snorm`, the east and north parts of the unit normal at each sample, for each level of detail the tile can be drawn at. A 513-sample tile's is 770 by 520 texels. It is read through the sampler. See [changing level without a pop](streaming.md#changing-level-without-a-pop) for how it is laid out and [ADR 020](../../adr/020-normals-for-lighting.md) for why it exists.
 

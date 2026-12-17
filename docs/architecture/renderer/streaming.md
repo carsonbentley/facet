@@ -16,7 +16,9 @@ The pipeline publishes terrain as a quadtree of tiles ([ADR 010](../../adr/010-t
 
 ## One tile, from bytes to heights
 
-`fht1.ts` decodes a tile in one pass, [in a worker](#off-the-pages-thread): join the low and high bytes of each value, undo the sign fold, and add back the running sums along the row and down the column. A stored 65,535 becomes NaN, "no data here". The test area's coarse tiles are mostly that, because a level 8 tile is 131 km wide and only 4.6 km of it was built.
+`fht1.ts` decodes a tile in one pass, [in a worker](#off-the-pages-thread): join the low and high bytes of each value, undo the sign fold, and add back the running sums along the row and down the column. The 16-bit numbers are kept as they are, with the tile's base and step beside them: a height in meters is `base + stored × step`, and a stored 65,535 means "no data here". The camera's ground lookup and the vertex shader both do that sum when they read a sample, so neither holds the heights as floats. The test area's coarse tiles are mostly that, because a level 8 tile is 131 km wide and only 4.6 km of it was built.
+
+**Ground that never was 16 bits is made so.** The stand-in hills of the render test are worked out as floats. `storeHeights` in `heightmap.ts` rounds such ground to 16 bits over its own range: the base is its lowest height and the step is its range over 65,534, which moves a height by half a step at most, 5 mm for the hills. There is then one kind of heightmap, one texture format and one shader, and the hills test the path real tiles take. A second, float path was the other choice, and it would have been drawn by nothing but tests.
 
 **Compression depends on the host.** ADR 010 stores tiles with brotli and lets the storage host undo it with a `Content-Encoding` header, which page code cannot do. GitHub Pages cannot send that header for a stored file. The copy served with the page is therefore built with the gzip fallback the ADR names (`pyramid.py --compression gzip`, 16.8 MB against 14.9 MB), and the loader undoes gzip itself with the browser's `DecompressionStream`, which works in a worker too. It looks at the first bytes to tell which it was handed, so the same client reads both hosts.
 
@@ -52,12 +54,12 @@ The corner of the page says what is on screen: how many tiles, the range of samp
 
 The page has one thread for input, for choosing tiles and for telling the GPU what to draw. Work done there for a tile that happens to arrive is taken out of a frame.
 
-**Workers do the fetch, the gzip and the decode.** `decode-pool.ts` keeps two workers running `decode-worker.ts`. The page sends a worker a tile's URL. The worker downloads the file, undoes the compression, decodes FHT1, works out the tile's normals (`normals.ts`, about 3 ms) and sends back the heights and the normal texture. The buffers are moved, not copied, so handing over two megabytes costs the page nothing. A tile goes to whichever worker has the fewest under way. One worker would keep up with six downloads. The second is there so that a tile landing while another is being decoded does not wait.
+**Workers do the fetch, the gzip and the decode.** `decode-pool.ts` keeps two workers running `decode-worker.ts`. The page sends a worker a tile's URL. The worker downloads the file, undoes the compression, decodes FHT1, works out the tile's normals (`normals.ts`, about 3 ms) and sends back the 16-bit heights and the normal texture. The buffers are moved, not copied, so handing over 1.3 MB costs the page nothing. A tile goes to whichever worker has the fewest under way. One worker would keep up with six downloads. The second is there so that a tile landing while another is being decoded does not wait.
 
 - **Giving a tile up reaches the worker**, which aborts the download and sends no answer.
 - **If a worker cannot start**, the page loads tiles itself, as it did before, and says so in the console. The tiles the failed worker had are loaded again on the page.
 
-**What is left on the page is the upload**: one texture write of a megabyte for the heights and one of 0.8 MB for the normals, 0.8 ms together. Before the normals it was 0.6 ms. It used to be 3.2 ms, because the renderer first searched every tile for samples with no data. That search cost more than the decode did. The decoder now counts those samples as it goes, and the renderer only has to fill them in for the tiles that have any.
+**What is left on the page is the upload**: one texture write of half a megabyte for the heights and one of 0.8 MB for the normals, 0.7 ms together. It used to be 3.2 ms, because the renderer first searched every tile for samples with no data, to swap them for a height the GPU could take. That search cost more than the decode did. Now the heights go to the GPU as the 16-bit numbers the file holds, 65,535 included, and the page does not touch them at all.
 
 ### The frame-time budget
 
@@ -87,22 +89,22 @@ The first tile of a visit is the one exception. It also builds the index buffer 
 
 Moving the decode alone took 1.9 ms a tile off the page, and left frames as bad as before: up to six tiles land in one frame, and each still cost 4 ms to upload. Both changes together hold the budget.
 
-The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measures 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`).
+The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measured 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`). With heights kept in 16 bits it measures 0.9 ms a tile, 68 ms over the pan and 3.2 ms in the worst frame (`pan-heights16.json`).
 
 **What these numbers are not.** No frame is drawn in this measurement. The test browser has a software GPU that would spend longer on the triangles than on everything above, so the third row of the budget is not checked. The local server answers at once, so no tile was given up on the way. On a real connection a fast pan gives up many. A real GPU, a phone and a real network are still to be measured ([issue 76](https://github.com/carsonbentley/facet/issues/76)). The full results are in `client/bench/results/`.
 
 ## The memory budget
 
-Without a limit the page would keep every tile it ever drew. One flight along the crest of the whole range loads 2,934 tiles, which is 5.8 GB. `stream.ts` therefore counts what it holds and drops tiles to stay inside a written budget (`budget.ts`).
+Without a limit the page would keep every tile it ever drew. One flight along the crest of the whole range loads 2,934 tiles, which is 5.1 GB. `stream.ts` therefore counts what it holds and drops tiles to stay inside a written budget (`budget.ts`).
 
-**What a tile costs.** Every tile is 513 by 513 samples, so every tile costs the same: 1.0 MB for the heights on the CPU, which the camera reads to stay on the ground, 1.0 MB for the same heights in a texture on the GPU, and 0.76 MB for the texture of normals it is lit with. That is 2.77 MB a tile. It was 2.0 MB before the normals. The index buffer all tiles share is 6.0 MB once, and is not counted. (A megabyte in this section is 1,048,576 bytes, as in the page's readout.)
+**What a tile costs.** Every tile is 513 by 513 samples, so every tile costs the same: 0.5 MB for the heights on the CPU, which the camera reads to stay on the ground, 0.5 MB for the same heights in a texture on the GPU, and 0.76 MB for the texture of normals it is lit with. That is 1.77 MB a tile. Both copies of the heights are the 16-bit numbers of the tile's file. While they were 32-bit floats a tile cost 2.77 MB. The index buffer all tiles share is 6.0 MB once, and is not counted. (A megabyte in this section is 1,048,576 bytes, as in the page's readout.)
 
 **The budget.**
 
 | Device | Budget | Tiles | Most tiles one view used |
 | --- | --- | --- | --- |
-| Laptop or desktop | 512 MB | 184 | 176, on a 2880 by 1800 screen |
-| Phone | 256 MB | 92 | 127, on a 1179 by 2556 screen |
+| Laptop or desktop | 512 MB | 289 | 176 (311 MB), on a 2880 by 1800 screen |
+| Phone | 256 MB | 144 | 127 (224 MB), on a 1179 by 2556 screen |
 
 A browser does not tell a page how much memory it may use, so the page sorts the device into one of the two rows: a phone if the browser reports 4 GB of memory or less, or reports nothing and the main pointer is a finger.
 
@@ -118,7 +120,7 @@ The last column is measured, not estimated. The test flies the whole range's man
 
 Selection asks the stream about exactly these tiles and no others, so each question is recorded as a use. Nothing else has to keep track.
 
-**The view comes before the budget.** If one view needs more than the budget, its tiles are all kept and the total stays over until the camera moves on. Dropping a tile the view uses would only fetch it again in the next frame. On the laptop screen the worst view leaves 8 tiles of room. On the phone screen three of the four flights need more than the budget for one view: 352 MB skimming the ground, 349 MB low along the crest and 263 MB over the shoulder. Only looking down fits. The phone was exactly full before the normal texture and is over now. Two things bring it back: keeping heights in 16 bits, which takes a megabyte off every tile ([issue 81](https://github.com/carsonbentley/facet/issues/81)), and the mobile profile in M10, which draws fewer pixels ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
+**The view comes before the budget.** If one view needs more than the budget, its tiles are all kept and the total stays over until the camera moves on. Dropping a tile the view uses would only fetch it again in the next frame. No view measured does. On the laptop screen the worst view leaves 113 tiles of room. On the phone screen it leaves 17: skimming the ground needs 224 MB, low along the crest 223 MB, over the shoulder 168 MB and looking down 80 MB. The test asserts that every flight fits its device's budget. The phone's margin is thin, and the mobile profile in M10, which draws fewer pixels, is what widens it ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
 
 **A dropped tile is an ordinary missing tile.** Its textures and uniform block are destroyed and its heights released. When the camera returns, selection asks for it again and its parent covers the ground until it arrives, exactly as on first load. The browser's own cache usually still has the file.
 
@@ -205,10 +207,10 @@ The camera orbits a target point, and panning slides that point over the ground 
 - Each drawn tile is fine enough for its distance, none is finer than needed, no two overlap, and zooming in brings finer levels down to 1 m.
 - While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
 - Frames of mixed levels match the ray cast in depth and the shading model in color, and missing ground is sky.
-- A tile's counted cost is its heights twice over and its normal texture, and the count equals the tiles the renderer has made and not freed.
+- A tile's counted cost is its 16-bit heights twice over and its normal texture, and the count equals the tiles the renderer has made and not freed.
 - With a budget that three spots of the test area fill exactly, a fourth spot pushes out as many tiles as it brings: only tiles of the spot visited longest ago, finest first. The two spots visited since are drawn again with nothing fetched. Back at the first spot the dropped tiles are fetched again and the picture is the first one, byte for byte.
 - A view that needs more than its budget is still drawn whole and right, and the tiles it leaves behind are dropped in the next frame.
-- Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, never hold more than the device's budget or, where one view needs more than that, more than the view. On the laptop screen no view does. On the phone screen every flight but the one looking down does, which the test records. Each flight is flown both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does.
+- Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, never hold more than the device's budget or, where one view needs more than that, more than the view. No view does, on either screen, and the test fails if one comes to. Each flight is flown both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does.
 - A worker decodes a tile of every level to the bits the test's own decoder reads from the file, and the page fetches nothing while it does. The normal texture it sends along is byte for byte the one the page works out for the same tile.
 - For a small plane the normal texture holds the plane's normal at every sample of every level, at the places the layout says, and zero elsewhere. Samples with no data take their neighbors' normal. With a worker script that does not exist, the same tiles come out of the page's own loader.
 - A tile given up gets no answer from its worker, which goes on to the next. A tile already given up is never sent.
@@ -229,7 +231,6 @@ Each check was made to fail once by breaking the line it guards.
 These remain in M3:
 
 - **Textures only for tiles that are drawn.** The coarse tiles above the drawn ones hold a texture they do not need ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
-- **Heights in 16 bits.** Both copies of a tile's heights are 32-bit floats, though the file holds 16-bit numbers. Keeping them as they are would take a megabyte off every tile ([issue 81](https://github.com/carsonbentley/facet/issues/81)).
 - **Two-sided slopes on a tile's edge.** They are one-sided, which leaves a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.
