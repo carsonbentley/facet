@@ -27,6 +27,14 @@
   "maxHeight": 3393.09,
   "sources": [
     {
+      "project": "UT_Central_QL1_B1_2018, in place of snow",
+      "flown": [
+        "2018-08-10",
+        "2018-08-25"
+      ],
+      "suppliesShare": 0.0001
+    },
+    {
       "project": "NV_USFSR4_D23",
       "flown": [
         "2023-07-26",
@@ -40,18 +48,18 @@
         "2020-04-27",
         "2020-08-04"
       ],
-      "suppliesShare": 0.7136
+      "suppliesShare": 0.7135
     }
   ],
   "license": "Public domain. Courtesy of the U.S. Geological Survey.",
-  "tilesSha256": "7465df0d25b426392407ab4bcf7281b065f939dbedb703be511fb7d2f12c60fe",
+  "tilesSha256": "10c3e53e2a39c87123f165e3d2e0627d8e84a58bcdc28006a1cb6e9ab1bcb974",
   "levels": [
     {
       "level": 0,
       "spacing": 1,
       "step": 0.02,
       "tileCount": 81,
-      "bytes": 11458502,
+      "bytes": 11458687,
       "tiles": [
         [48, 177],
         [49, 177],
@@ -141,7 +149,7 @@
       "spacing": 2,
       "step": 0.02,
       "tileCount": 25,
-      "bytes": 3894291,
+      "bytes": 3894337,
       "tiles": [
         [24, 88],
         [25, 88],
@@ -175,7 +183,7 @@
       "spacing": 4,
       "step": 0.05,
       "tileCount": 9,
-      "bytes": 979408,
+      "bytes": 979416,
       "tiles": [
         [12, 44],
         [13, 44],
@@ -193,7 +201,7 @@
       "spacing": 8,
       "step": 0.05,
       "tileCount": 4,
-      "bytes": 290949,
+      "bytes": 290950,
       "tiles": [
         [6, 22],
         [7, 22],
@@ -206,7 +214,7 @@
       "spacing": 16,
       "step": 0.05,
       "tileCount": 1,
-      "bytes": 86324,
+      "bytes": 86327,
       "tiles": [
         [3, 11]
       ]
