@@ -80,7 +80,7 @@ flowchart LR
 
 - **Renderer core:** WebGPU device and surface, frame graph, camera, and the unsupported-browser screen.
 - **Terrain streaming:** quadtree level of detail, tile selection by screen-space error, culling, a GPU tile cache, and tile decode in workers.
-- **Layer system:** slope, aspect, elevation, snow, wind, sun, runs and scores are each a plug-in. A layer declares the files it needs, the GPU resources it owns and the shader chunk it contributes.
+- **Layer system:** slope, aspect, elevation, snow, wind, sun, runs and scores are each a plug-in. A layer declares the files it needs, the GPU resources it owns and the shader chunk it contributes. The contract is [ADR 012](../adr/012-layer-plug-in-contract.md): one pipeline put together from the layers when the page starts, so the ground is drawn once however many are on.
 - **Sun and shadow:** sun position for any date and time, shadows over terrain, and the sun-exposure total that the scoring engine also needs.
 - **Picking:** a GPU picking pass that maps a pixel to a run segment or a terrain point.
 - **App shell:** mode switch, layer controls, time slider, run detail panel with the factor breakdown, attribution and disclaimers.
