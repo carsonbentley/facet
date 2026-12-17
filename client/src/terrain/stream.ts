@@ -11,7 +11,7 @@ import { coarsenessAfter, EASE_MS } from "./ease";
 import { heightAt } from "./heightmap";
 import { tileKey, type Pyramid, type TileId, type TileLoader } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
-import { selectTiles, type SelectionView } from "./select";
+import { AHEAD_MARGIN, selectTiles, type SelectionView } from "./select";
 
 /** Tiles fetched at once. Browsers allow about this many connections to one host. */
 const MAX_FETCHES = 6;
@@ -46,8 +46,10 @@ export interface StreamedFrame {
   ids: TileId[];
   /** How many tiles are drawn at each level. Index 0 is the finest. */
   drawnByLevel: number[];
-  /** Tiles this view still waits for. */
+  /** Tiles this view still waits for: the ones it needs now and the ones asked for ahead. */
   waiting: number;
+  /** Of those, the ones just off screen, asked for ahead. Nothing on screen waits for them. */
+  ahead: number;
   /**
    * True while a tile on screen is still being eased in. The same view
    * draws a different picture a moment later, so the page has to draw
@@ -108,6 +110,8 @@ export interface StreamOptions {
   easeMs?: number;
   /** The clock easing goes by, in milliseconds. The page's own when left out. */
   now?: () => number;
+  /** How far beyond the screen's edge tiles are asked for, in place of AHEAD_MARGIN. 0 asks only for tiles on screen. */
+  aheadMargin?: number;
 }
 
 /** A loaded tile, and what the budget needs to know about it. */
@@ -152,6 +156,7 @@ export function createStreamedTerrain(
     longIdleFrames = LONG_IDLE_FRAMES,
     easeMs = EASE_MS,
     now = () => performance.now(),
+    aheadMargin = AHEAD_MARGIN,
   }: StreamOptions = {},
 ): StreamedTerrain {
   const { manifest } = pyramid;
@@ -318,14 +323,20 @@ export function createStreamedTerrain(
     frame(view) {
       frameNumber++;
       // Selection asks only about tiles this view needs: the ones it draws,
-      // the coarser ones it walks through to reach them, and the children
-      // of a tile it is about to replace. Each question is taken as a use.
-      const selection = selectTiles(pyramid, view, (id) => {
-        const held = ready.get(tileKey(id));
-        if (!held) return undefined;
-        held.lastUsed = frameNumber;
-        return [held.tile.heightmap.minHeight, held.tile.heightmap.maxHeight];
-      });
+      // the coarser ones it walks through to reach them, the children of a
+      // tile it is about to replace, and the same just beyond the screen's
+      // edge. Each question is taken as a use.
+      const selection = selectTiles(
+        pyramid,
+        view,
+        (id) => {
+          const held = ready.get(tileKey(id));
+          if (!held) return undefined;
+          held.lastUsed = frameNumber;
+          return [held.tile.heightmap.minHeight, held.tile.heightmap.maxHeight];
+        },
+        aheadMargin,
+      );
       // What is drawn has its textures before memory is counted. A tile
       // that came back on screen gets again what it had lost.
       const time = easeMs > 0 ? now() : 0;
@@ -367,7 +378,10 @@ export function createStreamedTerrain(
       // Each view replaces the waiting list, so tiles the camera has moved
       // away from are not fetched. One already on its way is given up, which
       // frees its place for a tile this view does want.
-      const lacking = selection.fetch.filter((id) => !failed.has(tileKey(id)));
+      // Tiles asked for ahead come after the ones the view needs now.
+      const unfailed = (id: TileId) => !failed.has(tileKey(id));
+      const aheadOf = selection.ahead.filter(unfailed);
+      const lacking = [...selection.fetch.filter(unfailed), ...aheadOf];
       const lackingKeys = new Set(lacking.map(tileKey));
       for (const [key, controller] of fetching) {
         if (lackingKeys.has(key)) continue;
@@ -397,6 +411,7 @@ export function createStreamedTerrain(
         ids: selection.draw,
         drawnByLevel: Array.from(drawnByLevel, (count) => count ?? 0),
         waiting: lacking.length,
+        ahead: aheadOf.length,
         easing,
         memory: {
           tiles: ready.size,

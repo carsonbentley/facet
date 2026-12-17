@@ -7,7 +7,7 @@ const MEBIBYTE = 1024 * 1024;
  * The most tile memory a laptop or desktop page holds: 289 tiles of 513
  * samples a side with their textures, at 1.77 MB each. The most demanding
  * view measured over the whole range, skimming the ground on a 2880 by
- * 1800 screen, needs 235 MB: it uses 176 tiles and draws 116, and a tile
+ * 1800 screen, needs 240 MB: it uses 185 tiles and draws 116, and a tile
  * that is not drawn needs only its heights, 0.5 MB. The rest is ground
  * just left, kept in case the camera turns back.
  */
@@ -17,7 +17,7 @@ export const LAPTOP_TILE_BUDGET = 512 * MEBIBYTE;
  * The most a phone page holds: 144 tiles with their textures. Mobile
  * browsers close a tab that grows too large, and graphics memory is shared
  * with the rest of the phone. The most demanding view on a 1179 by 2556
- * screen needs 165 MB, which leaves room for 51 more tiles. The mobile
+ * screen needs 175 MB, which leaves room for 46 more tiles. The mobile
  * profile will draw fewer pixels and so need fewer tiles (issue 74).
  */
 export const PHONE_TILE_BUDGET = 256 * MEBIBYTE;

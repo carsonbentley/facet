@@ -55,7 +55,7 @@ import {
   type StreamedTerrain,
   type TileMemory,
 } from "../src/terrain/stream";
-import { fullDetailDistance, type SelectionView } from "../src/terrain/select";
+import { fullDetailDistance, offScreenTest, type SelectionView } from "../src/terrain/select";
 import { defaultViewOf } from "../src/terrain/view";
 
 export interface ProbeFrame {
@@ -733,6 +733,8 @@ export interface FlightOptions {
    * finish loading, as if the camera rested there.
    */
   roundsPerStep: number;
+  /** How far beyond the screen's edge tiles are asked for. The app's when left out. */
+  aheadMargin?: number;
 }
 
 export interface FlightLog {
@@ -775,6 +777,7 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       idleFrames: options.idleFrames,
       longIdleFrames: options.longIdleFrames,
       easeMs: 0,
+      aheadMargin: options.aheadMargin,
       load: async (from, id) => {
         fetched++;
         const { west, north, spacing, side } = from.footprint(id);
@@ -1346,6 +1349,8 @@ export interface LateSwapOptions {
    * lets the first view finish loading before anything is counted.
    */
   fromEmpty: boolean;
+  /** How far beyond the screen's edge tiles are asked for. The app's when left out. */
+  aheadMargin?: number;
 }
 
 export interface LateSwapLog {
@@ -1392,6 +1397,7 @@ export async function lateSwaps(name: string, options: LateSwapOptions): Promise
   const due: { at: number; deliver: () => void }[] = [];
   const stream = createStreamedTerrain(pyramid, countingRenderer(), () => {}, {
     easeMs: 0,
+    aheadMargin: options.aheadMargin,
     load: (_, id, signal) => {
       fetched++;
       signal?.addEventListener("abort", () => givenUp++);
@@ -1482,6 +1488,118 @@ export async function lateSwaps(name: string, options: LateSwapOptions): Promise
     if (frame > options.path.length + 6000) throw new Error("The last view never settled");
   }
   return { swaps, frames, putBack, fetched, givenUp };
+}
+
+/**
+ * Tries the app's off-screen test on made-up boxes around made-up cameras.
+ * `wrong` counts boxes it ruled out although a point of theirs is inside
+ * the view, widened by `margin`: that would be a hole in the ground.
+ * `ruledOut` counts the boxes ruled out, and `inView` the ones with a
+ * point in view.
+ */
+export function offScreenTrial(count: number, margin: number, width: number, height: number) {
+  // A small generator with a fixed seed, so every run tries the same boxes.
+  let seed = 12345;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const between = (low: number, high: number) => low + (high - low) * random();
+  let wrong = 0;
+  let ruledOut = 0;
+  let inView = 0;
+  for (let trial = 0; trial < count; trial++) {
+    const camera: OrbitCamera = {
+      ...createOrbitCamera(),
+      target: [between(-2000, 2000), between(-2000, 2000), between(2000, 3200)],
+      distance: 10 ** between(2, 4),
+      azimuth: between(0, 2 * Math.PI),
+      elevation: between(2, 88) * (Math.PI / 180),
+    };
+    const view = selectionViewOf(camera, width, height);
+    const isOff = offScreenTest(view, margin);
+    const matrix = view.viewProjection as unknown as number[];
+    // A tile's box: a square on the map, as high as its ground goes.
+    const side = 2 ** Math.floor(between(8, 14));
+    const reach = 2 * camera.distance + side;
+    const west = camera.target[0] + between(-reach, reach);
+    const south = camera.target[1] + between(-reach, reach);
+    const floor = between(1400, 3000);
+    const box = {
+      low: [west, south, floor] as const,
+      high: [west + side, south + side, floor + between(1, 800)] as const,
+    };
+    let seen = false;
+    const steps = 12;
+    for (let i = 0; i <= steps && !seen; i++) {
+      for (let j = 0; j <= steps && !seen; j++) {
+        for (let k = 0; k <= 2 && !seen; k++) {
+          const x = box.low[0] + (side * i) / steps;
+          const y = box.low[1] + (side * j) / steps;
+          const z = box.low[2] + ((box.high[2] - box.low[2]) * k) / 2;
+          const at = (row: number) =>
+            (matrix[row] as number) * x +
+            (matrix[4 + row] as number) * y +
+            (matrix[8 + row] as number) * z +
+            (matrix[12 + row] as number);
+          const edge = at(3) * (1 + margin);
+          seen = edge > 0 && Math.abs(at(0)) < edge && Math.abs(at(1)) < edge;
+        }
+      }
+    }
+    const off = isOff(box);
+    if (seen) inView++;
+    if (off) ruledOut++;
+    if (seen && off) wrong++;
+  }
+  return { wrong, ruledOut, inView };
+}
+
+export interface FetchOrder {
+  /** Every tile asked for, in the order it was started, with the number of the frame whose list it was started from. */
+  started: { key: string; frame: number }[];
+  /** The tiles on screen once nothing more was on its way. */
+  drawn: string[];
+  /** How many tiles the last frame used. */
+  inUse: number;
+}
+
+/**
+ * Lets one view load from nothing through the app's stream, with tiles
+ * asked for `aheadMargin` beyond the screen's edge (the app's own margin
+ * when left out), and notes the order the tiles were started in. Nothing
+ * is drawn.
+ */
+export async function fetchOrder(
+  name: string,
+  overrides: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+  aheadMargin?: number | null,
+): Promise<FetchOrder> {
+  const pyramid = await getPyramid(name);
+  const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+  const view = selectionViewOf(camera, width, height);
+  const started: FetchOrder["started"] = [];
+  let frame = 0;
+  const stream = createStreamedTerrain(pyramid, countingRenderer(), () => {}, {
+    easeMs: 0,
+    // Left out, it reaches here as null.
+    aheadMargin: aheadMargin ?? undefined,
+    load: (from, id) => {
+      started.push({ key: tileKey(id), frame });
+      return loadPyramidTile(from, id);
+    },
+  });
+  // A tile started while the stream waits is from the list of the frame before.
+  let picked = stream.frame(view);
+  while (picked.waiting > 0) {
+    if (frame > 60) throw new Error("The view kept asking for tiles and never settled");
+    await stream.idle();
+    frame++;
+    picked = stream.frame(view);
+  }
+  return { started, drawn: picked.ids.map(tileKey), inUse: picked.memory.inUse };
 }
 
 // The camera.

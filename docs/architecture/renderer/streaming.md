@@ -33,12 +33,13 @@ cell pixels = spacing × (drawing height / (2 × tan(fovY / 2))) / distance
 If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is drawn. If not, its four children are considered in its place. Ground near the camera ends up drawn from fine tiles and distant ground from coarse ones, and the triangle count follows the screen, not the size of the range.
 
 - **Distance** is from the camera to the nearest point of the tile's box: its footprint on the map, from its lowest to its highest ground. A loaded tile knows its own height range. A child that is not loaded yet borrows its parent's.
-- **Off-screen tiles are skipped.** A tile whose box is wholly beyond one edge of the view, or behind the camera, is neither drawn nor fetched.
+- **Off-screen tiles are not drawn.** A tile whose box is wholly beyond one edge of the view, or behind the camera, is off screen. So is one that the whole view lies to one side of along some other direction, which is what rules out a large tile past a corner of the screen: its corners are beyond different edges, and the edges alone cannot tell. And so is a tile none of whose children is on screen, since all its ground lies in them.
+- **Tiles just off screen are asked for, and not drawn.** See [asked for ahead](#asked-for-ahead).
 - **A tile the manifest does not list is never asked for.**
 
 ## Streaming
 
-`stream.ts` asks for the tiles a view lacks, six at a time, and keeps what it has loaded inside a [memory budget](#the-memory-budget). The fetching and decoding happen [off the page's thread](#off-the-pages-thread).
+`stream.ts` asks for the tiles a view lacks and the ones just beyond its edges, six at a time, and keeps what it has loaded inside a [memory budget](#the-memory-budget). The fetching and decoding happen [off the page's thread](#off-the-pages-thread).
 
 **A tile is replaced by its children only when every child the view can see is loaded.** Until then the tile itself stays on screen. This one rule gives three things:
 
@@ -47,6 +48,46 @@ If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is dra
 - **Failure is soft.** A tile that fails to load is not asked for again, and its parent stays in its place. The page shows slightly coarser ground there instead of an error.
 
 Each frame replaces the list of tiles waiting to be fetched, so tiles the camera has already moved away from are dropped before they cost a download. **A tile already on its way is given up** the moment a view stops asking for it: its download is aborted and its place goes to a tile the new view wants. Giving a tile up is not a failure, so it is fetched again if the camera comes back. When a tile arrives the page draws one more frame. Nothing else redraws, as before.
+
+## Asked for ahead
+
+A tile used to be asked for only once it was on screen. In a pan that is too late twice over. The tile that scrolls in is not there yet, and because a tile is replaced only by all of its visible children together, its parent went back on screen over the sharp tiles beside it until it arrived. The bench of [a tile that arrives late](#a-tile-that-arrives-late) counted that 20 times in a 4.5 km pan, at any speed and on any connection ([issue 86](https://github.com/carsonbentley/facet/issues/86)).
+
+**Selection now walks a view a quarter wider and higher than the screen** (`AHEAD_MARGIN` in `select.ts`, 0.25: a quarter of the way from the middle of the screen to each edge, added beyond that edge). Ground in that ring is walked exactly as ground on screen is, down to the tiles that would be drawn there, with three differences:
+
+- **Nothing in the ring is drawn.**
+- **Nothing on screen waits for it.** A tile is still replaced as soon as every child on screen is loaded. A child in the ring is asked for and not required.
+- **It is fetched last.** Each frame's list has the tiles the view needs now first and the ring's after them, so a tile ahead never takes a connection from one on screen.
+
+A tile in the ring is in use like any other the view asks about, so the budget does not drop it, and it gets its textures when it arrives. When it scrolls in, it is drawn in that frame.
+
+**Why a quarter.** The pans of the bench again, each with every margin. The number is how many times a coarser tile went back over finer ones in the pan, and in brackets how many finer tiles went on screen late.
+
+| Pan, 400 m from the ground | Tile delay | No margin | 0.1 | 0.15 | 0.25 | 0.35 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 150 m a second | 80 ms | 20 (87) | 0 | 0 | 0 | 0 |
+| | 200 ms | 20 (89) | 0 | 0 | 0 | 0 |
+| | 500 ms | 20 (91) | 1 (10) | 0 (2) | 0 | 0 |
+| 150 m a second, the camera turned 45 degrees | 80 ms | 24 (72) | 0 | 0 | 0 | 0 |
+| | 200 ms | 23 (75) | 0 (3) | 0 (1) | 0 | 0 |
+| | 500 ms | 20 (78) | 15 (51) | 3 (10) | 0 (3) | 0 (1) |
+| 150 m a second, looking along the ground | 80 ms | 6 (21) | 0 | 0 | 0 | 0 |
+| | 200 ms | 6 (19) | 0 | 0 | 0 | 0 |
+| | 500 ms | 5 (17) | 0 (2) | 0 | 0 | 0 |
+| 900 m a second | 80 ms | 20 (91) | 1 (11) | 0 (2) | 0 | 0 |
+| | 200 ms | 13 (75) | 17 (81) | 11 (53) | 0 (10) | 0 (2) |
+| | 500 ms | 6 (34) | 7 (40) | 8 (40) | 11 (47) | 7 (38) |
+
+0.15 is enough for an ordinary pan at 200 ms a tile, which is what the issue asked for. 0.25 also holds at 500 ms a tile and for a pan six times as fast at 200 ms, and costs little more memory. Nothing short of a much wider ring helps the last row: at 900 m a second the ground crosses the whole screen in under a second, and a tile half a second on its way is passed before it lands. Those are eased in, as before.
+
+**The ring also puts the swap on time.** Without it nearly every finer tile of a pan went on screen late, closer than band 1.5 of its own. With it none does in an ordinary pan: its levels change in the ring, before they are seen.
+
+**What it costs.** Memory: 10 to 32 more tiles in use by a view over the whole range, each with its heights only unless it has just arrived, which is 5 to 16 MB. The [budget](#the-memory-budget) numbers below include it. Downloads: flying the length of the range fetches 9% to 20% more tiles than it did, the ones in the ring that the camera never turned to. Time: choosing tiles takes 0.2 ms in the middle frame of the bench's pan, as before, and 1.6 ms in the worst, of a budget of 2 ms.
+
+**Two faults the bench found on the way**, both of which put a coarser tile back although nothing was missing:
+
+- **A tile leaving the screen by a corner.** Its box could not be ruled out, each of its children's could, and so it was drawn itself for a frame, over where they had been. A tile with no child on screen is now off screen.
+- **A large tile past a corner of a turned view.** The 4 km tile beside the one under the camera was taken to be on screen when it was not, its unloaded child was waited for, and the 8 km tile above both went back over the whole screen. The test for off screen now also tries the directions square to a box's edges and the view's corner rays, which together with the view's edges and the box's faces are all a box and a view can be told apart by. Of 20,000 made-up boxes around made-up cameras, 3.4% were neither in view nor ruled out by the edges alone, and 0.5% are now.
 
 The corner of the page says what is on screen: how many tiles, the range of sample spacings, how many tiles are still on their way, and how many tiles and megabytes are held against the budget.
 
@@ -67,8 +108,8 @@ At 60 frames a second a frame has 16.7 ms. This is how M3 splits it on the page'
 
 | Part of a frame | Budget | Worst measured |
 | --- | ---: | ---: |
-| Choosing tiles (`select.ts`, `stream.ts`) | 2 ms | 1.0 ms |
-| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms (3.8 ms as the code is now) |
+| Choosing tiles (`select.ts`, `stream.ts`) | 2 ms | 1.6 ms |
+| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms (5.0 ms as the code is now) |
 | Everything else: draw calls, the browser, the GPU | 8.7 ms | not measured, see below |
 
 The first tile of a visit is the one exception. It also builds the index buffer every tile shares, which takes 12 ms, once, before there is any ground on screen.
@@ -89,7 +130,7 @@ The first tile of a visit is the one exception. It also builds the index buffer 
 
 Moving the decode alone took 1.9 ms a tile off the page, and left frames as bad as before: up to six tiles land in one frame, and each still cost 4 ms to upload. Both changes together hold the budget.
 
-The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measured 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`). With heights kept in 16 bits it measures 0.9 ms a tile, 68 ms over the pan and 3.2 ms in the worst frame (`pan-heights16.json`). With a tile's textures made in the first frame that asks about it, and not when it arrives, it measures 0.9 ms a tile, 67 ms over the pan and 3.8 ms in the worst frame (`pan-textures.json`).
+The normal texture ([ADR 020](../../adr/020-normals-for-lighting.md)) came after this table. With it the same pan measured 1.2 ms a tile on the page, 95 ms over the whole pan and 4.8 ms in the worst frame (`pan-normals.json`). With heights kept in 16 bits it measures 0.9 ms a tile, 68 ms over the pan and 3.2 ms in the worst frame (`pan-heights16.json`). With a tile's textures made in the first frame that asks about it, and not when it arrives, it measures 0.9 ms a tile, 67 ms over the pan and 3.8 ms in the worst frame (`pan-textures.json`). With tiles [asked for ahead](#asked-for-ahead) it measures 0.9 ms a tile, 72 ms over the pan and 5.0 ms in the worst frame, because tiles that used to arrive one after another as each scrolled in now arrive together, and choosing tiles went from 0.8 ms to 1.6 ms in its worst frame (`pan-ahead.json`).
 
 **What these numbers are not.** No frame is drawn in this measurement. The test browser has a software GPU that would spend longer on the triangles than on everything above, so the third row of the budget is not checked. The local server answers at once, so no tile was given up on the way. On a real connection a fast pan gives up many. A real GPU, a phone and a real network are still to be measured ([issue 76](https://github.com/carsonbentley/facet/issues/76)). The full results are in `client/bench/results/`.
 
@@ -103,14 +144,14 @@ Without a limit the page would keep every tile it ever drew. One flight along th
 
 | Device | Budget | Tiles with textures | Most one view needed |
 | --- | --- | --- | --- |
-| Laptop or desktop | 512 MB | 289 | 235 MB: 176 tiles, 116 of them drawn, on a 2880 by 1800 screen |
-| Phone | 256 MB | 144 | 165 MB: 126 tiles, 80 of them drawn, on a 1179 by 2556 screen |
+| Laptop or desktop | 512 MB | 289 | 240 MB: 185 tiles, 116 of them drawn, on a 2880 by 1800 screen |
+| Phone | 256 MB | 144 | 175 MB: 146 tiles, 80 of them drawn, on a 1179 by 2556 screen |
 
 A browser does not tell a page how much memory it may use, so the page sorts the device into one of the two rows: a phone if the browser reports 4 GB of memory or less, or reports nothing and the main pointer is a finger.
 
-The last column is measured, not estimated. The test flies the whole range's manifest through the real selection code at both screen sizes, four ways: low along the crest, skimming the ground, over the shoulder and looking down. The low views need the most, because they see fine tiles in front and every coarser level behind them out to the horizon. Looking down needs 68 tiles on the laptop screen, 85 MB. What a view needs is the textures of the tiles it draws and the heights of every tile it uses.
+The last column is measured, not estimated. The test flies the whole range's manifest through the real selection code at both screen sizes, four ways: low along the crest, skimming the ground, over the shoulder and looking down. The low views need the most, because they see fine tiles in front and every coarser level behind them out to the horizon. Looking down needs 77 tiles on the laptop screen, 89 MB. What a view needs is the textures of the tiles it draws and the heights of every tile it uses, which since [issue 86](https://github.com/carsonbentley/facet/issues/86) includes the tiles [asked for ahead](#asked-for-ahead), just off screen. Those are 15 of the laptop's 185 tiles and 20 of the phone's 146, and 8 MB and 10 MB of the totals.
 
-**Textures only for what is drawn.** About a third of the tiles a view uses are not on screen. They are the coarser tiles above the drawn ones. Selection walks through them for their height range, and they go back on screen when the camera pulls away or turns toward ground that is not loaded yet. They do not need textures until then:
+**Textures only for what is drawn.** From a third to over half of the tiles a view uses are not on screen. Most are the coarser tiles above the drawn ones, and the rest the ring of tiles asked for ahead. Selection walks through them for their height range, and they go back on screen when the camera pulls away or turns toward ground that is not loaded yet. They do not need textures until then:
 
 - **A tile gets its textures in the first frame that asks about it after it arrives**, not when it arrives. A tile the camera has left by then is never uploaded.
 - **After 30 frames off screen a tile loses its heightmap texture.** That texture is a copy of the heights the tile keeps anyway, so one texture write brings it back, a fraction of a millisecond.
@@ -119,7 +160,7 @@ The last column is measured, not estimated. The test flies the whole range's man
 
 Frames are counted, not seconds, because the page draws only when something changes. While the camera moves, the tiles just above the drawn ones go on and off screen every few frames, and keep everything. The tiles that lose their normals are the coarse ones far above what is drawn, which come back rarely. Flying the four test flights in 10 m steps for 2,000 frames, normals were worked out again 18 times at most in a flight, never twice in one frame, and not once in the two low flights. That count was taken once by hand and is not in the tests.
 
-With textures on every tile, as it was, the worst laptop view held 311 MB and the worst phone view 224 MB. They now need 235 MB and 165 MB, a quarter less.
+With textures on every tile the worst laptop view would hold 327 MB and the worst phone view 258 MB, which is more than the phone's budget. They need 240 MB and 175 MB, a quarter to a third less.
 
 **What is dropped.** Once a frame, if the total is over the budget, tiles are dropped until it is not: **the tile used longest ago goes first**. Of tiles last used in the same frame, the finest go first, because a view that comes back is whole again as soon as its coarse tiles are there.
 
@@ -127,11 +168,12 @@ With textures on every tile, as it was, the worst laptop view held 311 MB and th
 
 - the tiles drawn,
 - the coarser tiles above them, which selection walks through to reach them and which go back on screen the moment the camera pulls away,
-- tiles that have arrived and wait for the rest of their four before they can replace their parent.
+- tiles that have arrived and wait for the rest of their four before they can replace their parent,
+- the tiles just off screen that were asked for ahead.
 
 Selection asks the stream about exactly these tiles and no others, so each question is recorded as a use. Nothing else has to keep track.
 
-**The view comes before the budget.** A tile the latest frame used is never dropped, because dropping it would only fetch it again in the next frame. If the tiles of one view alone pass the budget, the ones that are not on screen lose their textures at once, without waiting for 30 or 600 frames. If that is still not enough, the total stays over until the camera moves on. No view measured comes to that. On the laptop screen the worst view leaves room for 156 more tiles with textures. On the phone screen it leaves room for 51: low along the crest needs 165 MB, skimming the ground 162 MB, over the shoulder 116 MB and looking down 49 MB. The test asserts that every flight fits its device's budget, and that a flight given a budget of 256 MB on the laptop screen, less than its views held with textures on every tile, stays inside it. The mobile profile in M10, which draws fewer pixels, widens the phone's margin further ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
+**The view comes before the budget.** A tile the latest frame used is never dropped, because dropping it would only fetch it again in the next frame. If the tiles of one view alone pass the budget, the ones that are not on screen lose their textures at once, without waiting for 30 or 600 frames. If that is still not enough, the total stays over until the camera moves on. No view measured comes to that. On the laptop screen the worst view leaves room for 154 more tiles with textures. On the phone screen it leaves room for 46: low along the crest needs 175 MB, skimming the ground 172 MB, over the shoulder 126 MB and looking down 55 MB. The test asserts that every flight fits its device's budget, and that a flight given a budget of 256 MB on the laptop screen, less than its views held with textures on every tile, stays inside it. The mobile profile in M10, which draws fewer pixels, widens the phone's margin further ([issue 74](https://github.com/carsonbentley/facet/issues/74)).
 
 **A dropped tile is an ordinary missing tile.** Whatever it has on the GPU is destroyed and its heights released. When the camera returns, selection asks for it again and its parent covers the ground until it arrives, exactly as on first load. The browser's own cache usually still has the file.
 
@@ -204,10 +246,12 @@ Finer tiles that go on screen with the camera already closer than band 1.5 of th
 | Camera | 80 ms a tile | 200 ms a tile | 500 ms a tile |
 | --- | ---: | ---: | ---: |
 | The page opens, camera at rest | 8 of 14 late | 8 of 14 | 8 of 14 |
-| Zoom in from 6 km to 300 m, the distance halving each second | 0 of 44 | 2 of 40 | 14 of 25 |
-| The same zoom four times as fast | 12 of 33 | 16 of 16 | 10 of 10 |
-| Pan at 150 m a second, 400 m from the ground | 76 of 80 | 78 of 83 | 81 of 86 |
-| Pan at 900 m a second | 82 of 87 | 71 of 73 | 34 of 34 |
+| Zoom in from 6 km to 300 m, the distance halving each second | 0 of 43 | 2 of 39 | 12 of 24 |
+| The same zoom four times as fast | 12 of 33 | 16 of 16 | 9 of 9 |
+| Pan at 150 m a second, 400 m from the ground | none swapped in view | none | none |
+| Pan at 900 m a second | none | 10 of 11 | 47 of 47 |
+
+The pans are as they are now, with tiles [asked for ahead](#asked-for-ahead). Before that, when a tile was asked for only once it was on screen, the slow pan was late for 76 of 80 tiles at 80 ms and the fast one for 82 of 87, and that is the table ADR 021 was decided on.
 
 The delay is the one thing assumed. Twenty-four 1 m tiles fetched from GitHub Pages over one open connection took 20 to 170 ms each, 70 ms in the middle, from a data center. That is the 80 ms column with the decode. 200 ms and 500 ms stand for a home connection and a phone, and are guesses. The clock in the bench is counted, not real, so the table is the same on every run. The full results are in `client/bench/results/late-swaps.json`.
 
@@ -215,9 +259,9 @@ Three things follow:
 
 - **An ordinary zoom on a good connection is on time**, as ADR 011 expected: the morphing half of a band is a quarter of the distance wide, and a tile takes less time than that to arrive.
 - **Opening the page is always late**, whatever the connection. The camera is at rest where it means to be, and every level but the coarsest arrives after it.
-- **A pan is late nearly every time, and not because of the network.** A tile is asked for only once it is on screen, and ground that scrolls in at the edge of a close view is already nearer than band 1.5. Worse, the unloaded tile puts its parent back on screen over the three tiles beside it, 20 times in that pan at any speed and delay. Asking for tiles a little before they are on screen is the cure for that, and is [issue 86](https://github.com/carsonbentley/facet/issues/86).
+- **A pan was late nearly every time, and not because of the network.** A tile was asked for only once it was on screen, and ground that scrolls in at the edge of a close view is already nearer than band 1.5. Worse, the unloaded tile put its parent back on screen over the three tiles beside it, 20 times in that pan at any speed and delay. Asking for tiles a little before they are on screen cured both for an ordinary pan. A fast pan on a slow connection is still late.
 
-So late tiles are common, and fetching earlier cannot help the page opening or a fast zoom. They are eased in.
+So late tiles are common, and fetching earlier cannot help the page opening, a fast zoom or a pan faster than its tiles. They are eased in.
 
 **The rule.** Each tile on screen has a number, its **coarseness**: the least number of levels coarser than its own samples it is drawn, however near the camera is. Distance still decides wherever it calls for more than that. At 0, which is where every tile ends up, distance alone decides and the picture is the one described above.
 
@@ -246,7 +290,7 @@ The first two are inside the threshold of an ordinary change of level, 0.2%. The
 
 **What easing does not do.**
 
-- **It does not ease a tile going coarse.** When a coarser tile is put back over finer ones the camera is still close to, as in the pan above, the ground goes coarse in one frame. Only the way back is eased. That is issue 86.
+- **It does not ease a tile going coarse.** When a coarser tile is put back over finer ones the camera is still close to, the ground goes coarse in one frame. Only the way back is eased. Since tiles are asked for ahead that happens only where a pan outruns its tiles: 11 times in the bench's pan at 900 m a second with half a second a tile, and not at all at 200 ms.
 - **It has not been seen.** The test browser cannot show the page ([issue 76](https://github.com/carsonbentley/facet/issues/76)), so whether a quarter second looks right on a real screen is still to be judged by eye.
 
 ## Moving across the terrain
@@ -289,6 +333,9 @@ The camera orbits a target point, and panning slides that point over the ground 
 - Tiles let in two levels late, with the camera at rest, are held as many levels up as the tile they replaced was above them, and the frame they arrive in differs from the frame before by less than the threshold of a change of level, or twice it from steeply above. Drawn at once the same frames differ by seven times the threshold or more. Half an ease later every tile is where the test's own copy of the curve puts it, and once the ease is over the frame is the one a stream that never eased draws, bit for bit.
 - A tile held coarser is drawn in that shape: the depth buffer matches a ray cast of the tiles morphed by the test's copy of the rule with the same number, and is at least three times farther from the ground the view comes to rest on. The app's curve matches the test's copy, never rises, never steps by more than a tenth of a level in 25 ms at its even pace, and ends after one ease from one level up and after 3.1 from eight.
 - A coarser tile put back over finer ones in the same instant takes what they had left beyond its own level, and the first tile of a visit starts at 0.
+- A view asks for the tiles just off screen as well: the same tiles are drawn as without them, none of the extra ones is drawn, each is in use, and among the tiles started from one frame's list the ones the view needs come first. Fetched in the other order, the test fails.
+- A 4.5 km pan at 150 m a second, with every tile 80 ms and then 200 ms on its way, puts no coarser tile back over finer ones, brings no finer tile on screen late and gives no tile up. It is flown three ways: looking north, turned 45 degrees and looking along the ground. The same pan with tiles asked for only once on screen puts a coarser tile back ten times or more. The turned pan fails without the wider test for off screen, and the low one fails if a tile with no child on screen is drawn.
+- Of 20,000 made-up boxes around made-up cameras, none that is taken to be off screen has a point in view, with and without the margin, and fewer than 1% are neither. With the corner rays pointing the wrong way nearly every box in view is ruled out, so the check is known to see a hole.
 
 `client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
 
@@ -298,7 +345,6 @@ Each check was made to fail once by breaking the line it guards.
 
 These remain in M3:
 
-- **Tiles asked for before they are on screen.** A pan puts a coarser tile back over sharp ground each time a new tile scrolls in ([issue 86](https://github.com/carsonbentley/facet/issues/86)). See [a tile that arrives late](#a-tile-that-arrives-late).
 - **Two-sided slopes on a tile's edge.** They are one-sided, which leaves a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.
