@@ -1,0 +1,355 @@
+{
+  "description": "The flight days of UT_StatewideNCentral_2020_A20 checked against its point clouds, and the early flights compared with the July flights where both measured the same ground. Written by pipeline/sources/swath_check.py.",
+  "tiles": [
+    {
+      "tile": "12TVL2661",
+      "west": 426000,
+      "south": 4561000,
+      "points": 17840952,
+      "swaths": [
+        {
+          "swath": 2129,
+          "day": "2020-06-01",
+          "points": 2109724,
+          "groundPoints": 1228679,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2130,
+          "day": "2020-06-01",
+          "points": 6646780,
+          "groundPoints": 4156182,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2131,
+          "day": "2020-05-31",
+          "points": 6449705,
+          "groundPoints": 4346639,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2132,
+          "day": "2020-05-31",
+          "points": 2634743,
+          "groundPoints": 1657281,
+          "agreesWithRecord": true
+        }
+      ],
+      "daysInPoints": [
+        "2020-05-31",
+        "2020-06-01"
+      ],
+      "daysFromOutlines": [
+        "2020-05-31",
+        "2020-06-01"
+      ],
+      "allSwathsAgree": true,
+      "outlinesMissNoDay": true
+    },
+    {
+      "tile": "12TVL3802",
+      "west": 438000,
+      "south": 4502000,
+      "points": 51611305,
+      "swaths": [
+        {
+          "swath": 2069,
+          "day": "2020-06-03",
+          "points": 7241857,
+          "groundPoints": 2299744,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2070,
+          "day": "2020-06-03",
+          "points": 10424598,
+          "groundPoints": 3387118,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2071,
+          "day": "2020-06-03",
+          "points": 2715808,
+          "groundPoints": 899447,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12084,
+          "day": "2020-07-20",
+          "points": 1530963,
+          "groundPoints": 592552,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12085,
+          "day": "2020-07-20",
+          "points": 9944773,
+          "groundPoints": 2876085,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12086,
+          "day": "2020-07-20",
+          "points": 13571832,
+          "groundPoints": 3487416,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12087,
+          "day": "2020-07-20",
+          "points": 6181465,
+          "groundPoints": 1314049,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12088,
+          "day": "2020-07-20",
+          "points": 9,
+          "groundPoints": 0,
+          "agreesWithRecord": true
+        }
+      ],
+      "daysInPoints": [
+        "2020-06-03",
+        "2020-07-20"
+      ],
+      "daysFromOutlines": [
+        "2020-06-03",
+        "2020-07-20"
+      ],
+      "allSwathsAgree": true,
+      "outlinesMissNoDay": true,
+      "twice": [
+        {
+          "earlyDay": "2020-06-03",
+          "julyDays": [
+            "2020-07-20"
+          ],
+          "earlyMinusJulyMeters": {
+            "snowOnJune1": {
+              "squareKm": 0.0226,
+              "median": 0.24,
+              "quartiles": [
+                -0.06,
+                0.65
+              ],
+              "from5to95": [
+                -0.33,
+                1.52
+              ],
+              "higherByHalfMeter": 0.328,
+              "higherBy1Meter": 0.129,
+              "higherBy2Meters": 0.025,
+              "highest1Percent": 2.81
+            },
+            "bareOnJune1": {
+              "squareKm": 0.6057,
+              "median": -0.02,
+              "quartiles": [
+                -0.12,
+                0.1
+              ],
+              "from5to95": [
+                -0.34,
+                0.45
+              ],
+              "higherByHalfMeter": 0.04,
+              "higherBy1Meter": 0.008,
+              "higherBy2Meters": 0.001,
+              "highest1Percent": 0.93
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tile": "12TVL4203",
+      "west": 442000,
+      "south": 4503000,
+      "points": 52410665,
+      "swaths": [
+        {
+          "swath": 2062,
+          "day": "2020-06-14",
+          "points": 4881155,
+          "groundPoints": 1598053,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2063,
+          "day": "2020-06-03",
+          "points": 15137864,
+          "groundPoints": 5777439,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2064,
+          "day": "2020-06-03",
+          "points": 6030824,
+          "groundPoints": 2144763,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12076,
+          "day": "2020-07-19",
+          "points": 9,
+          "groundPoints": 0,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12077,
+          "day": "2020-07-19",
+          "points": 6434666,
+          "groundPoints": 1752546,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12078,
+          "day": "2020-07-19",
+          "points": 12294846,
+          "groundPoints": 3442870,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 12079,
+          "day": "2020-07-19",
+          "points": 7631301,
+          "groundPoints": 2165946,
+          "agreesWithRecord": true
+        }
+      ],
+      "daysInPoints": [
+        "2020-06-03",
+        "2020-06-14",
+        "2020-07-19"
+      ],
+      "daysFromOutlines": [
+        "2020-06-03",
+        "2020-06-14",
+        "2020-07-19"
+      ],
+      "allSwathsAgree": true,
+      "outlinesMissNoDay": true,
+      "twice": [
+        {
+          "earlyDay": "2020-06-03",
+          "julyDays": [
+            "2020-07-19"
+          ],
+          "earlyMinusJulyMeters": {
+            "snowOnJune1": {
+              "squareKm": 0.0566,
+              "median": 0.09,
+              "quartiles": [
+                -0.09,
+                0.44
+              ],
+              "from5to95": [
+                -0.32,
+                1.27
+              ],
+              "higherByHalfMeter": 0.22,
+              "higherBy1Meter": 0.083,
+              "higherBy2Meters": 0.011,
+              "highest1Percent": 2.03
+            },
+            "bareOnJune1": {
+              "squareKm": 0.6141,
+              "median": -0.03,
+              "quartiles": [
+                -0.14,
+                0.09
+              ],
+              "from5to95": [
+                -0.37,
+                0.37
+              ],
+              "higherByHalfMeter": 0.028,
+              "higherBy1Meter": 0.005,
+              "higherBy2Meters": 0.0,
+              "highest1Percent": 0.79
+            }
+          }
+        },
+        {
+          "earlyDay": "2020-06-14",
+          "julyDays": [
+            "2020-07-19"
+          ],
+          "earlyMinusJulyMeters": {
+            "snowOnJune1": {
+              "squareKm": 0.015,
+              "median": 0.0,
+              "quartiles": [
+                -0.15,
+                0.12
+              ],
+              "from5to95": [
+                -0.42,
+                0.65
+              ],
+              "higherByHalfMeter": 0.082,
+              "higherBy1Meter": 0.013,
+              "higherBy2Meters": 0.0,
+              "highest1Percent": 1.03
+            },
+            "bareOnJune1": {
+              "squareKm": 0.2109,
+              "median": -0.02,
+              "quartiles": [
+                -0.13,
+                0.07
+              ],
+              "from5to95": [
+                -0.39,
+                0.26
+              ],
+              "higherByHalfMeter": 0.011,
+              "higherBy1Meter": 0.002,
+              "higherBy2Meters": 0.0,
+              "highest1Percent": 0.53
+            }
+          }
+        }
+      ]
+    },
+    {
+      "tile": "12TVL5509",
+      "west": 455000,
+      "south": 4509000,
+      "points": 18514793,
+      "swaths": [
+        {
+          "swath": 2039,
+          "day": "2020-06-12",
+          "points": 4139648,
+          "groundPoints": 2620418,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2040,
+          "day": "2020-06-12",
+          "points": 8959985,
+          "groundPoints": 6467250,
+          "agreesWithRecord": true
+        },
+        {
+          "swath": 2041,
+          "day": "2020-06-12",
+          "points": 5415160,
+          "groundPoints": 3662676,
+          "agreesWithRecord": true
+        }
+      ],
+      "daysInPoints": [
+        "2020-06-12"
+      ],
+      "daysFromOutlines": [
+        "2020-06-12"
+      ],
+      "allSwathsAgree": true,
+      "outlinesMissNoDay": true
+    }
+  ]
+}
