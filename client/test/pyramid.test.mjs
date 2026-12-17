@@ -20,10 +20,13 @@ import {
   castRayAt,
   compareShading,
   correlation,
+  depthErrors,
   MAX_SPREAD,
 } from "./checks.mjs";
 import { decodeTile } from "./fht1.mjs";
+import { heightAt } from "./raycast.mjs";
 import { depthAt, project, rayThrough, writePng } from "./image.mjs";
+import { morphed, shadedSlopeAt } from "./morph.mjs";
 
 const NAME = "alta-dev";
 /** The whole range's manifest. Its 30,308 tiles are not kept in the repo, so flights over it use made-up ground. */
@@ -68,13 +71,18 @@ async function appTile(key) {
   return decoded.get(key);
 }
 
-/** Draws a frame of the pyramid, saves it as a PNG, and returns it with the heightmaps it drew. */
+/**
+ * Draws a frame of the pyramid, saves it as a PNG, and returns it with the
+ * ground it should show: the tiles it drew, each morphed on the CPU for the
+ * frame's camera. `tiles` are the same tiles as they were decoded.
+ */
 async function draw(name, camera, options, [width, height] = [WIDTH, HEIGHT]) {
   const frame = await renderPyramid(harness.page, NAME, camera, width, height, options);
   writePng(frame, `${OUTPUT_DIR}pyramid-${name}.png`);
   assert.deepEqual(frame.errors, [], "WebGPU reported errors");
-  const heightmaps = await Promise.all(frame.drawn.map(appTile));
-  return { frame, heightmaps };
+  const tiles = await Promise.all(frame.drawn.map(appTile));
+  const heightmaps = tiles.map((tile) => morphed(tile, frame.eye, frame.fullDetailDistance));
+  return { frame, heightmaps, tiles };
 }
 
 const levelOf = (key) => Number(key.split("/")[0]);
@@ -445,18 +453,204 @@ test("tiles drawn together are lit and colored as one piece of ground", async ()
   // The three views where the ground fills most of the frame.
   for (const view of VIEWS.slice(2)) {
     const { frame, heightmaps } = await draw(`lit-${view.name}`, view.camera);
+    // The slope each pixel is shaded with, from the CPU's copy of the morph.
     const { errors, drawnBrightness, expectedBrightness } = compareShading(
       frame,
       heightmaps,
       colorRange,
+      (heightmap, point) =>
+        shadedSlopeAt(heightmap.decoded, point, frame.eye, frame.fullDetailDistance),
     );
     assert.ok(errors.length >= 100, `${view.name}: only ${errors.length} pixels were compared`);
     const offs = errors.map((error) => error.off).sort((a, b) => a - b);
     const median = offs[Math.floor(offs.length / 2)];
+    const most = offs[Math.floor(offs.length * 0.95)];
     const together = correlation(drawnBrightness, expectedBrightness);
-    if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, { median, together });
-    assert.ok(median <= 3, `${view.name}: half the pixels are more than ${median} steps off`);
-    assert.ok(together >= 0.95, `${view.name}: brightness follows the model only ${together}`);
+    if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, { median, most, together });
+    assert.ok(median <= 1, `${view.name}: half the pixels are more than ${median} steps off`);
+    assert.ok(most <= 2, `${view.name}: one pixel in twenty is more than ${most} steps off`);
+    assert.ok(together >= 0.999, `${view.name}: brightness follows the model only ${together}`);
+  }
+});
+
+// Changes of level.
+
+const parentOf = (key) => {
+  const [level, column, row] = parse(key);
+  return `${level + 1}/${column >> 1}/${row >> 1}`;
+};
+
+/** A channel of a pixel differs by more than this many of its 255 steps: a change a person can see. */
+const CLEAR_STEPS = 8;
+/**
+ * The written threshold for a level change. Of the frame's pixels, at most
+ * this share may differ clearly between the frame before and the frame
+ * after, and the average pixel may differ by at most MAX_MEAN_STEPS.
+ */
+const MAX_CLEAR_SHARE = 0.002;
+const MAX_MEAN_STEPS = 0.5;
+
+/** How far apart two frames are: the share of clearly different pixels, and the average difference in steps. */
+function frameDifference(a, b) {
+  let clear = 0;
+  let sum = 0;
+  const pixels = a.width * a.height;
+  for (let i = 0; i < pixels * 4; i += 4) {
+    const off = Math.max(
+      Math.abs(a.rgba[i] - b.rgba[i]),
+      Math.abs(a.rgba[i + 1] - b.rgba[i + 1]),
+      Math.abs(a.rgba[i + 2] - b.rgba[i + 2]),
+    );
+    sum += off;
+    if (off > CLEAR_STEPS) clear++;
+  }
+  return { clearShare: clear / pixels, mean: sum / pixels };
+}
+
+// Four ways of coming closer, each from a distance a little beyond a
+// change of level: a tile of 8 m, of 4 m and of 2 m samples gives way to
+// its finer tiles. The second sees the skirt at the edge of the built area
+// against the sky, where a skirt that halved its depth would show.
+const APPROACHES = [
+  { name: "from above", from: 6000, camera: { elevation: 60 * DEGREES } },
+  { name: "low, far", from: 6000, camera: { elevation: 12 * DEGREES, azimuth: 300 * DEGREES } },
+  { name: "low", from: 4200, camera: { elevation: 12 * DEGREES, azimuth: 300 * DEGREES } },
+  { name: "opening", from: 1600, camera: {} },
+];
+
+test("a frame just before a level change and a frame just after it differ by less than the threshold", async () => {
+  const session = "level change";
+  const selected = (camera) =>
+    callProbe(harness.page, "selectPyramid", NAME, camera, ...SEAM_SIZE, { session });
+  const levels = new Set();
+  for (const { name, from, camera } of APPROACHES) {
+    const at = (distance) => ({ ...camera, distance });
+    // Come closer until the tiles change, then close in on the distance
+    // where they do, to a tenth of a millimeter.
+    let far = from;
+    const before = await selected(at(far));
+    const same = async (distance) => (await selected(at(distance))).join() === before.join();
+    let near = far * 0.8;
+    while (await same(near)) {
+      far = near;
+      near *= 0.8;
+      assert.ok(near > 100, `${name}: the tiles never changed`);
+    }
+    while (far - near > 1e-4) {
+      const middle = (far + near) / 2;
+      if (await same(middle)) far = middle;
+      else near = middle;
+    }
+    // The change is one tile giving way to the tiles one level finer.
+    const after = await selected(at(near));
+    const gone = before.filter((key) => !after.includes(key));
+    const came = after.filter((key) => !before.includes(key));
+    assert.equal(gone.length, 1, `${name}: ${gone} gave way to ${came}`);
+    assert.ok(came.length >= 2, `${name}: ${gone} gave way to ${came}`);
+    for (const key of came) assert.equal(parentOf(key), gone[0], `${name}: ${key} is not a child`);
+    levels.add(levelOf(gone[0]));
+
+    const pair = async (label, options) => {
+      const a = await draw(`change-${label}-before`, at(far), options, SEAM_SIZE);
+      const b = await draw(`change-${label}-after`, at(near), options, SEAM_SIZE);
+      assert.deepEqual(a.frame.drawn, before);
+      assert.deepEqual(b.frame.drawn, after);
+      return frameDifference(a.frame, b.frame);
+    };
+    const morphedPair = await pair(`${name}`, { session });
+    // The same two frames with every tile drawn from its own samples, as
+    // the renderer drew them before: the pop this test is about.
+    const plainPair = await pair(`${name}-plain`, { session, morph: false });
+    if (process.env.RENDER_TEST_VERBOSE) console.log(name, gone[0], far, morphedPair, plainPair);
+    assert.ok(
+      morphedPair.clearShare <= MAX_CLEAR_SHARE && morphedPair.mean <= MAX_MEAN_STEPS,
+      `${name}: when ${gone[0]} gives way, ${(morphedPair.clearShare * 100).toFixed(3)}% of the pixels change clearly, ${morphedPair.mean.toFixed(3)} steps on average`,
+    );
+    // The check has to be able to see a pop: without morphing there is one.
+    assert.ok(
+      plainPair.clearShare > 5 * MAX_CLEAR_SHARE,
+      `${name}: without morphing only ${(plainPair.clearShare * 100).toFixed(3)}% of the pixels change`,
+    );
+  }
+  assert.ok(levels.size >= 3, `only levels ${[...levels]} changed`);
+});
+
+test("far ground is drawn in the morphed shape, not as the tiles were decoded", async () => {
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  for (const view of VIEWS.slice(2)) {
+    // Without skirts, so the picture is the heightmaps and nothing else.
+    const { frame, heightmaps, tiles } = await draw(`morphed-${view.name}`, view.camera, {
+      skirtCells: 0,
+    });
+    const moved = heightmaps.reduce(
+      (count, heightmap, i) =>
+        count + heightmap.heights.filter((height, j) => height !== tiles[i].heights[j]).length,
+      0,
+    );
+    const total = tiles.length * manifest.tileSamples ** 2;
+    assert.ok(moved > total / 4, `${view.name}: only ${moved} of ${total} samples are morphed`);
+    // The depth buffer is far closer to a ray cast of the morphed tiles
+    // than to one of the tiles as decoded.
+    const toMorphed = mean(depthErrors(frame, heightmaps));
+    const toDecoded = mean(depthErrors(frame, tiles));
+    if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, { toMorphed, toDecoded, moved });
+    assert.ok(toMorphed < 1.5e-4, `${view.name}: depth is ${toMorphed} off the morphed ground`);
+    assert.ok(
+      toDecoded > 3 * toMorphed,
+      `${view.name}: depth is as close to the decoded tiles (${toDecoded}) as to the morphed ones (${toMorphed})`,
+    );
+  }
+});
+
+test("neighbors of different levels are drawn with the same edge", async () => {
+  for (const view of SEAM_VIEWS) {
+    const { frame, heightmaps, tiles } = await draw(
+      `edges-${view.name}`,
+      view.camera,
+      {},
+      SEAM_SIZE,
+    );
+    // How far a fine tile's edge samples are from the ground its coarser
+    // neighbor draws at the same spot, in cells of the coarser neighbor.
+    const worstGap = (ground) => {
+      let worst = 0;
+      let edges = 0;
+      ground.forEach((fine, i) => {
+        const { size, spacing, west, north, heights } = fine;
+        ground.forEach((coarse, j) => {
+          if (i === j || coarse.spacing <= spacing) return;
+          let shared = 0;
+          for (let k = 0; k < size; k++) {
+            for (const [column, row] of [
+              [k, 0],
+              [k, size - 1],
+              [0, k],
+              [size - 1, k],
+            ]) {
+              const own = heights[row * size + column];
+              const theirs = heightAt(coarse, west + column * spacing, north - row * spacing);
+              if (theirs === null || Number.isNaN(own)) continue;
+              shared++;
+              worst = Math.max(worst, Math.abs(own - theirs) / coarse.spacing);
+            }
+          }
+          // A corner alone is not an edge.
+          if (shared > 1) edges++;
+        });
+      });
+      return { worst, edges };
+    };
+    const drawn = worstGap(heightmaps);
+    const decodedGap = worstGap(tiles);
+    if (process.env.RENDER_TEST_VERBOSE) console.log(view.name, drawn, decodedGap);
+    assert.ok(drawn.edges >= 3, `${view.name}: only ${drawn.edges} edges between levels`);
+    // A cell is at most two pixels wide, so this is a twentieth of a pixel.
+    assert.ok(
+      drawn.worst <= 0.025,
+      `${view.name}: an edge is ${drawn.worst.toFixed(3)} cells from its coarser neighbor`,
+    );
+    // As decoded, the same edges are far apart: that gap is what morphing closes.
+    assert.ok(decodedGap.worst > 0.25, `${view.name}: the decoded edges already agree`);
   }
 });
 

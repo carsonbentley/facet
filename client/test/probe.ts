@@ -46,6 +46,7 @@ import {
   type StreamedTerrain,
   type TileMemory,
 } from "../src/terrain/stream";
+import { fullDetailDistance, type SelectionView } from "../src/terrain/select";
 import { defaultViewOf } from "../src/terrain/view";
 
 export interface ProbeFrame {
@@ -63,6 +64,11 @@ export interface ProbeFrame {
   rgba: string;
   /** The depth buffer as little-endian 32-bit floats, top row first, base64 encoded. */
   depth: string;
+  /**
+   * The distance the ground was morphed by (`fullDetailDistance` in
+   * select.ts), or 0 if every tile was drawn with its own samples.
+   */
+  fullDetailDistance: number;
   /** Every WebGPU error raised while creating the renderer or drawing. */
   errors: string[];
 }
@@ -228,6 +234,8 @@ interface Shot {
   sun: Sun;
   width: number;
   height: number;
+  /** Whether far ground is drawn in the shape of coarser levels, as the app draws a pyramid. */
+  morph?: boolean;
 }
 
 /**
@@ -254,9 +262,15 @@ async function capture(
   const matrix = viewProjection(camera, width / height);
   const towardSun = sunDirection(shot.sun);
   const renderer = await getRenderer(device);
+  const eye = cameraPosition(camera);
+  const detail = shot.morph ? fullDetailDistance(height / (2 * Math.tan(camera.fovY / 2))) : 0;
   renderer.render(
     { color: color.createView(), depth: depth.createView() },
-    { viewProjection: matrix, sunDirection: towardSun },
+    {
+      viewProjection: matrix,
+      sunDirection: towardSun,
+      morph: shot.morph ? { eye, fullDetailDistance: detail } : undefined,
+    },
     await pick(renderer, matrix),
   );
 
@@ -274,8 +288,9 @@ async function capture(
     height,
     viewProjection: Array.from(matrix),
     inverseViewProjection: Array.from(mat4.inverse(matrix)),
-    eye: cameraPosition(camera),
+    eye,
     sunDirection: Array.from(towardSun),
+    fullDetailDistance: detail,
     rgba: toBase64(colorBytes),
     depth: toBase64(depthBytes),
     errors,
@@ -381,6 +396,11 @@ export interface PyramidShotOptions {
   /** The most the session's tiles may take, in bytes. The app's laptop budget when left out. */
   budget?: number;
   sun?: Partial<Sun>;
+  /**
+   * False draws every tile with its own samples as they are. Left out, far
+   * ground is morphed toward the coarser levels, as on the page.
+   */
+  morph?: boolean;
 }
 
 export interface PyramidFrame extends ProbeFrame {
@@ -443,10 +463,71 @@ const streams = new Map<string, WatchedStream>();
 /** The stream the latest pyramid frame was drawn from. */
 let lastStream: StreamedTerrain | undefined;
 
+/** The stream a pyramid's frames with these options are drawn from, made on first use. */
+function watchedStream(
+  name: string,
+  pyramid: Pyramid,
+  renderer: TerrainRenderer,
+  options: PyramidShotOptions,
+): WatchedStream {
+  // Streams are kept between frames, as the page keeps its tiles.
+  const { skirtCells, finestLevel = 0, budget } = options;
+  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${options.session}`;
+  let watched = streams.get(streamKey);
+  if (!watched) {
+    const live = new Set<string>();
+    const fetched: string[] = [];
+    const made = createStreamedTerrain(
+      pyramid,
+      watchTiles(renderer, nameIn(pyramid), live),
+      () => {},
+      {
+        skirtCells,
+        budget,
+        // The app's own loader: the decode workers.
+        load: (from, id, signal) => {
+          fetched.push(tileKey(id));
+          return id.level < finestLevel
+            ? Promise.reject(new Error("dropped by the test"))
+            : loadTileInWorker(from, id, signal);
+        },
+      },
+    );
+    watched = { stream: made, live, fetched };
+    streams.set(streamKey, watched);
+  }
+  return watched;
+}
+
+/**
+ * Has a stream pick the tiles for a view. Tiles are fetched round by round,
+ * as they would be on the page while the camera rests, until the view wants
+ * nothing more or `maxRounds` have passed.
+ */
+async function settle(stream: StreamedTerrain, view: SelectionView, maxRounds = Infinity) {
+  let rounds = 0;
+  let picked = stream.frame(view);
+  while (picked.waiting > 0 && rounds < maxRounds) {
+    await stream.idle();
+    rounds++;
+    if (rounds > 40) throw new Error("The view kept asking for tiles and never settled");
+    picked = stream.frame(view);
+  }
+  return { picked, rounds };
+}
+
+function selectionViewOf(camera: OrbitCamera, width: number, height: number): SelectionView {
+  return {
+    eye: cameraPosition(camera),
+    viewProjection: viewProjection(camera, width / height),
+    pixelsPerRadian: height / (2 * Math.tan(camera.fovY / 2)),
+  };
+}
+
 /**
  * Draws one frame of a pyramid from its opening camera, changed by
- * `overrides`. Tiles are fetched round by round, as they would be on the
- * page while the camera rests, until the view wants nothing more.
+ * `overrides`. Tiles are fetched round by round until the view wants
+ * nothing more.
  */
 export async function renderPyramid(
   name: string,
@@ -457,7 +538,13 @@ export async function renderPyramid(
 ): Promise<PyramidFrame> {
   const pyramid = await getPyramid(name);
   const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
-  const shot = { camera, sun: { ...createDefaultSun(), ...options.sun }, width, height };
+  const shot = {
+    camera,
+    sun: { ...createDefaultSun(), ...options.sun },
+    width,
+    height,
+    morph: options.morph !== false,
+  };
   let drawn: string[] = [];
   let waiting = 0;
   let rounds = 0;
@@ -465,47 +552,13 @@ export async function renderPyramid(
   let memory: TileMemory | undefined;
   let watched: WatchedStream | undefined;
 
-  const frame = await capture(shot, async (renderer, matrix) => {
-    // Streams are kept between frames, as the page keeps its tiles.
-    const { skirtCells, finestLevel = 0, budget } = options;
-    const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${options.session}`;
-    watched = streams.get(streamKey);
-    if (!watched) {
-      const live = new Set<string>();
-      const fetched: string[] = [];
-      const made = createStreamedTerrain(
-        pyramid,
-        watchTiles(renderer, nameIn(pyramid), live),
-        () => {},
-        {
-          skirtCells,
-          budget,
-          // The app's own loader: the decode workers.
-          load: (from, id, signal) => {
-            fetched.push(tileKey(id));
-            return id.level < finestLevel
-              ? Promise.reject(new Error("dropped by the test"))
-              : loadTileInWorker(from, id, signal);
-          },
-        },
-      );
-      watched = { stream: made, live, fetched };
-      streams.set(streamKey, watched);
-    }
+  const frame = await capture(shot, async (renderer) => {
+    watched = watchedStream(name, pyramid, renderer, options);
     const { stream } = watched;
     lastStream = stream;
-    const view = {
-      eye: cameraPosition(camera),
-      viewProjection: matrix,
-      pixelsPerRadian: height / (2 * Math.tan(camera.fovY / 2)),
-    };
-    let picked = stream.frame(view);
-    while (picked.waiting > 0 && rounds < (options.rounds ?? Infinity)) {
-      await stream.idle();
-      rounds++;
-      if (rounds > 40) throw new Error("The view kept asking for tiles and never settled");
-      picked = stream.frame(view);
-    }
+    const settled = await settle(stream, selectionViewOf(camera, width, height), options.rounds);
+    const { picked } = settled;
+    rounds = settled.rounds;
     drawn = picked.ids.map(tileKey);
     waiting = picked.waiting;
     failures = stream.failures();
@@ -523,6 +576,25 @@ export async function renderPyramid(
     live: [...watched.live],
     fetched: [...watched.fetched],
   };
+}
+
+/**
+ * The tiles a frame of `renderPyramid` with the same arguments would draw,
+ * as "level/column/row", without drawing it.
+ */
+export async function selectPyramid(
+  name: string,
+  overrides: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+  options: PyramidShotOptions = {},
+): Promise<string[]> {
+  const pyramid = await getPyramid(name);
+  const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+  const renderer = await getRenderer(await getDevice());
+  const { stream } = watchedStream(name, pyramid, renderer, options);
+  const { picked } = await settle(stream, selectionViewOf(camera, width, height), options.rounds);
+  return picked.ids.map(tileKey);
 }
 
 /** The app's tile budgets, and which of them it picks for a device. */
