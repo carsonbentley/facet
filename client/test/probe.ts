@@ -24,7 +24,13 @@ import {
 } from "../src/terrain/budget";
 import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
 import { decodeTile, unwrapTile } from "../src/terrain/fht1";
-import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
+import {
+  createSyntheticHeightmap,
+  heightAt,
+  heightsInMeters,
+  storeHeights,
+  type Heightmap,
+} from "../src/terrain/heightmap";
 import { bakeNormals, normalLayout } from "../src/terrain/normals";
 import {
   createTerrainRenderer,
@@ -76,8 +82,20 @@ export interface ProbeFrame {
 }
 
 /** The heightmap that was drawn, with the heights base64 encoded. */
-export interface ProbeTerrain extends Omit<Heightmap, "heights"> {
+export interface ProbeTerrain extends Omit<Heightmap, "stored" | "normals"> {
+  /** Heights in meters as little-endian 32-bit floats, NaN for no data, base64 encoded. */
   heights: string;
+  /** Bytes the heightmap's own heights take on the page. */
+  storedBytes: number;
+}
+
+/** A heightmap as a test reads it: its 16-bit heights turned into meters. */
+function forTest({ stored, normals: _normals, ...heightmap }: Heightmap): ProbeTerrain {
+  return {
+    ...heightmap,
+    heights: toBase64(new Uint8Array(heightsInMeters({ stored, ...heightmap }).buffer)),
+    storedBytes: stored.byteLength,
+  };
 }
 
 /**
@@ -180,7 +198,7 @@ function getScene(source: ProbeSource): Promise<Scene> {
 /** The terrain that frames of `source` draw. */
 export async function terrain(source: ProbeSource = SYNTHETIC): Promise<ProbeTerrain> {
   const { heightmap } = await getScene(source);
-  return { ...heightmap, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
+  return forTest(heightmap);
 }
 
 /** What the sun sliders show and hold after both are moved. */
@@ -383,7 +401,7 @@ export async function pyramidTileError(name: string, id: TileId): Promise<string
 /** One tile as the app's loader decodes it, placed in the world. */
 export async function pyramidTile(name: string, id: TileId): Promise<ProbeTerrain> {
   const heightmap = await loadPyramidTile(await getPyramid(name), id);
-  return { ...heightmap, heights: toBase64(new Uint8Array(heightmap.heights.buffer)) };
+  return forTest(heightmap);
 }
 
 export interface PyramidShotOptions {
@@ -717,8 +735,20 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
             maxHeight = Math.max(maxHeight, height);
           }
         }
-        const heights = new Float32Array(tileSamples * tileSamples).fill(minHeight);
-        return { size: tileSamples, spacing, west, north, heights, minHeight, maxHeight };
+        // Flat ground at the lowest of them: every stored value is 0.
+        const stored = new Uint16Array(tileSamples * tileSamples);
+        return {
+          size: tileSamples,
+          spacing,
+          west,
+          north,
+          stored,
+          base: minHeight,
+          step: 0.01,
+          minHeight,
+          maxHeight,
+          missing: 0,
+        };
       },
     },
   );
@@ -823,6 +853,34 @@ function sameBytes(a: Int8Array, b: Int8Array): boolean {
 }
 
 /**
+ * A small heightmap given as plain numbers in meters, with null for a
+ * sample with no data, as the app keeps it in 16 bits: the heights read
+ * back, and the ground height the camera finds at each of `spots`, which
+ * are counted in samples east and south of the north-west one.
+ */
+export function storedHeights(heights: (number | null)[], size: number, spots: [number, number][]) {
+  const heightmap: Heightmap = {
+    size,
+    spacing: 1,
+    west: 0,
+    north: 0,
+    ...storeHeights(Float32Array.from(heights, (height) => height ?? NaN)),
+  };
+  return {
+    step: heightmap.step,
+    base: heightmap.base,
+    minHeight: Number.isFinite(heightmap.minHeight) ? heightmap.minHeight : null,
+    maxHeight: Number.isFinite(heightmap.maxHeight) ? heightmap.maxHeight : null,
+    missing: heightmap.missing,
+    storedBytes: heightmap.stored.byteLength,
+    heights: Array.from(heightsInMeters(heightmap), (height) =>
+      Number.isNaN(height) ? null : height,
+    ),
+    ground: spots.map(([east, south]) => heightAt(heightmap, east, -south) ?? null),
+  };
+}
+
+/**
  * The normal texture the app works out for a small heightmap given as
  * plain numbers, with null for a sample with no data, and how it is laid out.
  */
@@ -847,14 +905,16 @@ export async function workerTiles(name: string, ids: TileId[], workers: number) 
     heightmaps = await Promise.all(ids.map((id) => pool.load(pyramid, id)));
   });
   return {
-    tiles: heightmaps.map(({ normals, ...heightmap }) => ({
-      ...heightmap,
-      heights: toBase64(new Uint8Array(heightmap.heights.buffer)),
+    tiles: heightmaps.map((heightmap) => ({
+      ...forTest(heightmap),
       // The worker's normals against the same tile's worked out here on the page.
-      normalBytes: normals?.byteLength,
+      normalBytes: heightmap.normals?.byteLength,
       normalsAsOnPage:
-        normals !== undefined &&
-        sameBytes(normals, bakeNormals(heightmap.heights, heightmap.size, heightmap.spacing)),
+        heightmap.normals !== undefined &&
+        sameBytes(
+          heightmap.normals,
+          bakeNormals(heightsInMeters(heightmap), heightmap.size, heightmap.spacing),
+        ),
     })),
     pageFetches,
     workers: pool.workers,
@@ -900,7 +960,7 @@ export async function cancelWorkerTile(name: string, id: TileId, next: TileId) {
   return {
     ended,
     refused,
-    nextSamples: after.heights.length,
+    nextSamples: after.stored.length,
     loads: pool.loads,
     cancels: pool.cancels,
     replies: pool.replies,
@@ -922,10 +982,7 @@ export async function brokenWorkerTiles(name: string, ids: TileId[]) {
     for (const id of ids.slice(2)) heightmaps.push(await pool.load(pyramid, id));
   });
   return {
-    tiles: heightmaps.map((heightmap) => ({
-      ...heightmap,
-      heights: toBase64(new Uint8Array(heightmap.heights.buffer)),
-    })),
+    tiles: heightmaps.map(forTest),
     pageFetches,
     workers: pool.workers,
     replies: pool.replies,
@@ -989,15 +1046,18 @@ export async function moveWhileLoading(
         const key = tileKey(id);
         fetched.push(key);
         const { west, north, spacing } = from.footprint(id);
-        const heights = new Float32Array(tileSamples * tileSamples).fill(ground);
+        const stored = new Uint16Array(tileSamples * tileSamples);
         const flat = {
           size: tileSamples,
           spacing,
           west,
           north,
-          heights,
+          stored,
+          base: ground,
+          step: 0.01,
           minHeight: ground,
           maxHeight: ground,
+          missing: 0,
         };
         return new Promise((resolve, reject) => {
           signal?.addEventListener("abort", () => {

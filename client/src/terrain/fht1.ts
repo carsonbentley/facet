@@ -5,17 +5,22 @@
 const HEADER_BYTES = 16;
 const MAGIC = [0x46, 0x48, 0x54, 0x31]; // "FHT1"
 const GZIP_MAGIC = [0x1f, 0x8b];
-/** The stored value that means "no data here". */
+/** The stored value that means "no data here". The same as heightmap.ts's NO_DATA. */
 const NO_DATA = 0xffff;
 
 export interface DecodedTile {
   /** Samples along each side. */
   size: number;
+  /** The height of a stored 0, in meters. */
+  base: number;
   /** Meters per stored unit: the tile's height resolution. */
   step: number;
-  /** Heights in meters, row by row from the north-west corner. NaN where there is no data. */
-  heights: Float32Array;
-  /** Lowest and highest height in the tile. */
+  /**
+   * Heights as whole steps above the base, row by row from the north-west
+   * corner, as the file holds them. 65,535 where there is no data.
+   */
+  stored: Uint16Array;
+  /** Lowest and highest height in the tile, in meters. */
   minHeight: number;
   maxHeight: number;
   /** How many samples have no data. */
@@ -56,13 +61,13 @@ export function decodeTile(bytes: Uint8Array): DecodedTile {
 
   const low = bytes.subarray(HEADER_BYTES, HEADER_BYTES + count);
   const high = bytes.subarray(HEADER_BYTES + count);
-  const heights = new Float32Array(count);
+  const values = new Uint16Array(count);
   // The stored values of the row above. The predictor was
   // value - west - north + northwest, so adding back the running sum of this
   // row's residuals and the finished value above restores each one.
   const above = new Uint16Array(size);
-  let minHeight = Infinity;
-  let maxHeight = -Infinity;
+  let least = NO_DATA;
+  let most = 0;
   let missing = 0;
   for (let row = 0, i = 0; row < size; row++) {
     let alongRow = 0;
@@ -73,19 +78,20 @@ export function decodeTile(bytes: Uint8Array): DecodedTile {
       alongRow = (alongRow + residual) & 0xffff;
       const stored = (alongRow + (above[column] as number)) & 0xffff;
       above[column] = stored;
+      values[i] = stored;
       if (stored === NO_DATA) {
-        heights[i] = NaN;
         missing++;
         continue;
       }
-      heights[i] = base + stored * step;
-      // Read back, so the range is of the 32-bit heights that are kept.
-      const height = heights[i] as number;
-      if (height < minHeight) minHeight = height;
-      if (height > maxHeight) maxHeight = height;
+      if (stored < least) least = stored;
+      if (stored > most) most = stored;
     }
   }
-  return { size, step, heights, minHeight, maxHeight, missing };
+  // Rounded to 32 bits, which is what the GPU works the heights out in.
+  const none = missing === count;
+  const minHeight = none ? Infinity : Math.fround(base + least * step);
+  const maxHeight = none ? -Infinity : Math.fround(base + most * step);
+  return { size, base, step, stored: values, minHeight, maxHeight, missing };
 }
 
 /**

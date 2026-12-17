@@ -734,7 +734,7 @@ const SPOTS = {
   middle: above(1500, -300),
 };
 
-test("a tile costs its heights twice over and its normals once, and the budget follows the device", async () => {
+test("a tile costs its 16-bit heights twice over and its normals once, and the budget follows the device", async () => {
   const { frame } = await draw("budget-cost", SPOTS.west, { session: "cost" });
   const samples = manifest.tileSamples ** 2;
   // The normal texture: the tile's own level, and beside it a column as
@@ -744,8 +744,8 @@ test("a tile costs its heights twice over and its normals once, and the budget f
   for (let side = CELLS / 2; Number.isInteger(side); side /= 2) column += side + 1;
   const normals = (manifest.tileSamples + CELLS / 2 + 1) * column * 2;
   assert.equal(normals, 770 * 520 * 2);
-  // Four bytes a sample on the CPU, four in the texture, the normals and the uniform block.
-  assert.equal(frame.memory.bytes, frame.memory.tiles * (samples * 8 + normals + 32));
+  // Two bytes a sample on the CPU, two in the texture, the normals and the uniform block.
+  assert.equal(frame.memory.bytes, frame.memory.tiles * (samples * 4 + normals + 40));
   assert.equal(frame.memory.tiles, frame.live.length);
 
   const { laptop, phone, picked, text } = await callProbe(harness.page, "budgets", [
@@ -871,8 +871,6 @@ function flightPath(camera, { andBack = false } = {}) {
 test("a flight across the whole range holds no more than the budget, or than one view needs", async () => {
   const budgets = await callProbe(harness.page, "budgets", []);
   const peaks = [];
-  /** Views that need more than the device's budget on their own. */
-  const over = [];
   for (const [device, [width, height]] of Object.entries(SCREENS)) {
     const budget = budgets[device];
     for (const [name, camera] of Object.entries(FLIGHTS)) {
@@ -896,27 +894,24 @@ test("a flight across the whole range holds no more than the budget, or than one
           peak <= Math.max(budget, needed),
           `${label}: ${peak} bytes were held, over ${budget} and over the ${needed} one view needed`,
         );
-        // The laptop budget is large enough that no view alone fills it past
-        // the brim. The phone budget is not: see "The memory budget" in
+        // Each budget is large enough that no view alone fills it past the
+        // brim: see "The memory budget" in
         // docs/architecture/renderer/streaming.md.
-        if (device === "laptop") {
-          assert.ok(needed <= budget, `${label}: one view used ${inUse} tiles`);
-        } else if (needed > budget) {
-          over.push(`${label}: ${inUse} tiles, ${Math.round(needed / 2 ** 20)} MB`);
-        }
+        assert.ok(
+          needed <= budget,
+          `${label}: one view used ${inUse} tiles, ${Math.round(needed / 2 ** 20)} MB`,
+        );
         // And it was needed: the flight fetched far more than it may hold.
         assert.ok(log.fetched * log.tileBytes > 4 * budget, `${label}: ${log.fetched} fetched`);
         assert.ok(log.steps.at(-1).dropped > 0, label);
         if (roundsPerStep === 0) assert.equal(log.steps.at(-1).waiting, 0, label);
-        peaks.push(`${label}: ${inUse} tiles in one view, ${log.fetched} fetched`);
+        peaks.push(
+          `${label}: ${inUse} tiles in one view (${Math.round(needed / 2 ** 20)} MB), ${log.fetched} fetched`,
+        );
       }
     }
   }
   console.log(peaks.join("\n"));
-  console.log(`over the budget on their own:\n${over.join("\n")}`);
-  // Known and written down: on the phone screen every flight but the one
-  // looking down needs more than the phone budget for a single view.
-  assert.ok(over.length > 0 && over.every((label) => !label.includes("looking down")), over);
 });
 
 test("flying out and back fetches the ground behind again, and no more than that", async () => {

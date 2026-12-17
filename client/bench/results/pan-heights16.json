@@ -1,0 +1,157 @@
+{
+  "label": "heights16",
+  "browser": "Chrome/158.0.8127.88",
+  "processor": "Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores",
+  "pan": {
+    "width": 1920,
+    "height": 1080,
+    "from": {
+      "target": [-1700, 1500, 2900],
+      "distance": 400,
+      "elevation": 1.0471975511965976,
+      "azimuth": 0
+    },
+    "to": {
+      "target": [1700, -1500, 2900],
+      "distance": 400,
+      "elevation": 1.0471975511965976,
+      "azimuth": 0
+    },
+    "frames": 300
+  },
+  "runsEach": 7,
+  "medians": {
+    "worker": {
+      "tiles": 77,
+      "givenUp": 0,
+      "tileMsTotal": 68.10000000032596,
+      "tileMsPerTile": 0.8960526315832363,
+      "decodeMsMedian": 0,
+      "uploadMsMedian": 0.7000000000698492,
+      "firstTileFrameMs": 12,
+      "worstFrameTileMs": 3.199999999953434,
+      "framesOver4Ms": 0,
+      "selectMsWorst": 0.8000000000465661,
+      "frameMsMedian": 16.699999999953434,
+      "frameMsP95": 17,
+      "frameMsWorst": 20.599999999976717,
+      "lateFrames": 0
+    }
+  },
+  "runs": {
+    "worker": [
+      {
+        "tiles": 77,
+        "givenUp": 0,
+        "tileMsTotal": 64.99999999976717,
+        "tileMsPerTile": 0.8441558441528204,
+        "decodeMsMedian": 0,
+        "uploadMsMedian": 0.7000000000698492,
+        "firstTileFrameMs": 10.199999999953434,
+        "worstFrameTileMs": 3.199999999953434,
+        "framesOver4Ms": 0,
+        "selectMsWorst": 1.900000000023283,
+        "frameMsMedian": 16.699999999953434,
+        "frameMsP95": 16.900000000023283,
+        "frameMsWorst": 26.5,
+        "lateFrames": 1
+      },
+      {
+        "tiles": 77,
+        "givenUp": 0,
+        "tileMsTotal": 70.29999999993015,
+        "tileMsPerTile": 0.9129870129861059,
+        "decodeMsMedian": 0,
+        "uploadMsMedian": 0.7000000000698492,
+        "firstTileFrameMs": 11.600000000093132,
+        "worstFrameTileMs": 2.400000000023283,
+        "framesOver4Ms": 0,
+        "selectMsWorst": 0.6000000000931323,
+        "frameMsMedian": 16.699999999953434,
+        "frameMsP95": 17,
+        "frameMsWorst": 20.599999999976717,
+        "lateFrames": 0
+      },
+      {
+        "tiles": 77,
+        "givenUp": 0,
+        "tileMsTotal": 66.79999999969732,
+        "tileMsPerTile": 0.8675324675285366,
+        "decodeMsMedian": 0,
+        "uploadMsMedian": 0.6999999999534339,
+        "firstTileFrameMs": 11.400000000023283,
+        "worstFrameTileMs": 3.4999999998835847,
+        "framesOver4Ms": 0,
+        "selectMsWorst": 0.8000000000465661,
+        "frameMsMedian": 16.699999999953434,
+        "frameMsP95": 17,
+        "frameMsWorst": 19.5,
+        "lateFrames": 0
+      },
+      {
+        "tiles": 77,
+        "givenUp": 0,
+        "tileMsTotal": 65.40000000025611,
+        "tileMsPerTile": 0.8493506493539755,
+        "decodeMsMedian": 0,
+        "uploadMsMedian": 0.5999999999767169,
+        "firstTileFrameMs": 14.300000000046566,
+        "worstFrameTileMs": 1.8999999999068677,
+        "framesOver4Ms": 0,
+        "selectMsWorst": 1.1000000000931323,
+        "frameMsMedian": 16.699999999953434,
+        "frameMsP95": 17,
+        "frameMsWorst": 19.599999999976717,
+        "lateFrames": 0
+      },
+      {
+        "tiles": 77,
+        "givenUp": 0,
+        "tileMsTotal": 72.10000000125729,
+        "tileMsPerTile": 0.9363636363799648,
+        "decodeMsMedian": 0,
+        "uploadMsMedian": 0.7000000000698492,
+        "firstTileFrameMs": 12,
+        "worstFrameTileMs": 5.599999999976717,
+        "framesOver4Ms": 1,
+        "selectMsWorst": 0.6000000000931323,
+        "frameMsMedian": 16.699999999953434,
+        "frameMsP95": 17,
+        "frameMsWorst": 19,
+        "lateFrames": 0
+      },
+      {
+        "tiles": 77,
+        "givenUp": 0,
+        "tileMsTotal": 75.99999999965075,
+        "tileMsPerTile": 0.9870129870084513,
+        "decodeMsMedian": 0,
+        "uploadMsMedian": 0.7000000000698492,
+        "firstTileFrameMs": 12.20000000006985,
+        "worstFrameTileMs": 6.200000000069849,
+        "framesOver4Ms": 1,
+        "selectMsWorst": 0.5999999999767169,
+        "frameMsMedian": 16.699999999953434,
+        "frameMsP95": 17.29999999993015,
+        "frameMsWorst": 20.900000000023283,
+        "lateFrames": 0
+      },
+      {
+        "tiles": 76,
+        "givenUp": 1,
+        "tileMsTotal": 68.10000000032596,
+        "tileMsPerTile": 0.8960526315832363,
+        "decodeMsMedian": 0,
+        "uploadMsMedian": 0.6999999999534339,
+        "firstTileFrameMs": 16.099999999976717,
+        "worstFrameTileMs": 2.400000000023283,
+        "framesOver4Ms": 0,
+        "selectMsWorst": 1.1999999999534339,
+        "frameMsMedian": 16.699999999953434,
+        "frameMsP95": 17,
+        "frameMsWorst": 30.5,
+        "lateFrames": 1
+      }
+    ]
+  }
+}

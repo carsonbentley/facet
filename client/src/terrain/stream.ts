@@ -146,7 +146,7 @@ export function createStreamedTerrain(
         if (controller.signal.aborted) return;
         const skirt = skirtCells * heightmap.spacing;
         const tile = renderer.createTile(heightmap, { colorRange, skirt });
-        const bytes = heightmap.heights.byteLength + tile.gpuBytes;
+        const bytes = heightmap.stored.byteLength + tile.gpuBytes;
         // The latest view asked for it, so it counts as used by that view.
         ready.set(key, { id, tile, bytes, lastUsed: frameNumber });
         heldBytes += bytes;

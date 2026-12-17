@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { loadTerrain, moveSunSliders, openHarness, renderFrame } from "./browser.mjs";
+import { callProbe, loadTerrain, moveSunSliders, openHarness, renderFrame } from "./browser.mjs";
 import {
   assertDepthMatchesRayCast,
   colorDistance,
@@ -93,6 +93,74 @@ for (const view of VIEWS) {
     assertColorFollowsDepth(frame);
   });
 }
+
+test("ground that never was 16 bits is kept in 16 bits within half a step", async () => {
+  // Hills 650 m high on a 5 by 5 grid, with two samples that have no data.
+  const size = 5;
+  const hills = Array.from(
+    { length: size * size },
+    (_, i) => 1830.37 + 650 * Math.sin(i / 3) ** 2 + 0.123 * i,
+  );
+  hills[7] = null;
+  hills[24] = null;
+  const spots = [
+    [0, 0],
+    [0.25, 0.5],
+    [3.75, 2.75],
+    // In the cell whose corner has no data, on the triangle that corner is
+    // not part of, and then on the one it is.
+    [2.8, 1.8],
+    [2.2, 1.2],
+    [9, 9],
+  ];
+  const kept = await callProbe(harness.page, "storedHeights", hills, size, spots);
+  const real = hills.filter((height) => height !== null);
+  const range = Math.max(...real) - Math.min(...real);
+  // 65,535 means "no data", so the highest ground is stored as 65,534.
+  assert.ok(Math.abs(kept.step - range / 65534) < 1e-6, `the step is ${kept.step}`);
+  assert.ok(kept.step < 0.01);
+  assert.equal(kept.storedBytes, size * size * 2);
+  assert.equal(kept.missing, 2);
+  // Half a step of rounding, and what a 32-bit float holds at these heights.
+  const tolerance = kept.step / 2 + 2e-4;
+  hills.forEach((height, i) => {
+    if (height === null) return assert.equal(kept.heights[i], null, `sample ${i}`);
+    assert.ok(Math.abs(kept.heights[i] - height) <= tolerance, `sample ${i}: ${kept.heights[i]}`);
+  });
+  assert.ok(Math.abs(kept.minHeight - Math.min(...real)) <= tolerance);
+  assert.ok(Math.abs(kept.maxHeight - Math.max(...real)) <= tolerance);
+
+  // The camera's ground lookup reads the same 16-bit values.
+  const at = (column, row) => kept.heights[row * size + column];
+  const near = (actual, expected) => Math.abs(actual - expected) < 1e-3;
+  assert.ok(near(kept.ground[0], at(0, 0)));
+  assert.ok(
+    near(kept.ground[1], at(0, 0) + 0.25 * (at(1, 0) - at(0, 0)) + 0.5 * (at(0, 1) - at(0, 0))),
+  );
+  assert.ok(
+    near(kept.ground[2], at(4, 3) + 0.25 * (at(3, 3) - at(4, 3)) + 0.25 * (at(4, 2) - at(4, 3))),
+  );
+  assert.ok(
+    near(kept.ground[3], at(3, 2) + 0.2 * (at(2, 2) - at(3, 2)) + 0.2 * (at(3, 1) - at(3, 2))),
+  );
+  assert.equal(
+    kept.ground[4],
+    null,
+    "ground was found on a triangle with a corner that has no data",
+  );
+  assert.equal(kept.ground[5], null, "ground was found outside the heightmap");
+
+  // Flat ground has no range to divide, and ground with no data has no heights.
+  const flat = await callProbe(harness.page, "storedHeights", [2400, 2400, 2400, 2400], 2, []);
+  assert.deepEqual(flat.heights, [2400, 2400, 2400, 2400]);
+  assert.deepEqual([flat.minHeight, flat.maxHeight, flat.missing], [2400, 2400, 0]);
+  const empty = await callProbe(harness.page, "storedHeights", [null, null, null, null], 2, [
+    [0.5, 0.5],
+  ]);
+  assert.deepEqual(empty.heights, [null, null, null, null]);
+  assert.deepEqual([empty.minHeight, empty.maxHeight, empty.missing], [null, null, 4]);
+  assert.deepEqual(empty.ground, [null]);
+});
 
 test("higher ground is drawn lighter", async () => {
   // The sun is straight overhead, so the slope matters least and the height
