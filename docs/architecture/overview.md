@@ -99,7 +99,7 @@ Terrain is published as a pyramid of tiles at nine levels of detail ([ADR 010](.
 
 Each frame, the client walks the pyramid from its coarsest tile down and keeps splitting a tile into its four children until the tile's grid cells are at most 2 pixels wide on screen. Near ground is drawn from fine tiles and far ground from coarse ones. Tiles the view lacks are fetched in the background, and a tile stays on screen until every child that would replace it has arrived, so the picture is whole from the first tile and sharpens in place. The full account is in [Streaming and level of detail](renderer/streaming.md).
 
-A tile is 513 by 513 heights, each stored in 16 bits as its difference from what three neighbors predict. The client decodes one in a single pass of a few milliseconds, with no library.
+A tile is 513 by 513 heights, each stored in 16 bits as its difference from what three neighbors predict. The client decodes one in a single pass of about 2 ms, with no library, in a worker so that the page's own thread is left alone.
 
 If the manifest cannot be loaded, the page draws stand-in hills and its caption says so. The caption otherwise names the place and credits the data source.
 

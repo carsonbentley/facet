@@ -18,6 +18,12 @@ export interface Heightmap {
   /** Lowest and highest height in `heights`, leaving out the NaNs. */
   minHeight: number;
   maxHeight: number;
+  /**
+   * How many of the heights are NaN, when whoever made the heightmap
+   * counted. The tile decoder does, off the page's thread, which saves the
+   * renderer a pass over the heights to find out.
+   */
+  missing?: number;
 }
 
 /**

@@ -22,6 +22,8 @@ import {
   tileBudgetFor,
   type DeviceHints,
 } from "../src/terrain/budget";
+import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
+import { decodeTile, unwrapTile } from "../src/terrain/fht1";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
 import {
   createTerrainRenderer,
@@ -32,10 +34,12 @@ import {
   createPyramid,
   loadPyramid,
   loadPyramidTile,
+  placeTile,
   tileKey,
   type Pyramid,
   type PyramidManifest,
   type TileId,
+  type TileLoader,
 } from "../src/terrain/pyramid";
 import {
   createStreamedTerrain,
@@ -476,11 +480,12 @@ export async function renderPyramid(
         {
           skirtCells,
           budget,
-          load: (from, id) => {
+          // The app's own loader: the decode workers.
+          load: (from, id, signal) => {
             fetched.push(tileKey(id));
             return id.level < finestLevel
               ? Promise.reject(new Error("dropped by the test"))
-              : loadPyramidTile(from, id);
+              : loadTileInWorker(from, id, signal);
           },
         },
       );
@@ -641,6 +646,414 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
 /** What the app's renderer reports for a tile of `size` samples a side. */
 function createdBytes(size: number): number {
   return size * size * Float32Array.BYTES_PER_ELEMENT + 32;
+}
+
+// The decode workers.
+
+/** A pool whose traffic with its workers is counted. */
+interface WatchedPool {
+  load: TileLoader;
+  /** Workers started. */
+  workers: number;
+  /** "load" and "cancel" messages posted to the workers. */
+  loads: number;
+  cancels: number;
+  /** Answers the workers sent back. */
+  replies: number;
+}
+
+function startDecodeWorker(): Worker {
+  return new Worker(new URL("../src/terrain/decode-worker.ts", import.meta.url), {
+    type: "module",
+  });
+}
+
+function watchPool(count: number, start: () => Worker = startDecodeWorker): WatchedPool {
+  const watched: WatchedPool = {
+    load: createDecodePool(count, () => {
+      const worker = start();
+      watched.workers++;
+      const post = worker.postMessage.bind(worker);
+      worker.postMessage = (message: { type: string }) => {
+        if (message.type === "load") watched.loads++;
+        else watched.cancels++;
+        post(message);
+      };
+      worker.addEventListener("message", () => watched.replies++);
+      return worker;
+    }),
+    workers: 0,
+    loads: 0,
+    cancels: 0,
+    replies: 0,
+  };
+  return watched;
+}
+
+/** Runs `work` and returns the URLs the page itself fetched meanwhile. Workers' fetches are not the page's. */
+async function pageFetchesDuring(work: () => Promise<void>): Promise<string[]> {
+  const urls: string[] = [];
+  const real = window.fetch;
+  window.fetch = (input, init) => {
+    urls.push(input instanceof Request ? input.url : String(input));
+    return real(input, init);
+  };
+  try {
+    await work();
+  } finally {
+    window.fetch = real;
+  }
+  return urls;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Loads tiles through a pool of `workers` decode workers, all at once.
+ * Returns each as the pool handed it over, and what the page did meanwhile.
+ */
+export async function workerTiles(name: string, ids: TileId[], workers: number) {
+  const pyramid = await getPyramid(name);
+  const pool = watchPool(workers);
+  let heightmaps: Heightmap[] = [];
+  const pageFetches = await pageFetchesDuring(async () => {
+    heightmaps = await Promise.all(ids.map((id) => pool.load(pyramid, id)));
+  });
+  return {
+    tiles: heightmaps.map((heightmap) => ({
+      ...heightmap,
+      heights: toBase64(new Uint8Array(heightmap.heights.buffer)),
+    })),
+    pageFetches,
+    workers: pool.workers,
+    loads: pool.loads,
+    replies: pool.replies,
+  };
+}
+
+/** The message loading one tile through a decode worker fails with, or null if it loads. */
+export async function workerTileError(name: string, id: TileId): Promise<string | null> {
+  try {
+    await watchPool(1).load(await getPyramid(name), id);
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/**
+ * Asks one worker for a tile and gives it up at once, then asks the same
+ * worker for `next`. Returns how the first request ended and what the
+ * worker was told and answered.
+ */
+export async function cancelWorkerTile(name: string, id: TileId, next: TileId) {
+  const pyramid = await getPyramid(name);
+  const pool = watchPool(1);
+  const controller = new AbortController();
+  const first = pool.load(pyramid, id, controller.signal).then(
+    () => "loaded",
+    (error: unknown) => (error instanceof DOMException ? error.name : String(error)),
+  );
+  controller.abort();
+  const ended = await first;
+  const after = await pool.load(pyramid, next);
+  // Time for an answer to the first request to come, if the worker carried on with it.
+  await sleep(300);
+  const already = new AbortController();
+  already.abort();
+  const refused = await pool.load(pyramid, id, already.signal).then(
+    () => "loaded",
+    (error: unknown) => (error instanceof DOMException ? error.name : String(error)),
+  );
+  return {
+    ended,
+    refused,
+    nextSamples: after.heights.length,
+    loads: pool.loads,
+    cancels: pool.cancels,
+    replies: pool.replies,
+  };
+}
+
+/**
+ * Loads tiles through a pool whose worker script does not exist. Returns
+ * the tiles, and the URLs the page fetched to get them itself.
+ */
+export async function brokenWorkerTiles(name: string, ids: TileId[]) {
+  const pyramid = await getPyramid(name);
+  const pool = watchPool(2, () => new Worker("/no-such-worker.js", { type: "module" }));
+  let heightmaps: Heightmap[] = [];
+  const pageFetches = await pageFetchesDuring(async () => {
+    // The first two are with the worker when it fails. The rest come after.
+    const early = Promise.all(ids.slice(0, 2).map((id) => pool.load(pyramid, id)));
+    heightmaps = [...(await early)];
+    for (const id of ids.slice(2)) heightmaps.push(await pool.load(pyramid, id));
+  });
+  return {
+    tiles: heightmaps.map((heightmap) => ({
+      ...heightmap,
+      heights: toBase64(new Uint8Array(heightmap.heights.buffer)),
+    })),
+    pageFetches,
+    workers: pool.workers,
+    replies: pool.replies,
+  };
+}
+
+export interface MovedView {
+  /** The 1 m tiles on their way when the camera moved. */
+  onTheWay: string[];
+  /** The tiles given up in the frame that moved it. */
+  givenUp: string[];
+  /** The tiles that frame started in their place. */
+  startedOnMove: string[];
+  failuresAfterMove: string[];
+  /** Tiles drawn at the second view, and back at the first, when each had finished loading. */
+  drawnAtSecond: string[];
+  drawnBack: string[];
+  /** Every fetch started, in order. */
+  fetched: string[];
+  failures: string[];
+  memoryTiles: number;
+  live: string[];
+}
+
+/**
+ * Moves a camera from one view to another while the first view's 1 m tiles
+ * are still on their way, then lets everything load and goes back. No
+ * network and no GPU: coarse tiles arrive at once as flat ground, and 1 m
+ * tiles wait until `release`. A tile given up rejects as a real fetch does.
+ */
+export async function moveWhileLoading(
+  name: string,
+  first: Partial<OrbitCamera>,
+  second: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+): Promise<MovedView> {
+  const pyramid = await getPyramid(name);
+  const { tileSamples } = pyramid.manifest;
+  // Flat ground at the height the cameras look at, so that they are as close to it as they mean to be.
+  const ground = (first.target ?? [0, 0, 0])[2];
+  const live = new Set<string>();
+  const fetched: string[] = [];
+  const givenUp: string[] = [];
+  let held: { key: string; release(): void }[] = [];
+  let holding = true;
+  const counting: TerrainRenderer = {
+    render() {},
+    createTile: (heightmap) => ({
+      heightmap,
+      gpuBytes: createdBytes(heightmap.size),
+      destroy() {},
+    }),
+  };
+  const stream = createStreamedTerrain(
+    pyramid,
+    watchTiles(counting, nameIn(pyramid), live),
+    () => {},
+    {
+      load: (from, id, signal) => {
+        const key = tileKey(id);
+        fetched.push(key);
+        const { west, north, spacing } = from.footprint(id);
+        const heights = new Float32Array(tileSamples * tileSamples).fill(ground);
+        const flat = {
+          size: tileSamples,
+          spacing,
+          west,
+          north,
+          heights,
+          minHeight: ground,
+          maxHeight: ground,
+        };
+        return new Promise((resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            givenUp.push(key);
+            reject(new DOMException("given up", "AbortError"));
+          });
+          if (id.level > 0 || !holding) resolve(flat);
+          else held.push({ key, release: () => resolve(flat) });
+        });
+      },
+    },
+  );
+  const viewOf = (overrides: Partial<OrbitCamera>) => {
+    const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+    return {
+      eye: cameraPosition(camera),
+      viewProjection: viewProjection(camera, width / height),
+      pixelsPerRadian: height / (2 * Math.tan(camera.fovY / 2)),
+    };
+  };
+  const settle = async (overrides: Partial<OrbitCamera>) => {
+    let picked = stream.frame(viewOf(overrides));
+    for (let round = 0; picked.waiting > 0; round++) {
+      if (round > 60) throw new Error("The view kept asking for tiles and never settled");
+      await stream.idle();
+      picked = stream.frame(viewOf(overrides));
+    }
+    return picked;
+  };
+
+  // At the first view until only held 1 m tiles are on their way.
+  for (let i = 0, before = -1; i < 40 && before !== fetched.length; i++) {
+    before = fetched.length;
+    stream.frame(viewOf(first));
+    await sleep(0);
+  }
+  const waitingAtFirst = held.map(({ key }) => key);
+
+  const before = fetched.length;
+  stream.frame(viewOf(second));
+  const startedOnMove = fetched.slice(before);
+  const givenUpOnMove = [...givenUp];
+  await sleep(0);
+  const failuresAfterMove = stream.failures();
+
+  holding = false;
+  for (const { release } of held) release();
+  held = [];
+  const atSecond = await settle(second);
+  const back = await settle(first);
+  return {
+    onTheWay: waitingAtFirst,
+    givenUp: givenUpOnMove,
+    startedOnMove,
+    failuresAfterMove,
+    drawnAtSecond: atSecond.ids.map(tileKey),
+    drawnBack: back.ids.map(tileKey),
+    fetched,
+    failures: stream.failures(),
+    memoryTiles: back.memory.tiles,
+    live: [...live],
+  };
+}
+
+export interface PanOptions {
+  /** Where tiles are fetched and decoded: on the page's thread, as before the workers, or in them. */
+  loader: "page" | "worker";
+  width: number;
+  height: number;
+  /** The cameras the pan starts and ends at. Left-out fields are the opening view's. */
+  from: Partial<OrbitCamera>;
+  to: Partial<OrbitCamera>;
+  /** Frames the pan takes. The camera moves the same distance in each. */
+  frames: number;
+  /** Added to every tile's URL, so that no run is served from an earlier run's cache. */
+  run: string;
+}
+
+/** What each frame of the pan took. */
+export interface PanPass {
+  /** Milliseconds from each frame's start to the next one's. */
+  intervals: number[];
+  /** Milliseconds the page's thread spent on tiles in each frame: decoding and uploading. */
+  tileWork: number[];
+  /** Milliseconds each frame spent choosing its tiles. */
+  selectWork: number[];
+  /** Tiles that arrived in each frame. */
+  arrivals: number[];
+}
+
+export interface PanLog extends PanPass {
+  /** Milliseconds on the page's thread for each tile: the FHT1 decode (page loader only) and the upload. */
+  decode: number[];
+  upload: number[];
+  /** Tiles asked for, tiles that had arrived when the pan ended, and tiles given up on the way. */
+  fetched: number;
+  arrived: number;
+  givenUp: number;
+}
+
+/**
+ * Pans a camera across a pyramid one frame of the browser at a time and
+ * times it. Tiles go through the app's stream and are uploaded by the
+ * app's renderer, but no frame is drawn: the software GPU of the test
+ * browser would take longer over the triangles than everything measured
+ * here. What is timed is the work streaming puts on the page's thread.
+ */
+export async function timePan(name: string, options: PanOptions): Promise<PanLog> {
+  const real = await getPyramid(name);
+  const pyramid: Pyramid = { ...real, url: (id) => `${real.url(id)}?run=${options.run}` };
+  const renderer = await getRenderer(await getDevice());
+  const decode: number[] = [];
+  const upload: number[] = [];
+  let work = 0;
+  let arrived = 0;
+  let fetched = 0;
+  let givenUp = 0;
+  const timed = <T>(into: number[], task: () => T): T => {
+    const start = performance.now();
+    const result = task();
+    const took = performance.now() - start;
+    into.push(took);
+    work += took;
+    return result;
+  };
+  const timedRenderer: TerrainRenderer = {
+    render() {},
+    createTile(heightmap, tileOptions) {
+      arrived++;
+      return timed(upload, () => renderer.createTile(heightmap, tileOptions));
+    },
+  };
+  // The steps of the app's page loader, with the decode timed.
+  const onPage: TileLoader = async (from, id, signal) => {
+    const response = await fetch(from.url(id), { signal });
+    const bytes = await unwrapTile(await response.arrayBuffer());
+    return placeTile(
+      from,
+      id,
+      timed(decode, () => decodeTile(bytes)),
+    );
+  };
+  const inWorker = createDecodePool();
+  const load = options.loader === "page" ? onPage : inWorker;
+  const stream = createStreamedTerrain(pyramid, timedRenderer, () => {}, {
+    load: (from, id, signal) => {
+      fetched++;
+      signal?.addEventListener("abort", () => givenUp++);
+      return load(from, id, signal);
+    },
+  });
+
+  const start = { ...defaultViewOf(pyramid.extent), ...options.from };
+  const end = { ...start, ...options.to };
+  const cameraAt = (t: number): OrbitCamera => ({
+    ...start,
+    target: start.target.map(
+      (value, axis) => value + t * ((end.target[axis] as number) - value),
+    ) as [number, number, number],
+  });
+  const viewOf = (camera: OrbitCamera) => ({
+    eye: cameraPosition(camera),
+    viewProjection: viewProjection(camera, options.width / options.height),
+    pixelsPerRadian: options.height / (2 * Math.tan(camera.fovY / 2)),
+  });
+  const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+
+  const pass = async (): Promise<PanPass> => {
+    const log: PanPass = { intervals: [], tileWork: [], selectWork: [], arrivals: [] };
+    await nextFrame();
+    let last = performance.now();
+    for (let frame = 0; frame < options.frames; frame++) {
+      work = 0;
+      const arrivedBefore = arrived;
+      const selectStart = performance.now();
+      stream.frame(viewOf(cameraAt(frame / (options.frames - 1))));
+      log.selectWork.push(performance.now() - selectStart);
+      await nextFrame();
+      const now = performance.now();
+      log.intervals.push(now - last);
+      last = now;
+      log.tileWork.push(work);
+      log.arrivals.push(arrived - arrivedBefore);
+    }
+    return log;
+  };
+
+  return { ...(await pass()), decode, upload, fetched, arrived, givenUp };
 }
 
 // The camera.

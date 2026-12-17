@@ -16,9 +16,9 @@ The pipeline publishes terrain as a quadtree of tiles ([ADR 010](../../adr/010-t
 
 ## One tile, from bytes to heights
 
-`fht1.ts` decodes a tile in one pass: join the low and high bytes of each value, undo the sign fold, and add back the running sums along the row and down the column. A stored 65,535 becomes NaN, "no data here". The test area's coarse tiles are mostly that, because a level 8 tile is 131 km wide and only 4.6 km of it was built.
+`fht1.ts` decodes a tile in one pass, [in a worker](#off-the-pages-thread): join the low and high bytes of each value, undo the sign fold, and add back the running sums along the row and down the column. A stored 65,535 becomes NaN, "no data here". The test area's coarse tiles are mostly that, because a level 8 tile is 131 km wide and only 4.6 km of it was built.
 
-**Compression depends on the host.** ADR 010 stores tiles with brotli and lets the storage host undo it with a `Content-Encoding` header, which page code cannot do. GitHub Pages cannot send that header for a stored file. The copy served with the page is therefore built with the gzip fallback the ADR names (`pyramid.py --compression gzip`, 16.8 MB against 14.9 MB), and the loader undoes gzip itself with the browser's `DecompressionStream`. It looks at the first bytes to tell which it was handed, so the same client reads both hosts.
+**Compression depends on the host.** ADR 010 stores tiles with brotli and lets the storage host undo it with a `Content-Encoding` header, which page code cannot do. GitHub Pages cannot send that header for a stored file. The copy served with the page is therefore built with the gzip fallback the ADR names (`pyramid.py --compression gzip`, 16.8 MB against 14.9 MB), and the loader undoes gzip itself with the browser's `DecompressionStream`, which works in a worker too. It looks at the first bytes to tell which it was handed, so the same client reads both hosts.
 
 ## Choosing tiles
 
@@ -36,7 +36,7 @@ If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is dra
 
 ## Streaming
 
-`stream.ts` fetches the tiles a view lacks, six at a time, and keeps what it has loaded inside a [memory budget](#the-memory-budget).
+`stream.ts` asks for the tiles a view lacks, six at a time, and keeps what it has loaded inside a [memory budget](#the-memory-budget). The fetching and decoding happen [off the page's thread](#off-the-pages-thread).
 
 **A tile is replaced by its children only when every child the view can see is loaded.** Until then the tile itself stays on screen. This one rule gives three things:
 
@@ -44,9 +44,50 @@ If that is at most `MAX_CELL_PIXELS` (2), the tile is detailed enough and is dra
 - **No ground drawn twice.** A tile and its children are never on screen together.
 - **Failure is soft.** A tile that fails to load is not asked for again, and its parent stays in its place. The page shows slightly coarser ground there instead of an error.
 
-Each frame replaces the list of tiles waiting to be fetched, so tiles the camera has already moved away from are dropped before they cost a download. When a tile arrives the page draws one more frame. Nothing else redraws, as before.
+Each frame replaces the list of tiles waiting to be fetched, so tiles the camera has already moved away from are dropped before they cost a download. **A tile already on its way is given up** the moment a view stops asking for it: its download is aborted and its place goes to a tile the new view wants. Giving a tile up is not a failure, so it is fetched again if the camera comes back. When a tile arrives the page draws one more frame. Nothing else redraws, as before.
 
 The corner of the page says what is on screen: how many tiles, the range of sample spacings, how many tiles are still on their way, and how many tiles and megabytes are held against the budget.
+
+## Off the page's thread
+
+The page has one thread for input, for choosing tiles and for telling the GPU what to draw. Work done there for a tile that happens to arrive is taken out of a frame.
+
+**Workers do the fetch, the gzip and the decode.** `decode-pool.ts` keeps two workers running `decode-worker.ts`. The page sends a worker a tile's URL. The worker downloads the file, undoes the compression, decodes FHT1 and sends back the heights. The buffer is moved, not copied, so handing over a megabyte costs the page nothing. A tile goes to whichever worker has the fewest under way. One worker would keep up with six downloads. The second is there so that a tile landing while another is being decoded does not wait.
+
+- **Giving a tile up reaches the worker**, which aborts the download and sends no answer.
+- **If a worker cannot start**, the page loads tiles itself, as it did before, and says so in the console. The tiles the failed worker had are loaded again on the page.
+
+**What is left on the page is the upload**: one texture write of a megabyte, 0.6 ms. It used to be 3.2 ms, because the renderer first searched every tile for samples with no data. That search cost more than the decode did. The decoder now counts those samples as it goes, and the renderer only has to fill them in for the tiles that have any.
+
+### The frame-time budget
+
+At 60 frames a second a frame has 16.7 ms. This is how M3 splits it on the page's thread:
+
+| Part of a frame | Budget | Worst measured |
+| --- | ---: | ---: |
+| Choosing tiles (`select.ts`, `stream.ts`) | 2 ms | 1.0 ms |
+| Tiles that arrive: placing and uploading them | 6 ms | 5.1 ms |
+| Everything else: draw calls, the browser, the GPU | 8.7 ms | not measured, see below |
+
+The first tile of a visit is the one exception. It also builds the index buffer every tile shares, which takes 12 ms, once, before there is any ground on screen.
+
+### A pan, before and after
+
+`client/bench/pan.mjs` pans the camera corner to corner over the test area, 4.5 km in 300 frames at 400 m from the ground, on a 1920 by 1080 screen. That is 900 m a second, and it brings in 77 tiles. Each number is the middle one of seven runs, in the tests' headless Chrome on a 4-core Xeon at 2.3 GHz.
+
+| On the page's thread | Before | Decode in workers | Workers and the cheaper upload |
+| --- | ---: | ---: | ---: |
+| Tile work over the whole pan | 461 ms | 322 ms | 74 ms |
+| Tile work per tile | 6.0 ms | 4.2 ms | 1.0 ms |
+| Worst frame's tile work | 23 ms | 21 ms | 5.1 ms |
+| Frames with more than 4 ms of tile work | 53 | 30 | 1 |
+| Late frames (over 25 ms) | 5 | 2 | 0 |
+| Frame time, 95th percentile | 19.0 ms | 17.7 ms | 16.9 ms |
+| Longest frame | 33 ms | 36 ms | 21 ms |
+
+Moving the decode alone took 1.9 ms a tile off the page, and left frames as bad as before: up to six tiles land in one frame, and each still cost 4 ms to upload. Both changes together hold the budget.
+
+**What these numbers are not.** No frame is drawn in this measurement. The test browser has a software GPU that would spend longer on the triangles than on everything above, so the third row of the budget is not checked. The local server answers at once, so no tile was given up on the way. On a real connection a fast pan gives up many. A real GPU, a phone and a real network are still to be measured ([issue 76](https://github.com/carsonbentley/facet/issues/76)). The full results are in `client/bench/results/`.
 
 ## The memory budget
 
@@ -104,7 +145,7 @@ The camera orbits a target point, and panning slides that point over the ground 
 
 ## How it is tested
 
-`client/test/pyramid.test.mjs`, in headless Chrome through the app's own loader, selection and renderer, with real fetches of the tiles:
+`client/test/pyramid.test.mjs` and `client/test/worker.test.mjs`, in headless Chrome through the app's own workers, selection and renderer, with real fetches of the tiles:
 
 - A manifest in another format is refused, and a tile that is not there fails with its HTTP status instead of drawing as empty ground.
 - The app's decoder and a second one in the test give the same bits for a tile of every level, and neighbors agree along their shared edge. No two neighboring 1 m samples differ by more than a cliff can.
@@ -116,6 +157,9 @@ The camera orbits a target point, and panning slides that point over the ground 
 - With a budget that three spots of the test area fill exactly, a fourth spot pushes out as many tiles as it brings: only tiles of the spot visited longest ago, finest first. The two spots visited since are drawn again with nothing fetched. Back at the first spot the dropped tiles are fetched again and the picture is the first one, byte for byte.
 - A view that needs more than its budget is still drawn whole and right, and the tiles it leaves behind are dropped in the next frame.
 - Flights over the whole range, 110 km in 500 m steps at the laptop and the phone screen size, stay inside each device's budget at every step, both resting at each step and moving on after one round of fetches. The whole range's 30,308 tiles are not in the repository, so these flights use its real manifest and made-up ground, with no GPU: selection and the stream cannot tell the difference. Flying back over the same ground fetches tiles again, and flying one way never does.
+- A worker decodes a tile of every level to the bits the test's own decoder reads from the file, and the page fetches nothing while it does. With a worker script that does not exist, the same tiles come out of the page's own loader.
+- A tile given up gets no answer from its worker, which goes on to the next. A tile already given up is never sent.
+- A camera that moves on while 1 m tiles are on their way gives up exactly those. Their places go to the new view in the same frame, none is counted as failed, and back at the first view they are fetched a second time and drawn. This runs with no network, so that the tiles can be held back.
 - No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
 
 `client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
@@ -129,5 +173,5 @@ These remain in M3:
 - **Textures only for tiles that are drawn.** The coarse tiles above the drawn ones hold a texture they do not need ([issue 73](https://github.com/carsonbentley/facet/issues/73)).
 - **Smooth changes of level.** A tile is swapped for its children in one frame, which can be seen as a pop.
 - **Normals that do not thin with the mesh.** Shading detail still follows the triangles. See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
-- **Decoding off the main thread.** A tile decodes in a few milliseconds, on the page's own thread.
+- **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.
