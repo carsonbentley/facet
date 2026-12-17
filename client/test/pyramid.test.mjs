@@ -144,6 +144,47 @@ test("the world is measured from a whole-meter origin in the middle of the built
   );
 });
 
+test("the whole range opens on one canyon, and a small pyramid is framed whole", async () => {
+  // Little Cottonwood Canyon's head, the app's OPENING_PLACE (src/terrain/view.ts).
+  const place = { easting: 445_000, northing: 4_493_000, distance: 9_000 };
+  const range = await callProbe(harness.page, "openingOf", RANGE_MANIFEST);
+  assert.deepEqual(range.camera.target.slice(0, 2), [
+    place.easting - range.worldOrigin.easting,
+    place.northing - range.worldOrigin.northing,
+  ]);
+  assert.equal(range.camera.distance, place.distance);
+  // Framed whole, the range would be seen from farther than the camera may go.
+  assert.ok(range.whole.distance > 100_000);
+
+  // The Alta test area holds the same place and is too small to need it.
+  const { built } = manifest;
+  assert.ok(place.easting > built.west && place.easting < built.east);
+  assert.ok(place.northing > built.south && place.northing < built.north);
+  const small = await callProbe(harness.page, "openingOf", manifest);
+  assert.deepEqual(small.camera, small.whole);
+});
+
+test("on the whole range the target stays inside the built rectangle, not the square around it", async () => {
+  const { built } = RANGE_MANIFEST;
+  const targets = [
+    [60_000, 0],
+    [-60_000, 0],
+    [0, 90_000],
+    [0, -90_000],
+  ];
+  const { bounds, kept } = await callProbe(harness.page, "openingOf", RANGE_MANIFEST, targets);
+  // The range is far longer than it is wide.
+  assert.equal(bounds.east - bounds.west, built.east - built.west);
+  assert.equal(bounds.north - bounds.south, built.north - built.south);
+  assert.ok(bounds.north - bounds.south > 2 * (bounds.east - bounds.west));
+  assert.deepEqual(kept, [
+    [bounds.east, 0],
+    [bounds.west, 0],
+    [0, bounds.north],
+    [0, bounds.south],
+  ]);
+});
+
 test("a manifest that is missing or in another format is an error", async () => {
   assert.match(await pyramidError(harness.page, "/tiles/nowhere/"), /answered 404/);
   // A manifest.json that is some other format, kept with the tests.
