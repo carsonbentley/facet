@@ -54,7 +54,7 @@ function coarseHeight({ size, heights }, column, row, step) {
 }
 
 /** The level a distance in bands calls for, counted from the tile's own, and how far into the next. */
-function morphAt(bands, coarsest) {
+function byDistance(bands, coarsest) {
   if (bands < MORPH_START) return { level: 0, t: 0 };
   const level = Math.min(coarsest, Math.floor(Math.log2(bands)));
   if (level === coarsest) return { level, t: 0 };
@@ -63,11 +63,42 @@ function morphAt(bands, coarsest) {
 }
 
 /**
+ * The level a point is drawn at: the one its distance calls for, or
+ * `coarseness` levels up if that is more. A tile that went on screen late
+ * is held that far up while it is eased in, and at 0 otherwise.
+ */
+function morphAt(bands, coarsest, coarseness = 0) {
+  const far = byDistance(bands, coarsest);
+  const least = Math.min(coarseness, coarsest);
+  if (least <= far.level + far.t) return far;
+  return { level: Math.floor(least), t: least - Math.floor(least) };
+}
+
+/**
+ * How many levels up a tile is still drawn, `elapsedMs` after it went on
+ * screen `start` levels up, when one level takes `easeMs`: the second copy
+ * of src/terrain/ease.ts. Above one level it falls by the factor e every
+ * `easeMs`, and the last level goes at an even pace.
+ */
+export function easedCoarseness(start, elapsedMs, easeMs) {
+  let left = start;
+  let time = elapsedMs / easeMs;
+  if (left > 1) {
+    const untilOne = Math.log(left);
+    if (time < untilOne) return left / Math.E ** time;
+    time -= untilOne;
+    left = 1;
+  }
+  return Math.max(left - time, 0);
+}
+
+/**
  * The heightmap as the renderer draws it for a camera at `eye`: the same
  * grid, with each sample moved to the shape of the level its distance
- * calls for. `fullDetailDistance` is the frame's. 0 leaves the tile as it is.
+ * calls for. `fullDetailDistance` is the frame's. 0 leaves the tile as it
+ * is. `coarseness` is what a tile being eased in is held at.
  */
-export function morphed(heightmap, eye, fullDetailDistance) {
+export function morphed(heightmap, eye, fullDetailDistance, coarseness = 0) {
   if (!(fullDetailDistance > 0)) return heightmap;
   const { size, spacing, west, north, heights } = heightmap;
   const coarsest = halvings(size - 1);
@@ -83,7 +114,7 @@ export function morphed(heightmap, eye, fullDetailDistance) {
         north - row * spacing - eye[1],
         own - eye[2],
       );
-      const { level, t } = morphAt(distance / (spacing * fullDetailDistance), coarsest);
+      const { level, t } = morphAt(distance / (spacing * fullDetailDistance), coarsest, coarseness);
       if (level === 0 && t === 0) continue;
       const near = coarseHeight(heightmap, column, row, 2 ** level);
       const far = t > 0 ? coarseHeight(heightmap, column, row, 2 ** (level + 1)) : near;
@@ -91,7 +122,7 @@ export function morphed(heightmap, eye, fullDetailDistance) {
     }
   }
   // The tile as it was decoded goes along, for the slopes.
-  return { ...heightmap, heights: out, decoded: heightmap };
+  return { ...heightmap, heights: out, decoded: heightmap, coarseness };
 }
 
 /**
@@ -151,7 +182,7 @@ function coarseNormal(tile, column, row, step) {
  * `point` a world position on the drawn ground. `fullDetailDistance` 0 is
  * a tile drawn with its own samples. NaN beside samples with no data.
  */
-export function shadedSlopeAt(tile, point, eye, fullDetailDistance) {
+export function shadedSlopeAt(tile, point, eye, fullDetailDistance, coarseness = 0) {
   const { size, spacing, west, north } = tile;
   const column = Math.min(size - 1, Math.max(0, (point[0] - west) / spacing));
   const row = Math.min(size - 1, Math.max(0, (north - point[1]) / spacing));
@@ -160,7 +191,11 @@ export function shadedSlopeAt(tile, point, eye, fullDetailDistance) {
     normal = coarseNormal(tile, column, row, 1);
   } else {
     const distance = Math.hypot(point[0] - eye[0], point[1] - eye[1], point[2] - eye[2]);
-    const { level, t } = morphAt(distance / (spacing * fullDetailDistance), halvings(size - 1));
+    const { level, t } = morphAt(
+      distance / (spacing * fullDetailDistance),
+      halvings(size - 1),
+      coarseness,
+    );
     normal = coarseNormal(tile, column, row, 2 ** level);
     if (t > 0) {
       const far = coarseNormal(tile, column, row, 2 ** (level + 1));
