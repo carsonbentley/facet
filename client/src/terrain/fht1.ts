@@ -18,6 +18,8 @@ export interface DecodedTile {
   /** Lowest and highest height in the tile. */
   minHeight: number;
   maxHeight: number;
+  /** How many samples have no data. */
+  missing: number;
 }
 
 function startsWith(bytes: Uint8Array, magic: number[]): boolean {
@@ -61,6 +63,7 @@ export function decodeTile(bytes: Uint8Array): DecodedTile {
   const above = new Uint16Array(size);
   let minHeight = Infinity;
   let maxHeight = -Infinity;
+  let missing = 0;
   for (let row = 0, i = 0; row < size; row++) {
     let alongRow = 0;
     for (let column = 0; column < size; column++, i++) {
@@ -72,6 +75,7 @@ export function decodeTile(bytes: Uint8Array): DecodedTile {
       above[column] = stored;
       if (stored === NO_DATA) {
         heights[i] = NaN;
+        missing++;
         continue;
       }
       heights[i] = base + stored * step;
@@ -81,7 +85,7 @@ export function decodeTile(bytes: Uint8Array): DecodedTile {
       if (height > maxHeight) maxHeight = height;
     }
   }
-  return { size, step, heights, minHeight, maxHeight };
+  return { size, step, heights, minHeight, maxHeight, missing };
 }
 
 /**

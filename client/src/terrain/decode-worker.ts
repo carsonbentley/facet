@@ -19,6 +19,7 @@ export type DecodeReply =
       heights: ArrayBuffer;
       minHeight: number;
       maxHeight: number;
+      missing: number;
     }
   | { job: number; ok: false; error: string };
 
@@ -40,6 +41,7 @@ async function load(job: number, url: string): Promise<void> {
       heights,
       minHeight: tile.minHeight,
       maxHeight: tile.maxHeight,
+      missing: tile.missing,
     };
   } catch (error) {
     reply = { job, ok: false, error: String(error) };

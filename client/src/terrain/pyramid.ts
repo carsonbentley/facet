@@ -175,6 +175,7 @@ export function placeTile(pyramid: Pyramid, id: TileId, tile: DecodedTile): Heig
     heights: tile.heights,
     minHeight: tile.minHeight,
     maxHeight: tile.maxHeight,
+    missing: tile.missing,
   };
 }
 

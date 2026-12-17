@@ -52,6 +52,8 @@ function assertSameAsDisk(tile, key) {
     ground.reduce((a, b) => Math.max(a, b)),
   );
   assert.equal(tile.spacing, 2 ** idOf(key).level);
+  // The decoder counts the samples with no data, so the renderer need not look for them.
+  assert.equal(tile.missing, expected.heights.length - ground.length);
 }
 
 test("a worker decodes a tile of every level to the file's heights, and the page fetches none", async () => {
