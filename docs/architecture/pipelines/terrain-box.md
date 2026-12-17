@@ -190,3 +190,14 @@ python -m venv .venv
 ```
 
 It needs about 4 GB of disk, 1 to 2 GB of memory per worker and a network connection. `--workers` sets how many cells are built at once. Name a smaller area with `--west`, `--south`, `--east` and `--north`, and a different version folder with `--version`.
+
+## Publishing it
+
+The tiles are built on the machine that uploads them, because no thread or laptop has to hold 3.3 GB that way. That machine is a GitHub Actions runner, in the workflow [`publish-terrain.yml`](../../../.github/workflows/publish-terrain.yml):
+
+1. It is started by hand with a version name. A push never starts it.
+2. It runs `box.py` for that version, up to three times, since the build picks up where a dropped connection left it.
+3. It keeps the manifest and the report as an artifact of the run, so they can be committed beside the results of earlier builds.
+4. It hands the folder to [`publish.py`](../../../pipeline/publish/README.md), the only code that writes to the bucket. By default that is a dry run, which lists the bucket and says what the upload would cost. With "upload" ticked it uploads.
+
+The upload refuses before its first file if it would pass a cap of the [free-tier budget](free-tier-budget.md). The page reads the tiles back through the tile Worker, at `/terrain/<version>/`.
