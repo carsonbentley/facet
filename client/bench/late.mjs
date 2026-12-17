@@ -42,11 +42,11 @@ const over = (x, y, distance, { elevation = 60, azimuth = 0 } = {}) => ({
   azimuth: azimuth * DEGREES,
 });
 
-/** Corner to corner over the test area, 4.5 km, from 400 m away. */
-function pan(metersPerSecond, angles) {
+/** Corner to corner over the test area, 4.5 km, from 400 m away. With `back`, the other way. */
+function pan(metersPerSecond, { back = false, ...angles } = {}) {
   const frames = Math.round((4534 / metersPerSecond) * FPS);
   return Array.from({ length: frames }, (_, frame) => {
-    const t = frame / (frames - 1);
+    const t = back ? 1 - frame / (frames - 1) : frame / (frames - 1);
     return over(-1700 + 3400 * t, 1500 - 3000 * t, 400, angles);
   });
 }
@@ -65,20 +65,29 @@ const MOVES = [
   { name: "Pan at 900 m a second, 400 m up", path: pan(900) },
   { name: "Pan at 150 m a second, the camera turned 45 degrees", path: pan(150, { azimuth: 45 }) },
   { name: "Pan at 150 m a second, looking along the ground", path: pan(150, { elevation: 25 }) },
+  { name: "Pan at 450 m a second, 400 m up", path: pan(450) },
+  { name: "Pan at 900 m a second, the camera turned 45 degrees", path: pan(900, { azimuth: 45 }) },
+  { name: "Pan at 900 m a second, looking along the ground", path: pan(900, { elevation: 25 }) },
+  // The camera looks north, so this pan brings ground in at the far edge of the screen.
+  { name: "Pan at 900 m a second, back the other way", path: pan(900, { back: true }) },
   { name: "Zoom in from 6 km to 300 m, halving each second", path: zoom(1) },
   { name: "The same zoom, halving each quarter second", path: zoom(0.25) },
 ];
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-/** One move at one delay, boiled down to the numbers that are reported. */
-async function measure(page, { path, fromEmpty = false }, delayMs, aheadMargin) {
+/**
+ * One move at one delay, boiled down to the numbers that are reported.
+ * `lead` false asks for tiles only where the camera is, as before issue 89.
+ */
+async function measure(page, { path, fromEmpty = false }, delayMs, aheadMargin, lead) {
   const log = await callProbe(page, "lateSwaps", NAME, {
     ...SCREEN,
     path,
     delayMs,
     fromEmpty,
     aheadMargin,
+    lead,
   });
   const late = log.swaps.filter((bands) => bands < MORPH_START);
   return {
@@ -94,6 +103,8 @@ async function measure(page, { path, fromEmpty = false }, delayMs, aheadMargin) 
       .length,
     // Times a coarser tile went back over finer ones the camera was close enough for.
     putBack: log.putBack.length,
+    // Of those, the ones in the move's first half second: it starts at full speed, with no warning.
+    putBackAtStart: log.putBack.filter((frame) => frame < FPS / 2).length,
     fetched: log.fetched,
     givenUp: log.givenUp,
   };
@@ -107,9 +118,25 @@ for (const move of MOVES) {
     rows.push({ move: move.name, ...(await measure(harness.page, move, delayMs)) });
   }
 }
-// The pans again with each margin.
+// Every move again with tiles asked for only where the camera is.
+const unled = [];
+for (const move of MOVES) {
+  for (const delayMs of DELAYS) {
+    unled.push({
+      move: move.name,
+      ...(await measure(harness.page, move, delayMs, undefined, false)),
+    });
+  }
+}
+// The pans the margin was chosen by, with each margin, also asked for only where the camera is.
+const MARGIN_PANS = [
+  "Pan at 150 m a second, 400 m up",
+  "Pan at 900 m a second, 400 m up",
+  "Pan at 150 m a second, the camera turned 45 degrees",
+  "Pan at 150 m a second, looking along the ground",
+];
 const margins = [];
-for (const move of MOVES.filter(({ name }) => name.startsWith("Pan"))) {
+for (const move of MOVES.filter(({ name }) => MARGIN_PANS.includes(name))) {
   for (const aheadMargin of MARGINS) {
     for (const delayMs of DELAYS) {
       const { putBack, late, swaps, fetched, givenUp } = await measure(
@@ -117,6 +144,7 @@ for (const move of MOVES.filter(({ name }) => name.startsWith("Pan"))) {
         move,
         delayMs,
         aheadMargin,
+        false,
       );
       margins.push({
         move: move.name,
@@ -136,13 +164,23 @@ await harness.close();
 mkdirSync(new URL("./results/", import.meta.url), { recursive: true });
 writeFileSync(
   new URL("./results/late-swaps.json", import.meta.url),
-  `${JSON.stringify({ pyramid: NAME, screen: SCREEN, fps: FPS, morphStart: MORPH_START, rows, margins }, null, 2)}\n`,
+  `${JSON.stringify({ pyramid: NAME, screen: SCREEN, fps: FPS, morphStart: MORPH_START, rows, unled, margins }, null, 2)}\n`,
 );
 console.table(
   rows.map(({ lateShare, lateBandsMedian, ...row }) => ({
     ...row,
     lateShare: `${Math.round(lateShare * 100)}%`,
     lateBandsMedian: lateBandsMedian === null ? "" : Math.round(lateBandsMedian * 100) / 100,
+  })),
+);
+console.table(
+  rows.map(({ move, delayMs, putBack, putBackAtStart, late, swaps, fetched, givenUp }, i) => ({
+    move,
+    delayMs,
+    putBack: `${putBack} (${putBackAtStart} at the start), was ${unled[i].putBack}`,
+    late: `${late} of ${swaps}, was ${unled[i].late} of ${unled[i].swaps}`,
+    fetched: `${fetched}, was ${unled[i].fetched}`,
+    givenUp: `${givenUp}, was ${unled[i].givenUp}`,
   })),
 );
 console.table(margins);

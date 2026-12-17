@@ -2266,7 +2266,7 @@ test("a pan brings no coarser tile back over sharp ground, and no tile on screen
       return closeOver(-1700 + 3400 * t, 1500 - 3000 * t, angles);
     });
   };
-  const fly = (path, delayMs, aheadMargin) =>
+  const fly = (path, delayMs, aheadMargin, lead) =>
     callProbe(harness.page, "lateSwaps", NAME, {
       width: BIG_SCREEN[0],
       height: BIG_SCREEN[1],
@@ -2274,6 +2274,7 @@ test("a pan brings no coarser tile back over sharp ground, and no tile on screen
       delayMs,
       fromEmpty: false,
       aheadMargin,
+      lead,
     });
   const late = (log) => log.swaps.filter((bands) => bands < 1.5).length;
   // Each pan caught a different fault while this was built: the margin
@@ -2293,10 +2294,154 @@ test("a pan brings no coarser tile back over sharp ground, and no tile on screen
       assert.equal(log.givenUp, 0, `${name}, ${delayMs} ms a tile`);
     }
   }
-  // The check sees the fault: asked for only once on screen, the same pan puts tiles back.
-  const before = await fly(pans["looking north"], 200, 0);
+  // The check sees the fault: asked for only once on screen, and only
+  // where the camera is, the same pan puts tiles back.
+  const before = await fly(pans["looking north"], 200, 0, false);
   assert.ok(before.putBack.length >= 10, `${before.putBack.length} tiles put back`);
   assert.ok(late(before) >= 50, `${late(before)} late tiles`);
+});
+
+// Tiles asked for where the camera will be (issue 89).
+
+/** Corner to corner over the test area, 4.5 km from 400 m away, or back the other way. */
+function fastPan(metersPerSecond, { back = false, ...angles } = {}) {
+  const frames = Math.round((4534 / metersPerSecond) * 60);
+  return Array.from({ length: frames }, (_, frame) => {
+    const t = back ? 1 - frame / (frames - 1) : frame / (frames - 1);
+    return closeOver(-1700 + 3400 * t, 1500 - 3000 * t, angles);
+  });
+}
+
+const lateSwapsOf = (path, delayMs, lead) =>
+  callProbe(harness.page, "lateSwaps", NAME, {
+    width: BIG_SCREEN[0],
+    height: BIG_SCREEN[1],
+    path,
+    delayMs,
+    fromEmpty: false,
+    lead,
+  });
+const lateIn = (log) => log.swaps.filter((bands) => bands < 1.5).length;
+
+test("a pan faster than its tiles asks for them where it is going, and puts far fewer coarse tiles back", async () => {
+  // The ground crosses the screen in under a second: 900 m a second from 400 m away.
+  const pan = fastPan(900);
+  const quick = await lateSwapsOf(pan, 200);
+  assert.deepEqual(quick.putBack, []);
+  assert.equal(lateIn(quick), 0);
+
+  // Half a second a tile: the camera is 450 m on by the time a tile lands.
+  const led = await lateSwapsOf(pan, 500);
+  const unled = await lateSwapsOf(pan, 500, false);
+  assert.ok(unled.putBack.length >= 8, `${unled.putBack.length} put back with no lead`);
+  assert.deepEqual(led.putBack, []);
+  assert.ok(lateIn(led) * 2 < lateIn(unled), `${lateIn(led)} late, ${lateIn(unled)} with no lead`);
+  // Tiles asked for where the camera is are passed before they land, and given up.
+  assert.ok(led.givenUp * 4 < unled.givenUp, `${led.givenUp} given up, ${unled.givenUp} before`);
+  assert.ok(led.fetched <= unled.fetched, `${led.fetched} fetched, ${unled.fetched} before`);
+
+  // Toward the far edge of the screen the margin is the thinnest, in time:
+  // a pan that way put tiles back on the best connection.
+  const away = fastPan(900, { back: true });
+  const awayUnled = await lateSwapsOf(away, 80, false);
+  const awayLed = await lateSwapsOf(away, 80);
+  assert.ok(awayUnled.putBack.length >= 8, `${awayUnled.putBack.length} put back with no lead`);
+  // What is left is the pan's first frames: it starts at full speed, with no warning.
+  assert.ok(awayLed.putBack.length <= 1, `${awayLed.putBack}`);
+  assert.ok(
+    awayLed.putBack.every((frame) => frame < 6),
+    `${awayLed.putBack}`,
+  );
+
+  // And with the camera turned, where the pan leaves by a corner of the screen.
+  const turned = fastPan(900, { azimuth: 45 });
+  const turnedUnled = await lateSwapsOf(turned, 200, false);
+  const turnedLed = await lateSwapsOf(turned, 200);
+  assert.ok(turnedUnled.putBack.length >= 10, `${turnedUnled.putBack.length} put back`);
+  assert.deepEqual(turnedLed.putBack, []);
+});
+
+test("a lead changes what is asked for and never what is drawn", async () => {
+  // Each with the move the camera is expected to make: pans, two zooms in and a climb.
+  const views = [
+    [closeOver(-500, 300), [500, -450, 0]],
+    [closeOver(500, -300, { azimuth: 45 }), [-400, 500, 0]],
+    [closeOver(0, 0, { elevation: 25 }), [0, 600, 0]],
+    // Two thirds of the way down to the ground: the tiles drawn there are
+    // two levels finer, under tiles that are drawn from here.
+    [{ ...closeOver(0, 0), distance: 3000 }, [0, 1000, -1732]],
+    [
+      { ...closeOver(300, 200, { elevation: 40, azimuth: 30 }), distance: 1200 },
+      [-268, -464, -450],
+    ],
+    [{ ...closeOver(0, 0, { azimuth: 200 }), distance: 800 }, [300, 100, 700]],
+  ];
+  for (const [at, [camera, lead]] of views.entries()) {
+    const picked = await callProbe(harness.page, "ledSelection", NAME, camera, lead, ...BIG_SCREEN);
+    assert.deepEqual(picked.drawn, picked.drawnUnled, `view ${at}`);
+    // Every tile the view draws once the camera is there was asked about
+    // from here. Without the lead some were not.
+    assert.ok(picked.drawnThere.length > 0);
+    assert.deepEqual(picked.unasked, [], `view ${at}`);
+    assert.ok(picked.unaskedUnled.length > 0, `view ${at}: nothing was missed without the lead`);
+  }
+});
+
+test("a camera that turns is not taken to be going anywhere", async () => {
+  // All the way round a spot in six seconds. The eye moves 40 m a frame, and none of it is a pan.
+  const orbit = Array.from({ length: 360 }, (_, degrees) =>
+    closeOver(200, -100, { azimuth: degrees }),
+  );
+  const led = await lateSwapsOf(orbit, 200);
+  const unled = await lateSwapsOf(orbit, 200, false);
+  assert.ok(led.fetched > 10);
+  assert.deepEqual(led, unled);
+});
+
+test("tiles asked for where a fast flight is going stay inside the budget, and are not fetched twice", async () => {
+  const budgets = await callProbe(harness.page, "budgets", []);
+  // Over the shoulder, across the range's corner at 2.25 times the
+  // camera's distance a second: the view and speed that asked for the most.
+  const camera = FLIGHTS["over the shoulder"];
+  const perFrame = (2.25 * camera.distance) / 60;
+  const path = Array.from({ length: 178 }, (_, i) => ({
+    ...camera,
+    target: [2000 + 0.7 * perFrame * i, 14_000 - 0.7 * perFrame * i, 2400],
+  }));
+  const lines = [];
+  for (const [device, [width, height]] of Object.entries(SCREENS)) {
+    const budget = budgets[device];
+    const fly = (tileMs) =>
+      callProbe(harness.page, "fly", RANGE_MANIFEST, {
+        width,
+        height,
+        budget,
+        path,
+        roundsPerStep: 1,
+        tileMs,
+        frameMs: 1000 / 60,
+      });
+    const unled = await fly(0);
+    // A second a tile is the longest way the stream ever takes.
+    const led = await fly(1000);
+    assert.deepEqual(led.faults, [], device);
+    const needOf = (log) =>
+      Math.max(
+        ...log.steps.map(
+          (step) => step.drawn * log.tileBytes + (step.inUse - step.drawn) * log.bareBytes,
+        ),
+      );
+    const most = (log) => Math.max(...log.steps.map((step) => step.inUse));
+    assert.ok(most(led) > most(unled) + 20, `${device}: ${most(led)} tiles in use, ${most(unled)}`);
+    assert.ok(needOf(led) <= budget, `${device}: ${Math.round(needOf(led) / 2 ** 20)} MB`);
+    // The way is shortened as the budget fills. Cut off instead, it lets
+    // its tiles go, they are dropped, and it asks for them again.
+    assert.ok(led.fetched < 2 * unled.fetched, `${device}: ${led.fetched}, ${unled.fetched}`);
+    lines.push(
+      `${device}: ${most(led)} tiles in one view (${Math.round(needOf(led) / 2 ** 20)} MB), ${most(unled)} (${Math.round(needOf(unled) / 2 ** 20)} MB) with no lead; ${led.fetched} fetched, ${unled.fetched} with no lead`,
+    );
+  }
+  console.log(lines.join("\n"));
 });
 
 test("a box taken to be off screen never has a point in view, and few boxes out of view are taken to be on screen", async () => {
@@ -2311,5 +2456,20 @@ test("a box taken to be off screen never has a point in view, and few boxes out 
     // ones past a corner of the screen. With the other directions, 0.5%.
     const undecided = count - trial.inView - trial.ruledOut;
     assert.ok(undecided < count / 100, `margin ${margin}: ${undecided} boxes undecided`);
+  }
+  // The same with each camera on its way somewhere: a box is ruled out
+  // only if no place on the way has a point of it in view.
+  for (const margin of [0, 0.25]) {
+    const trial = await callProbe(
+      harness.page,
+      "offScreenTrial",
+      count,
+      margin,
+      ...BIG_SCREEN,
+      true,
+    );
+    assert.equal(trial.wrong, 0, `margin ${margin}, led`);
+    assert.ok(trial.ruledOut > count / 2, JSON.stringify(trial));
+    assert.ok(count - trial.inView - trial.ruledOut < count / 50, JSON.stringify(trial));
   }
 });

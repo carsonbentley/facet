@@ -84,6 +84,8 @@ export interface Selection {
    * be here and in `draw`, when it is drawn for another reason.
    */
   soon: TileId[];
+  /** Meters from the camera to the nearest tile on screen, drawn or walked through. Infinity with none. */
+  nearest: number;
 }
 
 type Mat16 = readonly [
@@ -98,6 +100,9 @@ interface Box {
   low: Point;
   high: Point;
 }
+
+const STILL: Point = [0, 0, 0];
+const isStill = (lead: Point) => lead[0] === 0 && lead[1] === 0 && lead[2] === 0;
 
 function boxOf(footprint: TileFootprint, range: readonly [number, number], margin: number): Box {
   return {
@@ -120,8 +125,13 @@ function distanceTo(box: Box, point: Point): number {
  * With a `margin` the view is taken that much wider and higher than the
  * screen: 0.25 adds a quarter of the half-width beyond the left and the
  * right edge, and a quarter of the half-height above and below.
+ *
+ * With a `lead` the question is asked of the view on its whole way to
+ * where the camera will be: the box is certainly beyond one edge only if
+ * it is beyond that same edge from both ends of the way, and then it is
+ * from everywhere between.
  */
-function isBeyondAnEdge(box: Box, viewProjection: Mat4, margin: number): boolean {
+function isBeyondAnEdge(box: Box, viewProjection: Mat4, margin: number, lead: Point): boolean {
   // Column-major: element (row, column) is at column * 4 + row.
   const [m0, m1, , m3, m4, m5, , m7, m8, m9, , m11, m12, m13, , m15] =
     viewProjection as unknown as Mat16;
@@ -130,21 +140,27 @@ function isBeyondAnEdge(box: Box, viewProjection: Mat4, margin: number): boolean
   let below = 0;
   let above = 0;
   let behind = 0;
-  for (let corner = 0; corner < 8; corner++) {
-    const x = corner & 1 ? box.high[0] : box.low[0];
-    const y = corner & 2 ? box.high[1] : box.low[1];
-    const z = corner & 4 ? box.high[2] : box.low[2];
-    const clipX = m0 * x + m4 * y + m8 * z + m12;
-    const clipY = m1 * x + m5 * y + m9 * z + m13;
-    const clipW = m3 * x + m7 * y + m11 * z + m15;
-    const edge = clipW * (1 + margin);
-    if (clipX < -edge) left++;
-    if (clipX > edge) right++;
-    if (clipY < -edge) below++;
-    if (clipY > edge) above++;
-    if (clipW <= 0) behind++;
+  // Seen from a camera that has moved by `lead`, the box is where it would
+  // be for this one had the box moved the other way.
+  const ends = isStill(lead) ? 1 : 2;
+  for (let end = 0; end < ends; end++) {
+    for (let corner = 0; corner < 8; corner++) {
+      const x = (corner & 1 ? box.high[0] : box.low[0]) - end * lead[0];
+      const y = (corner & 2 ? box.high[1] : box.low[1]) - end * lead[1];
+      const z = (corner & 4 ? box.high[2] : box.low[2]) - end * lead[2];
+      const clipX = m0 * x + m4 * y + m8 * z + m12;
+      const clipY = m1 * x + m5 * y + m9 * z + m13;
+      const clipW = m3 * x + m7 * y + m11 * z + m15;
+      const edge = clipW * (1 + margin);
+      if (clipX < -edge) left++;
+      if (clipX > edge) right++;
+      if (clipY < -edge) below++;
+      if (clipY > edge) above++;
+      if (clipW <= 0) behind++;
+    }
   }
-  return left === 8 || right === 8 || below === 8 || above === 8 || behind === 8;
+  const all = ends * 8;
+  return left === all || right === all || below === all || above === all || behind === all;
 }
 
 /**
@@ -224,8 +240,11 @@ function axesOf(eye: Point, rays: Point[]): Float64Array {
  * eye is past the box and no corner ray comes back toward it. A box much
  * larger than the view, lying past a corner of the screen, has corners
  * beyond different edges and is not ruled out by the edges alone.
+ *
+ * With a `lead` the view must be to that side of the box along the same
+ * direction from both ends of the camera's way.
  */
-function viewMisses({ low, high }: Box, axes: Float64Array): boolean {
+function viewMisses({ low, high }: Box, axes: Float64Array, lead: Point): boolean {
   for (let i = 0; i < axes.length; i += AXIS_NUMBERS) {
     // Turned so that the view leads onward: then the box's farthest corner counts.
     const way = axes[i + 4] as number;
@@ -236,7 +255,9 @@ function viewMisses({ low, high }: Box, axes: Float64Array): boolean {
       x * (x > 0 ? high[0] : low[0]) +
       y * (y > 0 ? high[1] : low[1]) +
       z * (z > 0 ? high[2] : low[2]);
-    if ((axes[i + 3] as number) * way > reach) return true;
+    // A camera that goes back along the direction has the box reach further.
+    const gained = Math.max(0, -(x * lead[0] + y * lead[1] + z * lead[2]));
+    if ((axes[i + 3] as number) * way > reach + gained) return true;
   }
   return false;
 }
@@ -247,14 +268,23 @@ function viewMisses({ low, high }: Box, axes: Float64Array): boolean {
  * A box this does not rule out may still be off screen. That costs a
  * wasted draw, and where the box is a tile's child that is not loaded, it
  * holds the tile's other children back until it is.
+ *
+ * With a `lead`, how far the camera will have moved without turning, the
+ * box is ruled out only if it is certainly out of that reach all the way
+ * there.
  */
 export function offScreenTest(
   view: Pick<SelectionView, "eye" | "viewProjection">,
   margin = 0,
+  lead: Point = STILL,
 ): (box: Box) => boolean {
   const axes = axesOf(view.eye, cornerRays(view.viewProjection, margin));
-  return (box) => isBeyondAnEdge(box, view.viewProjection, margin) || viewMisses(box, axes);
+  return (box) =>
+    isBeyondAnEdge(box, view.viewProjection, margin, lead) || viewMisses(box, axes, lead);
 }
+
+/** In how many steps the camera's way is walked to find where it comes closest to a tile. */
+const LEAD_STEPS = 4;
 
 /**
  * Picks the tiles to draw and the tiles to fetch for one view.
@@ -267,19 +297,45 @@ export function offScreenTest(
  * Ground within `margin` of the screen's edge is walked the same way, down
  * to the tiles that would be drawn if it were on screen, but only to ask
  * for them. Nothing there is drawn, and nothing on screen waits for it.
+ *
+ * `lead` is how far the camera is expected to move, without turning,
+ * before a tile asked for now has arrived. The ground the view passes
+ * over on its way there is asked for like the ground within `margin`, at
+ * the level the camera will need when it is closest. With no lead a fast
+ * pan on a slow connection reaches its tiles before they do. What is
+ * drawn does not depend on it.
  */
 export function selectTiles(
   pyramid: Pyramid,
   view: SelectionView,
   loaded: LoadedRange,
   margin = AHEAD_MARGIN,
+  lead: Point = STILL,
 ): Selection {
   const draw: TileId[] = [];
   const fetch: TileId[] = [];
   const ahead: TileId[] = [];
   const soon: TileId[] = [];
+  let nearest = Infinity;
   const offScreen = offScreenTest(view);
-  const outOfReach = margin > 0 ? offScreenTest(view, margin) : () => true;
+  const led = !isStill(lead);
+  const outOfReach = margin > 0 || led ? offScreenTest(view, margin, lead) : () => true;
+  /** The least distance to a box from the camera's way to where it will be. */
+  const nearestOnTheWay = (box: Box, fromHere: number): number => {
+    let nearest = fromHere;
+    for (let step = 1; step <= LEAD_STEPS; step++) {
+      const share = step / LEAD_STEPS;
+      nearest = Math.min(
+        nearest,
+        distanceTo(box, [
+          view.eye[0] + lead[0] * share,
+          view.eye[1] + lead[1] * share,
+          view.eye[2] + lead[2] * share,
+        ]),
+      );
+    }
+    return Math.max(nearest, 1e-3);
+  };
 
   /** `seen` is false for a tile whose parent is itself off screen. */
   const visit = (id: TileId, range: HeightRange, seen: boolean): void => {
@@ -288,12 +344,21 @@ export function selectTiles(
     seen &&= !offScreen(box);
     if (!seen && outOfReach(box)) return;
 
-    const distance = Math.max(distanceTo(box, view.eye), 1e-3);
+    const fromHere = Math.max(distanceTo(box, view.eye), 1e-3);
+    if (seen) nearest = Math.min(nearest, fromHere);
+    const fromTheWay = led ? nearestOnTheWay(box, fromHere) : fromHere;
+    // A tile on screen is drawn for where the camera is. One that is not
+    // is wanted for where the camera will be when it is.
+    const distance = seen ? fromHere : fromTheWay;
     const fineEnoughFrom = footprint.spacing * fullDetailDistance(view.pixelsPerRadian);
     if (id.level === 0 || distance >= fineEnoughFrom) {
       if (seen) draw.push(id);
       else soon.push(id);
-      return;
+      // A drawn tile the camera is coming closer to will be too coarse by
+      // the time its children could arrive. They are asked for now, like
+      // tiles off screen.
+      if (!seen || id.level === 0 || fromTheWay >= fineEnoughFrom) return;
+      seen = false;
     }
 
     // A child's own height range is not known until it is loaded. Its
@@ -340,5 +405,5 @@ export function selectTiles(
     if (!range) fetch.push(root);
     else visit(root, range, true);
   }
-  return { draw, fetch, ahead, soon };
+  return { draw, fetch, ahead, soon, nearest };
 }
