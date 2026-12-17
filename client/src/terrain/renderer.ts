@@ -7,6 +7,7 @@ import type { Mat4 } from "wgpu-matrix";
 import { DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, type FrameTarget } from "../gpu/targets";
 import shaderSource from "../shaders/terrain.wgsl?raw";
 import { heightsInMeters, type Heightmap } from "./heightmap";
+import { EDGES, mendEdges, UNMENDED, type Beside } from "./edges";
 import { bakeNormals, normalBytes, normalLayout, NORMAL_TEXEL_BYTES } from "./normals";
 
 /** What changes from one frame to the next. */
@@ -81,6 +82,26 @@ export interface TerrainTile {
    * that arrived late is eased in with it (ease.ts).
    */
   ease(coarseness: number): void;
+  /**
+   * Measures the normals along the tile's edges again, across each edge,
+   * with samples from the heightmaps beside it (edges.ts), wherever that
+   * has become possible since the last call, and writes them over the
+   * edges of the tile's normal texture. Nothing else of the tile changes.
+   *
+   * False if the tile has no normal texture now, and so nothing was done:
+   * before its first `upload`, and after `release("all")`. The next
+   * `upload` then works the normals out from the tile's own heights
+   * alone, and its edges are one-sided until this is called again.
+   */
+  mendEdges(beside: Beside): boolean;
+  /**
+   * For each edge (north, east, south, west), the finest level of the
+   * tile's normals that is measured across it now: 0 once a tile of the
+   * same level has supplied the samples, which is as good as it gets, and
+   * UNMENDED (edges.ts) while they are as the tile's own heights gave
+   * them. All UNMENDED again after `release("all")`.
+   */
+  readonly mendedFrom: readonly number[];
   /** Frees everything. The tile must not be drawn again. */
   destroy(): void;
 }
@@ -241,6 +262,8 @@ export function createTerrainRenderer(
     bindGroup: GPUBindGroup | undefined;
     grid: Grid;
     coarseness: number;
+    /** For each edge, the finest level of normals that is measured across it. See `mendEdges` in edges.ts. */
+    mendedFrom: number[];
   }
 
   const uploadHeights = ({ size, stored }: Heightmap): GPUTexture => {
@@ -323,6 +346,7 @@ export function createTerrainRenderer(
         bindGroup: undefined,
         grid: gridFor(size),
         coarseness: 0,
+        mendedFrom: EDGES.map(() => UNMENDED),
         get gpuBytes() {
           return (
             (tile.heights ? size * size * HEIGHT_TEXEL_BYTES : 0) +
@@ -355,6 +379,8 @@ export function createTerrainRenderer(
           tile.uniforms?.destroy();
           tile.uniforms = undefined;
           heightmap.normals = undefined;
+          // Normals that are worked out again start one-sided again.
+          tile.mendedFrom = EDGES.map(() => UNMENDED);
         },
         ease(coarseness) {
           if (coarseness === tile.coarseness) return;
@@ -366,6 +392,20 @@ export function createTerrainRenderer(
             COARSENESS_OFFSET,
             new Float32Array([coarseness]),
           );
+        },
+        mendEdges(beside) {
+          if (!tile.normals) return false;
+          const mended = mendEdges(heightmap, beside, tile.mendedFrom);
+          tile.mendedFrom = mended.mendedFrom;
+          for (const { x, y, width, height, data } of mended.strips) {
+            device.queue.writeTexture(
+              { texture: tile.normals, origin: [x, y] },
+              data,
+              { bytesPerRow: width * NORMAL_TEXEL_BYTES },
+              [width, height],
+            );
+          }
+          return true;
         },
         destroy() {
           tile.release("all");
