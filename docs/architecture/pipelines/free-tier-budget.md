@@ -2,26 +2,43 @@
 
 Facet's data lives in a Cloudflare R2 bucket ([ADR 018](../../adr/018-storage-and-compute-host.md)). R2 gives a free allowance every month and bills for anything past it. **Cloudflare has no spending cap for R2.** Its spending limits cover Workers and Durable Objects only, and its budget alerts send mail and stop nothing. So the cap has to be built, and this page is how.
 
-- **Code:** [`pipeline/publish/`](../../../pipeline/publish/README.md)
+- **Decision:** [ADR 027](../../adr/027-tiles-through-a-worker.md)
+- **Code:** [`pipeline/publish/`](../../../pipeline/publish/README.md) and [`worker/`](../../../worker/README.md)
 - **Monitor:** [`.github/workflows/r2-usage.yml`](../../../.github/workflows/r2-usage.yml), every hour
-- **Checked on:** 2026-12-17, against Cloudflare's [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [spend management](https://developers.cloudflare.com/billing/manage/spend-management/) and [budget alerts](https://developers.cloudflare.com/billing/manage/budget-alerts/) pages
+- **Checked on:** 2026-12-17, against Cloudflare's [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [spend management](https://developers.cloudflare.com/billing/manage/spend-management/) and [budget alerts](https://developers.cloudflare.com/billing/manage/budget-alerts/) pages
 
 ## What is free, and what going over costs
 
 The allowance is for the whole Cloudflare account, not one bucket. Usage is rounded up to the next unit, so one byte over is billed as a whole gigabyte.
 
-| | Free each month | Price past that | Who can spend it |
-| --- | --- | --- | --- |
-| Storage | 10 GB | $0.0185 per GB a month from 2027-01-01 | Only the upload job |
-| Write operations (Class A: uploads and listings) | 1 million | $4.50 per million | Only the upload job |
-| Read operations (Class B: downloads) | 10 million | $0.36 per million | Anyone on the internet |
-| Downloads by size (egress) | Unlimited | Free | |
+| | Free each month | Price past that | Who can spend it | What caps it |
+| --- | --- | --- | --- | --- |
+| Storage | 10 GB | $0.0185 per GB a month from 2027-01-01 | Only the upload job | The upload job, at 8 GB |
+| Write operations (Class A: uploads and listings) | 1 million | $4.50 per million | Only the upload job | The upload job, at 500,000 |
+| Read operations (Class B: downloads) | 10 million | $0.36 per million | Anyone, through the Worker | The free Workers plan, at about 3.1 million |
+| Downloads by size (egress) | Unlimited | Free | | |
 
-Deleting is free. A read that Cloudflare's cache answers never reaches the bucket and is not counted.
+Deleting is free. A read that a cache answers never reaches the bucket and is not counted.
 
-The first two rows are spent only by Facet's own job, so they can be capped for certain. The third is spent by strangers, so it can be made very hard to run up and can be shut off, but not capped for certain. That is the honest limit of what follows. The size of that risk is small: ten million reads past the allowance costs $3.60.
+## Guard 1: the bucket is private, and a free Worker is the only door
 
-## Guard 1: the upload job refuses before it uploads
+The bucket has no public address. The page reads tiles from a small Cloudflare Worker, [`worker/src/index.js`](../../../worker/src/index.js), at `facet-tiles.<account>.workers.dev`. The Worker reads the bucket through a binding and passes the file on.
+
+This is what caps reads. The free Workers plan answers **100,000 requests a day** across the account, resets at midnight UTC, and after that returns an error page (Cloudflare's error 1027) without running the Worker. It does not bill. Every read of the bucket is one request to the Worker, so the bucket cannot be read more than 100,000 times a day, which is at most 3.1 million in a 31 day month against a free allowance of 10 million. No flood from outside can pass that, because Cloudflare stops counting before R2 does.
+
+The Worker also keeps most requests from reaching the bucket at all:
+
+- **Cloudflare's cache answers first.** A tile that the data center has seen is served from its cache and the bucket is not asked. A missing tile is remembered for five minutes.
+- **No query strings.** A random `?x=` on the end is how someone asks for one file a million times past a cache. The page never sends one, so the Worker refuses them.
+- **Only `/terrain/`.** Any other path, the ledger included, is refused without asking the bucket.
+- **Only GET and HEAD.** The Worker has no code that writes or deletes.
+- **Only Facet's pages may read from a browser.** Cross-origin permission is given to `https://carsonbentley.github.io` and `http://localhost:5173`.
+
+The price of this guard is that the cap is also a ceiling on honest traffic. A visitor's first look loads a few hundred tiles, so the site serves a few hundred new visitors a day before tiles stop until midnight UTC. Repeat visits cost almost nothing, because the browser keeps every tile for a year.
+
+Two things would remove the cap, and neither should happen without rereading this page: moving the account to the paid Workers plan, which has no daily limit, and giving the bucket a public address of its own.
+
+## Guard 2: the upload job refuses before it uploads
 
 [`publish.py`](../../../pipeline/publish/publish.py) is the only way anything is written to the bucket. Before the first file is sent it lists the whole bucket, reads a ledger of what earlier uploads cost, and works out what this one would do. If the answer passes any cap, it stops with nothing uploaded and says which cap and why.
 
@@ -44,45 +61,42 @@ How it keeps the count honest:
 - **Nothing is deleted by the job.** Making room is a decision for a person.
 - **31 days, not a calendar month.** The window slides, so it does not matter which day Cloudflare's month starts.
 
+Every published file is immutable: a rebuild goes to a new version folder. So the job uploads each one with `Cache-Control: public, max-age=31536000, immutable`, and the Worker passes that header on. The few files that are replaced in place get five minutes.
+
 What it cannot see: an upload made some other way, by the dashboard or another tool. Guard 3 sees those.
-
-## Guard 2: caches answer the reads
-
-Every published file is immutable: a rebuild goes to a new version folder. So the job uploads each one with `Cache-Control: public, max-age=31536000, immutable`. A browser that has a tile never asks for it again, and Cloudflare's cache answers other visitors without touching the bucket. The few files that are replaced in place get five minutes.
-
-The headers only help if Cloudflare is told to cache these files, which is a setting on the domain (the checklist below). On the bucket's `r2.dev` address nothing is cached at all, which is one reason that address is turned off.
 
 ## Guard 3: the monitor, and the shut-off
 
-Every hour a GitHub Actions job asks Cloudflare what the account really used in the last 31 days, and compares it with the free allowance:
+Guards 1 and 2 cap what Facet's own code can cause. The monitor watches what the account was really billed for, whoever did it. Every hour a GitHub Actions job asks Cloudflare for the last 31 days of R2 use across the account, and compares it with the free allowance:
 
 - **Under half of every allowance:** nothing happens.
 - **Half or more of any:** the job fails, and GitHub mails the repository's owner. Nothing is turned off.
-- **Four fifths or more of any:** the job also turns off public reading of the bucket, at its own domain and at `r2.dev`. The page then cannot load its manifest and draws its stand-in hills, as it does today when the terrain is missing. Turning it back on is a person's decision: R2, the bucket, Settings, Custom Domains.
+- **Four fifths or more of any:** the job also takes the Worker off its public address, and turns off the bucket's `r2.dev` address in case someone turned it on. The page then cannot load its manifest and draws its stand-in hills, as it does when the terrain is missing. Turning it back on is a person's decision: Workers & Pages, `facet-tiles`, Settings, Domains & Routes.
 
-This counts everything, whoever did it. The gap it leaves is time: the job runs hourly and Cloudflare's counts lag, so a determined flood could go from four fifths to past the allowance before it is shut off. The domain rules below are what make that flood hard.
+The Worker's deploy runs the same check first and refuses past four fifths, so a deploy cannot put back a Worker the monitor took down.
+
+With guards 1 and 2 working, the monitor should never fire. It is there for what they cannot see: another bucket or project on the same account, an upload by hand, a change of plan.
 
 The monitor does nothing until its token exists (the checklist below). Until then it runs, warns that it is not watching, and passes.
 
 ## What is not proven yet
 
-The upload job was run with the real S3 library against a stand-in S3 server, and the arithmetic is tested in CI. Nothing here has run against Cloudflare itself, because the account's keys are only in GitHub. The first real run of each is the test:
+- **The Worker** is tested in CI against a stand-in bucket, and was run in Cloudflare's local runtime with a brotli tile: the stored bytes come back unchanged with `Content-Encoding: br`, the second request is answered from the cache, and query strings, other folders and writes are refused. It has not been deployed.
+- **The upload job** was run with the real S3 library against a stand-in S3 server. It has not run against R2.
+- **The monitor's** usage query and its two shut-off requests are written from Cloudflare's API pages and have never been sent. The first run by hand from the Actions tab, after the token is added, is their test.
+- **That Cloudflare's cache answers on a `workers.dev` address** is what its documentation implies and not something measured here. If it does not, every request reaches the bucket, and the daily cap still holds.
 
-- the first `publish.py --dry-run` against the bucket;
-- the first run of the monitor once its token is added. Run it by hand from the Actions tab and read its three percentages. The usage query and the two shut-off requests are written from Cloudflare's API pages and have not been sent.
+## Checklist for the Cloudflare account
 
-## Checklist for the Cloudflare dashboard
+Only the account's owner can do these.
 
-Only the account's owner can do these. In order of how much each one matters:
-
-1. **Turn off the `r2.dev` address.** R2, `facet-tiles`, Settings, Public Development URL, Disable. It is not cached and no rule below applies to it.
-2. **Cache everything on the tile domain.** The domain, Caching, Cache Rules, Create rule. When the hostname equals the tile domain: Eligible for cache. Leave Edge TTL on "Use cache-control header if present".
-3. **Turn on Smart Tiered Cache.** The domain, Caching, Tiered Cache. Free. Cloudflare's data centers then ask each other before they ask the bucket.
-4. **Block what the page never asks for.** The domain, Security, WAF, Custom rules. Block when the hostname equals the tile domain and any of: the query string is not empty (a random `?x=` on the end is how someone gets around a cache), the method is not GET, HEAD or OPTIONS, or the path does not start with `/terrain/`.
-5. **Rate limit.** The domain, Security, WAF, Rate limiting rules. The free plan has one rule: per address, counted over 10 seconds, blocked for 10 seconds. Start at 300 requests, and raise it if a fast pan loses tiles.
-6. **Create the monitor's token.** My Profile, API Tokens, Create Token, custom: Account, Account Analytics, Read; and Account, Workers R2 Storage, Edit. Add it to the repository as the secret `CLOUDFLARE_API_TOKEN`, and add the tile domain as the repository variable `R2_PUBLIC_DOMAIN`. Then run the "R2 usage" workflow by hand once.
+1. **Stay on the free Workers plan.** It is the read cap. Nothing to click; just do not upgrade.
+2. **Create the bucket `facet-tiles` and leave it private.** No custom domain. Under Settings, Public Development URL should say disabled, which is how a new bucket starts.
+3. **Create the upload keys.** R2, Manage API Tokens: Object Read & Write, on `facet-tiles` only. Add them to the repository as the secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
+4. **Create one API token for the Worker and the monitor.** My Profile, API Tokens, Create Token, custom, all under Account: Workers Scripts, Edit; Workers R2 Storage, Edit; Account Analytics, Read. Add it as the secret `CLOUDFLARE_API_TOKEN`.
+5. **Run the "Deploy tile Worker" workflow** from the Actions tab. Its log ends with the Worker's address.
+6. **Run the "R2 usage" workflow** by hand once and read its three percentages.
 7. **Add a budget alert at $1.** Manage Account, Billing, Billable Usage, Create budget alert. It stops nothing, and it only fires once money is owed, so it is the last line and not the first.
 8. **Abort unfinished multipart uploads after a day.** R2, `facet-tiles`, Settings, Object lifecycle rules. The job never starts one, so this only cleans up after other tools.
-9. **Keep the upload keys narrow.** The R2 API token behind `R2_ACCESS_KEY_ID` should be Object Read & Write on `facet-tiles` only.
 
-If the account ever holds a second bucket or another project, its use counts against the same allowance. The monitor sees it. The upload caps do not.
+If the account ever holds a second bucket, another Worker or another project, its use counts against the same allowances, the 100,000 requests a day included.

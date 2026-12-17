@@ -1,12 +1,12 @@
 # Publish stage
 
-The only code that writes to the storage host ([ADR 018](../../docs/adr/018-storage-and-compute-host.md)), and the code that watches what the host has been asked to do. Cloudflare R2 has no spending cap, so the cap is here. The reasoning and the numbers are in [the free-tier budget page](../../docs/architecture/pipelines/free-tier-budget.md).
+The only code that writes to the storage host ([ADR 018](../../docs/adr/018-storage-and-compute-host.md)), and the code that watches what the host has been asked to do. Reading goes through [the tile Worker](../../worker/README.md). Cloudflare R2 has no spending cap, so the cap is here. The reasoning and the numbers are in [the free-tier budget page](../../docs/architecture/pipelines/free-tier-budget.md).
 
 | File | What it is |
 | --- | --- |
 | `budget.py` | The free allowance, Facet's lower caps, and the arithmetic that decides whether an upload may start. No network in it |
 | `publish.py` | The upload command. Lists the bucket, sends only the files that changed, and refuses before the first file if a cap would be passed |
-| `usage.py` | The monitor. Reads the account's real usage from Cloudflare and, past four fifths of an allowance, turns off public reading of the bucket |
+| `usage.py` | The monitor. Reads the account's real usage from Cloudflare and, past four fifths of an allowance, takes the tile Worker off its public address |
 | `test_publish.py` | Tests for all three, against a bucket that is a dictionary. They run in CI |
 
 ## Run it
