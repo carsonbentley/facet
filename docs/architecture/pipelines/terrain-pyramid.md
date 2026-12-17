@@ -3,6 +3,7 @@
 The second stage of the terrain pipeline ([ADR 005](../../adr/005-terrain-source-and-pipeline.md)). It cuts the [mosaic](terrain-mosaic.md) into the tiles the client downloads, at nine levels of detail, in the addressing and encoding that [ADR 010](../../adr/010-tile-addressing-and-encoding.md) fixed, and writes the manifest that tells the client what exists.
 
 - **Code:** [`pipeline/pyramid/`](../../../pipeline/pyramid/README.md)
+- **The whole range:** [whole-box build](terrain-box.md), which runs this stage a cell at a time
 - **Test area output:** [`pipeline/pyramid/results/alta-seam/`](../../../pipeline/pyramid/results/alta-seam/manifest.json), built on 2026-12-16
 
 ## What it does
@@ -60,6 +61,6 @@ It is 16.8 MB, 12% more than brotli, as the benchmark predicted. The packing ins
 
 ## What is not done here
 
-- **The whole box.** One run holds its whole area in memory, which is fine for tens of square kilometers and not for 5,904. The whole-box build needs to go a piece at a time and merge the coarse levels at the end. At the measured rate it is about 4 GB of tiles and four to five hours of one processor, most of it brotli, so it should run as a job and not on a laptop. It has its own issue.
+- **The whole box.** One run holds its whole area in memory, which is fine for tens of square kilometers and not for 5,904. The [whole-box build](terrain-box.md) cuts the same tiles a cell at a time and is checked against this stage, which stays as the small reference. It came to 30,308 tiles and 3.3 GB.
 - **Publishing.** Tiles are written to a local folder. Putting them on the storage host is issue #48.
-- **The named gap** in cell `x43y449` ([terrain sources](terrain-sources.md#named-gap)) will come through as samples marked no data.
+- **The named gap** comes through as samples marked no data. The whole-box build found it to be one rectangle of 0.32 square kilometers ([whole-box build](terrain-box.md#the-gap-is-smaller-than-surveyed-and-is-somewhere-else)).

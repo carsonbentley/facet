@@ -2,5 +2,7 @@
 numpy>=2.0
 rasterio>=1.5
 brotli>=1.1
+# For box_preview.py.
+pillow>=11
 # For the tests.
 pytest>=8

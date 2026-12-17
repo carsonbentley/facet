@@ -63,7 +63,11 @@ Where projects overlap, the newest wins. Each 40 m square goes to the first proj
 
 One gap remains: 0.6 square kilometers of scattered slivers along the north edge of cell `x43y449`, between 430,960 and 440,000 E and 4,488,480 and 4,490,000 N (near 40.55° N, 111.76° W, on the ridge between Little Cottonwood Canyon and Utah County). It sits where the 2023 Salt Lake County survey stops at the county line and the neighboring surveys do not quite reach it. The mosaic stage (issue #46) has to decide what goes there: a UGRC product if one covers it, or the national 10 m model for those slivers, marked as such in the manifest.
 
+That was the gap as seen at one sample every 40 m. The [whole-box build](terrain-box.md#the-gap-is-smaller-than-surveyed-and-is-somewhere-else) read every sample and found one rectangle of 0.32 square kilometers on the valley floor near Draper, between 430,962 and 431,777 E and 4,488,479 and 4,488,886 N. The bounds above are the 40 m estimate and the place named is wrong: the gap is not on the ridge.
+
 ## Open questions for the mosaic stage
+
+Snow and seams were answered for the whole box by the [whole-box build](terrain-box.md#snow). The questions as they stood:
 
 - **Snow.** A flight over snow measures the snow, not the ground. The flight windows above are for whole projects, so they cannot say when a given hillside was flown. Two are a concern: the 2020 statewide survey began on April 27, when the high ground still holds snow, and it supplies 39% of the box; and the 2013 to 2014 surveys ran through winter, though over low ground. Where a suspect project overlaps a summer one, the mosaic stage should compare them and report the difference.
 - **Seams.** Fifteen projects mean many joins. ADR 005 accepts a step of a few centimeters to decimeters at a seam, but it has to be measured and reported, not assumed.

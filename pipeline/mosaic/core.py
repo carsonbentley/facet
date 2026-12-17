@@ -50,6 +50,107 @@ def difference_stats(differences: np.ndarray) -> dict | None:
     }
 
 
+# A tally is a count of height differences per centimeter. Unlike a median,
+# two tallies can be added, which is how an area too big for one piece gets
+# one set of statistics: each piece tallies its own differences and the
+# tallies are summed (pipeline/pyramid/box.py).
+TALLY_BIN = 0.01  # meters
+TALLY_LIMIT = 20.0  # differences beyond this are counted in the end bins
+TALLY_BINS = 2 * round(TALLY_LIMIT / TALLY_BIN) + 1
+
+
+def tally(differences: np.ndarray) -> dict | None:
+    """Counts a set of height differences per centimeter, or None if there are none.
+
+    The sum, the sum of squares and the largest size are kept exactly, so the
+    mean, the rms and the maximum of a merged tally are exact. Its median and
+    95% figure are right to the centimeter.
+    """
+    differences = differences[np.isfinite(differences)].astype(np.float64)
+    if differences.size == 0:
+        return None
+    middle = TALLY_BINS // 2
+    bins = np.clip(np.rint(differences / TALLY_BIN).astype(np.int64) + middle, 0, TALLY_BINS - 1)
+    counts = np.bincount(bins, minlength=TALLY_BINS)
+    filled = np.nonzero(counts)[0]
+    first, last = int(filled[0]), int(filled[-1])
+    return {
+        "samples": int(differences.size),
+        "sum": float(differences.sum()),
+        "sumSquares": float((differences**2).sum()),
+        "maxAbs": float(np.abs(differences).max()),
+        "firstBin": first,
+        "counts": counts[first : last + 1].tolist(),
+    }
+
+
+def merge_tallies(first: dict | None, second: dict | None) -> dict | None:
+    """The tally of both sets of differences together."""
+    if first is None or second is None:
+        return first or second
+    start = min(first["firstBin"], second["firstBin"])
+    end = max(t["firstBin"] + len(t["counts"]) for t in (first, second))
+    counts = np.zeros(end - start, dtype=np.int64)
+    for t in (first, second):
+        offset = t["firstBin"] - start
+        counts[offset : offset + len(t["counts"])] += np.asarray(t["counts"], dtype=np.int64)
+    return {
+        "samples": first["samples"] + second["samples"],
+        "sum": first["sum"] + second["sum"],
+        "sumSquares": first["sumSquares"] + second["sumSquares"],
+        "maxAbs": max(first["maxAbs"], second["maxAbs"]),
+        "firstBin": start,
+        "counts": counts.tolist(),
+    }
+
+
+def tally_stats(t: dict | None) -> dict | None:
+    """The same summary as difference_stats, from a tally."""
+    if t is None:
+        return None
+    counts = np.zeros(TALLY_BINS, dtype=np.int64)
+    counts[t["firstBin"] : t["firstBin"] + len(t["counts"])] = t["counts"]
+    middle = TALLY_BINS // 2
+    values = (np.arange(TALLY_BINS) - middle) * TALLY_BIN
+    samples = t["samples"]
+
+    def at_share(counts: np.ndarray, values: np.ndarray, share: float) -> float:
+        """The value below which `share` of the samples fall."""
+        index = int(np.searchsorted(np.cumsum(counts), share * samples, side="left"))
+        return float(values[min(index, len(values) - 1)])
+
+    # Fold the two signs together to count by size.
+    by_size = counts[middle:].copy()
+    by_size[1:] += counts[:middle][::-1]
+    return {
+        "samples": samples,
+        "median": round(at_share(counts, values, 0.5), 3),
+        "mean": round(t["sum"] / samples, 3),
+        "rms": round(float(np.sqrt(t["sumSquares"] / samples)), 3),
+        "p95Abs": round(at_share(by_size, values[middle:], 0.95), 3),
+        "maxAbs": round(t["maxAbs"], 3),
+    }
+
+
+def overlap_tallies(first: np.ndarray, second: np.ndarray, band: float = 250.0) -> dict | None:
+    """Tallies of second minus first where both have data: all of it, and per elevation band.
+
+    Returns {"all": tally, "byElevation": {"2750": tally, ...}} keyed by the
+    band's lower edge in meters, or None where the layers do not overlap.
+    """
+    both = np.isfinite(first) & np.isfinite(second)
+    if not both.any():
+        return None
+    differences = (second - first)[both]
+    floor = (np.floor(first[both] / band) * band).astype(np.int64)
+    return {
+        "all": tally(differences),
+        "byElevation": {
+            str(int(low)): tally(differences[floor == low]) for low in np.unique(floor)
+        },
+    }
+
+
 def overlap_report(first: np.ndarray, second: np.ndarray, band: float = 250.0) -> dict | None:
     """How two layers disagree where both have data: second minus first.
 
@@ -79,8 +180,13 @@ def overlap_report(first: np.ndarray, second: np.ndarray, band: float = 250.0) -
     return report
 
 
-def seam_report(provenance: np.ndarray, layers: list[np.ndarray]) -> list[dict]:
-    """Measures the step in the ground at every join between two projects.
+def seam_steps(
+    provenance: np.ndarray, layers: list[np.ndarray]
+) -> dict[tuple[int, int], tuple[np.ndarray, int]]:
+    """The step in the ground at every join between two projects.
+
+    Returns, for each pair of layer numbers that meet, the measured steps in
+    meters and the count of seam samples where the step could not be measured.
 
     A seam is a pair of neighboring samples that came from different layers.
     The step there is what the height would change by if the other project
@@ -115,15 +221,19 @@ def seam_report(provenance: np.ndarray, layers: list[np.ndarray]) -> list[dict]:
     collect(provenance[left], provenance[right], left, right)
     collect(provenance[up], provenance[down], up, down)
 
-    report = []
-    for (low, high), steps in sorted(pairs.items()):
-        steps = np.concatenate(steps)
-        report.append(
-            {
-                "between": [low, high],
-                "seamSamples": int(steps.size) + unmeasured[(low, high)],
-                "unmeasured": unmeasured[(low, high)],
-                "step": difference_stats(steps),
-            }
-        )
-    return report
+    return {
+        pair: (np.concatenate(steps), unmeasured[pair]) for pair, steps in sorted(pairs.items())
+    }
+
+
+def seam_report(provenance: np.ndarray, layers: list[np.ndarray]) -> list[dict]:
+    """Summarizes seam_steps: one entry per pair of projects that meet."""
+    return [
+        {
+            "between": [low, high],
+            "seamSamples": int(steps.size) + unmeasured,
+            "unmeasured": unmeasured,
+            "step": difference_stats(steps),
+        }
+        for (low, high), (steps, unmeasured) in seam_steps(provenance, layers).items()
+    ]

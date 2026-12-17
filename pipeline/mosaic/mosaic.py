@@ -37,11 +37,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import rasterio
+from rasterio.errors import RasterioIOError
 from rasterio.transform import from_origin
 from rasterio.windows import Window
 
@@ -66,6 +68,10 @@ DEFAULT_AREA = {
     "east": 447_000,
     "north": 4_497_000,
 }
+
+
+class OffGrid(Exception):
+    """A source file whose samples are not on the project's 1 m grid."""
 
 
 def files_for(area: dict, sources: dict) -> list[dict]:
@@ -95,24 +101,32 @@ def read_area(file: dict, area: dict) -> tuple[np.ndarray, int]:
     """
     width, height = area["east"] - area["west"], area["north"] - area["south"]
     heights = np.full((height, width), np.nan, dtype=np.float32)
-    # Without this GDAL lists the bucket folder first, which S3 refuses.
     with (
-        rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"),
+        rasterio.Env(
+            # Without this GDAL lists the bucket folder first, which S3 refuses.
+            GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
+            # The bucket drops a connection now and then when many are open.
+            GDAL_HTTP_MAX_RETRY=5,
+            GDAL_HTTP_RETRY_DELAY=2,
+        ),
         rasterio.open(file["url"]) as source,
     ):
         epsg = source.crs.to_epsg()
         if epsg not in ACCEPTED_EPSG:
             raise SystemExit(f"{file['url']} is in EPSG:{epsg}, not UTM zone 12N")
         transform = source.transform
-        if transform.a != 1.0 or transform.e != -1.0 or transform.b != 0 or transform.d != 0:
-            raise SystemExit(f"{file['url']} is not a north-up 1 m grid")
-        # Where the area's corner falls in the file, in whole pixels. The
-        # files' origins are off whole meters by hundredths of a millimeter,
-        # so "on the grid" allows a millimeter. Anything more would need
-        # resampling, which this stage refuses to do silently.
+        if transform.b != 0 or transform.d != 0:
+            raise SystemExit(f"{file['url']} is not north-up")
+        # Where the area's corner falls in the file, in whole pixels. "On the
+        # grid" allows a millimeter, because the files are not exact: origins
+        # are off whole meters by hundredths of a millimeter, and the 2013
+        # surveys give a pixel as 1.00000001 m, which adds up to a tenth of a
+        # millimeter across a file. Anything more would need resampling,
+        # which this stage refuses to do silently.
+        drift = max(abs(transform.a - 1.0) * source.width, abs(transform.e + 1.0) * source.height)
         column, row = area["west"] - transform.c, transform.f - area["north"]
-        if abs(column - round(column)) > 1e-3 or abs(row - round(row)) > 1e-3:
-            raise SystemExit(f"{file['url']} is not aligned with the project grid")
+        if drift > 1e-3 or abs(column - round(column)) > 1e-3 or abs(row - round(row)) > 1e-3:
+            raise OffGrid(file["url"])
         column, row = round(column), round(row)
         # The part of the area the file holds.
         left, top = max(column, 0), max(row, 0)
@@ -165,10 +179,35 @@ def write_raster(path: Path, data: np.ndarray, area: dict, nodata: float) -> Non
         out.write(data, 1)
 
 
-def build(area: dict, name: str, out_root: Path) -> tuple[np.ndarray, dict, Path]:
-    """Builds the mosaic for an area and writes it. Returns the heights (NaN where
-    nothing covers), the report and the output folder."""
-    sources = json.loads(SOURCES.read_text())
+def read_with_retries(file: dict, area: dict, tries: int = 5) -> tuple[np.ndarray, int] | None:
+    """read_area, tried again when the connection fails. A whole-box build makes
+    tens of thousands of requests, and a few of them are dropped.
+
+    Returns None for a file that is not on the grid. It is left out, and the
+    caller says so in its report.
+    """
+    for attempt in range(tries):
+        try:
+            return read_area(file, area)
+        except OffGrid:
+            return None
+        except RasterioIOError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(5 * 2**attempt)
+    raise AssertionError("unreachable")
+
+
+def read_layers(
+    area: dict, sources: dict, threads: int = 8
+) -> tuple[list[str], list[np.ndarray], dict[str, list[int]], list[str]]:
+    """Reads an area from every file that covers it.
+
+    Returns the projects that have data there in priority order, one layer of
+    heights for each (NaN where it has none), the EPSG codes each project's
+    files carry, and the addresses of files left out for being off the grid.
+    The first two are empty where nothing covers the area.
+    """
     box = sources["box"]
     inside = (
         area["west"] >= box["west"]
@@ -180,22 +219,35 @@ def build(area: dict, name: str, out_root: Path) -> tuple[np.ndarray, dict, Path
         raise SystemExit("The area reaches outside the surveyed Wasatch box")
 
     files = files_for(area, sources)
-    print(f"Reading {len(files)} files")
-    with ThreadPoolExecutor(8) as pool:
-        read = list(pool.map(lambda file: read_area(file, area), files))
+    with ThreadPoolExecutor(threads) as pool:
+        read = list(pool.map(lambda file: read_with_retries(file, area), files))
+    off_grid = [file["url"] for file, result in zip(files, read) if result is None]
+    files = [file for file, result in zip(files, read) if result is not None]
+    read = [result for result in read if result is not None]
     projects, layers = merge_cells(files, [heights for heights, _ in read])
     # A project listed for the cell may have nothing in this part of it.
     kept = [i for i, layer in enumerate(layers) if np.isfinite(layer).any()]
-    projects, layers = [projects[i] for i in kept], [layers[i] for i in kept]
+    epsg: dict[str, set[int]] = {}
+    for file, (_, code) in zip(files, read):
+        epsg.setdefault(file["project"], set()).add(code)
+    projects = [projects[i] for i in kept]
+    return projects, [layers[i] for i in kept], {p: sorted(epsg[p]) for p in projects}, off_grid
+
+
+def build(area: dict, name: str, out_root: Path) -> tuple[np.ndarray, dict, Path]:
+    """Builds the mosaic for an area and writes it. Returns the heights (NaN where
+    nothing covers), the report and the output folder."""
+    sources = json.loads(SOURCES.read_text())
+    print(f"Reading {len(files_for(area, sources))} files")
+    projects, layers, epsg, off_grid = read_layers(area, sources)
+    for url in off_grid:
+        print(f"  left out, not on the 1 m grid: {url}")
     if not layers:
         raise SystemExit("No source has data in the area")
 
     heights, provenance = fill_by_priority(layers)
     samples = heights.size
     flown = {project["project"]: project["flown"] for project in sources["projects"]}
-    epsg = {}
-    for file, (_, code) in zip(files, read):
-        epsg.setdefault(file["project"], set()).add(code)
 
     covered = provenance != NO_SOURCE
     report = {
@@ -206,12 +258,13 @@ def build(area: dict, name: str, out_root: Path) -> tuple[np.ndarray, dict, Path
         "minHeight": round(float(np.nanmin(heights)), 2),
         "maxHeight": round(float(np.nanmax(heights)), 2),
         "uncoveredSamples": int((~covered).sum()),
+        "leftOutOffGrid": off_grid,
         "sources": [
             {
                 "number": number,
                 "project": project,
                 "flown": flown[project],
-                "epsg": sorted(epsg[project]),
+                "epsg": epsg[project],
                 "hasDataShare": round(float(np.isfinite(layer).mean()), 4),
                 "suppliesShare": round(float((provenance == number).mean()), 4),
             }

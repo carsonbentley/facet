@@ -34,7 +34,7 @@ M0 and M1 are done. M0 closed on 2026-12-14 and M1 on 2026-12-15: the [live demo
 | M3 | Quadtree level-of-detail streaming | Fly across the whole range with no cracks or visible popping, inside a written frame-time and memory budget | 4 to 6 weeks |
 | M4 | Slope, aspect and elevation layers, plus the layer interface | Three layers toggle independently through the plug-in contract; slope bands at 30 to 35, 35 to 45 and 45+ degrees | 1 to 2 weeks |
 
-M2 has built the pipeline and run it on a test area at Alta. The whole-range build and the storage host remain. The first slice of M3 was pulled forward so that the pipeline's output can be seen: the live demo [streams the test area](architecture/renderer/streaming.md) by level of detail from GitHub Pages.
+M2 has built the pipeline and [run it on the whole range](architecture/pipelines/terrain-box.md): 30,308 tiles, 3.3 GB. Putting them on the storage host remains. The first slice of M3 was pulled forward so that the pipeline's output can be seen: the live demo [streams the test area](architecture/renderer/streaming.md) by level of detail from GitHub Pages.
 
 ### Resort and conditions
 

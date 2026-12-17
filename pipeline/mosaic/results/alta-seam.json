@@ -12,6 +12,7 @@
   "minHeight": 2485.03,
   "maxHeight": 3393.09,
   "uncoveredSamples": 0,
+  "leftOutOffGrid": [],
   "sources": [
     {
       "number": 1,
