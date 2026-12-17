@@ -44,7 +44,9 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 80 | `eye` | `vec3f` | The camera position in world space |
 | 92 | `inverse_full_detail_distance` | `f32` | One over the distance at which a 1 m cell is as wide as selection allows. 0 turns morphing off. See [changing level without a pop](streaming.md#changing-level-without-a-pop) |
 
-**Group 1, the tile.** One 32-byte buffer and one texture per tile, written once when the tile is uploaded.
+**Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
+
+**Group 1, the tile.** One 32-byte buffer and two textures per tile, written once when the tile is uploaded.
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
@@ -54,11 +56,13 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 16 | `height_range` | `vec2f` | The heights that get the lowest and highest ground color. The same for every tile of a pyramid |
 | 24 | `skirt` | `f32` | Meters of skirt hung below the tile's edges where its own samples are drawn, 0 for none |
 
-The texture is the heightmap itself: `r32float`, one height in meters per sample, read with `textureLoad` so no sampler or filtering is involved. A sample with no data holds −100,000, which the shader reads as missing.
+The first texture is the heightmap itself: `r32float`, one height in meters per sample, read with `textureLoad` so no sampler or filtering is involved. A sample with no data holds −100,000, which the shader reads as missing.
+
+The second is the tile's normals: `rg8snorm`, the east and north parts of the unit normal at each sample, for each level of detail the tile can be drawn at. A 513-sample tile's is 770 by 520 texels. It is read through the sampler. See [changing level without a pop](streaming.md#changing-level-without-a-pop) for how it is laid out and [ADR 020](../../adr/020-normals-for-lighting.md) for why it exists.
 
 ## The draw call
 
-For each tile, `drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal, then the skirt's triangles. Vertex `n` is heightmap sample `(n % size, n / size)`, and the vertices after the last sample are the skirt's. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height from the texture, and moves it toward the shape of the coarser levels by how far the vertex is from the camera. It outputs the clip position, the height, the place in the tile's grid, the distance in bands and whether there is ground. The fragment shader drops triangles that touch missing ground, reads the neighbors' heights to work out the ground's gradient for the level drawn at that pixel, turns it into a normal and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
+For each tile, `drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal, then the skirt's triangles. Vertex `n` is heightmap sample `(n % size, n / size)`, and the vertices after the last sample are the skirt's. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height from the texture, and moves it toward the shape of the coarser levels by how far the vertex is from the camera. It outputs the clip position, the height, the place in the tile's grid, the distance in bands and whether there is ground. The fragment shader drops triangles that touch missing ground, reads the normal for the level drawn at that pixel from the tile's normal texture and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
 
 ## When something goes wrong
 

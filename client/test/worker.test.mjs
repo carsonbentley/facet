@@ -60,6 +60,15 @@ test("a worker decodes a tile of every level to the file's heights, and the page
   const result = await callProbe(harness.page, "workerTiles", NAME, ONE_OF_EACH.map(idOf), 2);
   assert.equal(result.tiles.length, ONE_OF_EACH.length);
   result.tiles.forEach((tile, i) => assertSameAsDisk(tile, ONE_OF_EACH[i]));
+  // Each tile comes with its normal texture, worked out in the worker for
+  // the tile's own spacing: 770 by 520 texels of two bytes.
+  for (const [i, tile] of result.tiles.entries()) {
+    assert.equal(tile.normalBytes, 770 * 520 * 2, ONE_OF_EACH[i]);
+    assert.ok(
+      tile.normalsAsOnPage,
+      `${ONE_OF_EACH[i]}: the worker's normals differ from the page's`,
+    );
+  }
   // The bytes never reached the page's thread, so it cannot have decoded them.
   assert.deepEqual(result.pageFetches, []);
   assert.equal(result.loads, ONE_OF_EACH.length);
@@ -146,4 +155,42 @@ test("tiles on their way are given up when the camera leaves them, and fetched a
   const twice = moved.fetched.filter((key, i) => moved.fetched.indexOf(key) !== i);
   assert.deepEqual([...twice].sort(), [...moved.onTheWay].sort());
   assert.equal(moved.memoryTiles, moved.live.length);
+});
+
+test("a tile's normals are laid out level by level, and a hole takes its neighbors' normal", async () => {
+  // A plane that rises 1 m a meter toward the east, 9 samples a side, 2 m
+  // apart. Its normal is (-1, 0, 1) / sqrt 2 everywhere, at every level
+  // and on every edge: -90 of 127 toward the east, 0 toward the north.
+  const size = 9;
+  const plane = Array.from({ length: size * size }, (_, i) => 100 + (i % size) * 2);
+  const check = async (heights, label) => {
+    const baked = await callProbe(harness.page, "bakedNormals", heights, size, 2);
+    // The tile's own level, then every second, fourth and eighth sample in a column beside it.
+    assert.deepEqual(baked.levels, [
+      { x: 0, y: 0, size: 9, step: 1 },
+      { x: 9, y: 0, size: 5, step: 2 },
+      { x: 9, y: 5, size: 3, step: 4 },
+      { x: 9, y: 8, size: 2, step: 8 },
+    ]);
+    assert.deepEqual([baked.width, baked.height], [14, 10]);
+    assert.equal(baked.bytes.length, 14 * 10 * 2);
+    assert.equal(baked.gpuBytes, size * size * 4 + 14 * 10 * 2 + 32);
+    const inLevel = (x, y) =>
+      baked.levels.some((l) => x >= l.x && x < l.x + l.size && y >= l.y && y < l.y + l.size);
+    for (let y = 0; y < baked.height; y++) {
+      for (let x = 0; x < baked.width; x++) {
+        const texel = baked.bytes.slice((y * baked.width + x) * 2, (y * baked.width + x) * 2 + 2);
+        const expected = inLevel(x, y) ? [-90, 0] : [0, 0];
+        assert.deepEqual(texel, expected, `${label}: texel (${x}, ${y})`);
+      }
+    }
+  };
+  await check(plane, "plane");
+  // The same plane with two samples that have no data, one inside and one
+  // on the north edge. Their neighbors are measured one-sided and the
+  // holes take the neighbors' normal, so nothing changes.
+  const holed = plane.slice();
+  holed[3 * size + 3] = null;
+  holed[0 * size + 3] = null;
+  await check(holed, "plane with holes");
 });

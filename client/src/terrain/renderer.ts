@@ -1,11 +1,13 @@
 // Draws heightmap tiles as grid meshes. A grid is flat in memory: each
 // vertex finds its own position and height from its index, in the shader.
-// One frame draws any number of tiles, each with its own heightmap texture.
+// One frame draws any number of tiles, each with its own heightmap texture
+// and the texture of surface normals that lights it.
 
 import type { Mat4 } from "wgpu-matrix";
 import { DEPTH_CLEAR, DEPTH_COMPARE, DEPTH_FORMAT, type FrameTarget } from "../gpu/targets";
 import shaderSource from "../shaders/terrain.wgsl?raw";
 import type { Heightmap } from "./heightmap";
+import { bakeNormals, normalBytes, normalLayout, NORMAL_TEXEL_BYTES } from "./normals";
 
 /** What changes from one frame to the next. */
 export interface FrameView {
@@ -44,7 +46,7 @@ export interface TileOptions {
 /** A tile's heights on the GPU, ready to draw. */
 export interface TerrainTile {
   readonly heightmap: Heightmap;
-  /** Bytes the tile holds on the GPU: its heightmap texture and its uniform block. */
+  /** Bytes the tile holds on the GPU: its heightmap texture, its normal texture and its uniform block. */
   readonly gpuBytes: number;
   /** Frees the tile's texture and buffer. It must not be drawn again. */
   destroy(): void;
@@ -72,6 +74,11 @@ const TILE_UNIFORM_SIZE = 32;
  * because shader compilers are free to assume a value is never NaN.
  */
 const NO_DATA_HEIGHT = -100_000;
+
+/** Bytes a tile of `size` samples a side takes on the GPU. */
+export function tileGpuBytes(size: number): number {
+  return size * size * Float32Array.BYTES_PER_ELEMENT + normalBytes(size) + TILE_UNIFORM_SIZE;
+}
 
 /**
  * The index buffer for a tile of `size` samples a side.
@@ -176,7 +183,20 @@ export function createTerrainRenderer(
   const frameBindGroup = device.createBindGroup({
     label: "frame",
     layout: pipeline.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: frameUniforms } }],
+    entries: [
+      { binding: 0, resource: { buffer: frameUniforms } },
+      {
+        binding: 1,
+        // Normals are blended between samples and never repeat past an edge.
+        resource: device.createSampler({
+          label: "normals",
+          magFilter: "linear",
+          minFilter: "linear",
+          addressModeU: "clamp-to-edge",
+          addressModeV: "clamp-to-edge",
+        }),
+      },
+    ],
   });
   const tileLayout = pipeline.getBindGroupLayout(1);
 
@@ -227,6 +247,26 @@ export function createTerrainRenderer(
         [size, size],
       );
 
+      // A streamed tile brings its normals, worked out in the decode worker.
+      // Anything else has them worked out here.
+      const layout = normalLayout(size);
+      const normals = heightmap.normals ?? bakeNormals(heightmap.heights, size, heightmap.spacing);
+      const normalTexture = device.createTexture({
+        label: "normals",
+        size: [layout.width, layout.height],
+        // Two signed bytes a texel, which the GPU can blend between samples.
+        format: "rg8snorm",
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      device.queue.writeTexture(
+        { texture: normalTexture },
+        normals,
+        { bytesPerRow: layout.width * NORMAL_TEXEL_BYTES },
+        [layout.width, layout.height],
+      );
+      // The texture is the only copy kept: nothing on the page reads normals.
+      heightmap.normals = undefined;
+
       const [low, high] = options.colorRange ?? [heightmap.minHeight, heightmap.maxHeight];
       const data = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
       data.setFloat32(0, heightmap.west, true);
@@ -245,7 +285,7 @@ export function createTerrainRenderer(
 
       const tile: DrawnTile = {
         heightmap,
-        gpuBytes: size * size * Float32Array.BYTES_PER_ELEMENT + TILE_UNIFORM_SIZE,
+        gpuBytes: tileGpuBytes(size),
         grid: gridFor(size),
         bindGroup: device.createBindGroup({
           label: "tile",
@@ -253,10 +293,12 @@ export function createTerrainRenderer(
           entries: [
             { binding: 0, resource: { buffer: uniforms } },
             { binding: 1, resource: texture.createView() },
+            { binding: 2, resource: normalTexture.createView() },
           ],
         }),
         destroy() {
           texture.destroy();
+          normalTexture.destroy();
           uniforms.destroy();
         },
       };

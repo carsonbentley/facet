@@ -30,8 +30,13 @@ struct Tile {
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
+// Blends the four normals around a point. See `normal_at`.
+@group(0) @binding(1) var normal_sampler: sampler;
 @group(1) @binding(0) var<uniform> tile: Tile;
 @group(1) @binding(1) var heightmap: texture_2d<f32>;
+// The tile's surface normals, worked out from its heights when it was
+// loaded (src/terrain/normals.ts): one picture for each level of detail.
+@group(1) @binding(2) var normals: texture_2d<f32>;
 
 struct VertexOut {
   @builtin(position) position: vec4f,
@@ -160,41 +165,26 @@ fn coarse_height(sample: vec2i, step: i32, size: i32) -> vec2f {
   return vec2f(height, present);
 }
 
-// The slope at a sample of the grid `step` samples coarser: how fast the
-// ground rises toward the east (x) and the north (y), in meters per meter.
-// It is the height difference between the neighbors on either side, over
-// the distance between them. On the tile's edge, or beside a sample with
-// no data, there is no neighbor on that side, so the sample itself stands
-// in and the distance is one step instead of two.
-fn sample_gradient(sample: vec2i, step: i32, size: i32) -> vec2f {
-  let stored = height_at(sample);
-  var west = max(sample.x - step, 0);
-  var east = min(sample.x + step, size - 1);
-  var north = max(sample.y - step, 0);
-  var south = min(sample.y + step, size - 1);
-  var west_height = height_at(vec2i(west, sample.y));
-  var east_height = height_at(vec2i(east, sample.y));
-  var north_height = height_at(vec2i(sample.x, north));
-  var south_height = height_at(vec2i(sample.x, south));
-  if (!has_data(west_height)) { west = sample.x; west_height = stored; }
-  if (!has_data(east_height)) { east = sample.x; east_height = stored; }
-  if (!has_data(north_height)) { north = sample.y; north_height = stored; }
-  if (!has_data(south_height)) { south = sample.y; south_height = stored; }
-  return vec2f(
-    (east_height - west_height) / (f32(max(east - west, 1)) * tile.spacing),
-    (north_height - south_height) / (f32(max(south - north, 1)) * tile.spacing),
-  );
+// Where a level's normals start in the normal texture, in texels. The
+// tile's own level is in the north-west corner. The coarser ones are in a
+// column to its east, one under the other: `normalLayout` in normals.ts.
+fn normal_origin(level: u32, size: i32) -> vec2f {
+  if (level == 0u) {
+    return vec2f(0.0);
+  }
+  let cells = u32(size - 1);
+  // The levels above this one have cells / 2 + 1, cells / 4 + 1, ... samples.
+  return vec2f(f32(size), f32(cells - (cells >> (level - 1u)) + (level - 1u)));
 }
 
-// The slope at any point of the tile as a tile `step` samples coarser
-// shades it: the slopes at the corners of its triangle, blended.
-fn coarse_gradient(grid: vec2f, step: i32, size: i32) -> vec2f {
-  let corners = corners_at(grid, step, size);
-  var gradient = vec2f(0.0);
-  for (var i = 0; i < 3; i++) {
-    gradient += corners.weights[i] * sample_gradient(corners.samples[i], step, size);
-  }
-  return gradient;
+// The east and north parts of the surface normal at any point of the tile,
+// as a tile `level` levels coarser lights it: the normals at the four
+// samples of that level around the point, blended by how close it is to
+// each. A point on a sample reads that sample's normal alone, so the blend
+// never reaches into the level stored beside it.
+fn normal_at(grid: vec2f, level: u32, size: i32) -> vec2f {
+  let texel = normal_origin(level, size) + grid / f32(1u << level) + 0.5;
+  return textureSampleLevel(normals, normal_sampler, texel / vec2f(textureDimensions(normals)), 0.0).rg;
 }
 
 // The step of the level after `level`, or the same step if there is none.
@@ -270,18 +260,20 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   let t = clamp((in.height - tile.height_range.x) / span, 0.0, 1.0);
   let ground = mix(LOW_COLOR, HIGH_COLOR, t);
 
-  // The slope is worked out here and not at the vertices. A coarser level's
-  // slopes come from samples that most of this tile's vertices do not stand
-  // on, and a frame has far fewer pixels than vertices.
+  // The normal comes from the tile's normal texture and follows the same
+  // rule as the height: the level this distance calls for, changing into
+  // the next coarser one over the far part of its band.
   let size = i32(tile.size);
   let morph = morph_at(in.bands, size);
-  let gradient = mix(
-    coarse_gradient(in.grid, i32(1u << morph.level), size),
-    coarse_gradient(in.grid, next_step(morph.level, size), size),
+  let coarsest = countTrailingZeros(u32(size - 1));
+  let leaning = mix(
+    normal_at(in.grid, morph.level, size),
+    normal_at(in.grid, min(morph.level + 1u, coarsest), size),
     morph.t,
   );
-  // The surface normal follows from the gradient: it leans away from uphill.
-  let normal = normalize(vec3f(-gradient, 1.0));
+  // The texture holds the east and north parts. The up part is what is
+  // left of the unit length.
+  let normal = normalize(vec3f(leaning, sqrt(max(1.0 - dot(leaning, leaning), 0.0))));
   let sun = SUN_LIGHT * max(dot(normal, frame.sun_direction), 0.0);
   let sky = SKY_LIGHT * (0.5 + 0.5 * normal.z);
   var color = ground * (sun + sky);

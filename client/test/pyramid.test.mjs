@@ -14,6 +14,7 @@ import {
   pyramidInfo,
   pyramidTile,
   renderPyramid,
+  renderTiles,
 } from "./browser.mjs";
 import {
   assertDepthMatchesRayCast,
@@ -575,6 +576,68 @@ test("a frame just before a level change and a frame just after it differ by les
   assert.ok(levels.size >= 3, `only levels ${[...levels]} changed`);
 });
 
+// A tile against the four finer tiles under it, each drawn without the
+// other and without selection: the same ground from two sets of samples.
+// The camera stands where the coarse tile is fine enough for all it
+// covers, which is where selection may draw either.
+const COARSE_AND_FINE = [
+  { name: "2 m and 1 m", coarse: "1/25/89", above: 700 },
+  { name: "4 m and 2 m", coarse: "2/13/45", above: 1400 },
+  // From half as far again, where the ground is changing into the level above.
+  { name: "2 m and 1 m, farther", coarse: "1/25/89", above: 1050 },
+];
+
+test("a slope is lit the same from a coarse tile as from the fine tiles under it", async () => {
+  for (const { name, coarse, above } of COARSE_AND_FINE) {
+    const [level, column, row] = parse(coarse);
+    const fine = [0, 1, 2, 3].map(
+      (i) => `${level - 1}/${2 * column + (i % 2)}/${2 * row + (i >> 1)}`,
+    );
+    const parent = await appTile(coarse);
+    const side = (parent.size - 1) * parent.spacing;
+    // Looking steeply down at the middle of the tile from above its highest point.
+    const camera = {
+      target: [parent.west + side / 2, parent.north - side / 2, parent.maxHeight],
+      distance: above,
+      elevation: 70 * DEGREES,
+      azimuth: 30 * DEGREES,
+    };
+    const pair = async (label, options) => {
+      const shot = (keys, which) =>
+        renderTiles(harness.page, NAME, keys, camera, ...SEAM_SIZE, options).then((frame) => {
+          writePng(frame, `${OUTPUT_DIR}pyramid-same-light-${label}-${which}.png`);
+          assert.deepEqual(frame.errors, [], "WebGPU reported errors");
+          return frame;
+        });
+      const a = await shot([coarse], "coarse");
+      const b = await shot(fine, "fine");
+      return { a, ...frameDifference(a, b) };
+    };
+    const morphedPair = await pair(name.replaceAll(" ", "-"), {});
+    const plainPair = await pair(`${name.replaceAll(" ", "-")}-plain`, { morph: false });
+    if (process.env.RENDER_TEST_VERBOSE) {
+      const numbers = ({ clearShare, mean }) => ({ clearShare, mean });
+      console.log(name, numbers(morphedPair), numbers(plainPair));
+    }
+    // The coarse tile is one selection could draw here, and most of the frame is ground.
+    const pixels = cellPixels(parent, morphedPair.a, info.camera.fovY);
+    assert.ok(pixels <= MAX_CELL_PIXELS, `${name}: the coarse tile's cells are ${pixels} px wide`);
+    let ground = 0;
+    for (let i = 0; i < morphedPair.a.depth.length; i++) if (morphedPair.a.depth[i] > 0) ground++;
+    assert.ok(ground > morphedPair.a.depth.length / 2, `${name}: only ${ground} pixels of ground`);
+    // The same written tolerance as for a change of level.
+    assert.ok(
+      morphedPair.clearShare <= MAX_CLEAR_SHARE && morphedPair.mean <= MAX_MEAN_STEPS,
+      `${name}: ${(morphedPair.clearShare * 100).toFixed(3)}% of the pixels differ clearly, ${morphedPair.mean.toFixed(3)} steps on average`,
+    );
+    // The check has to be able to tell the two apart: drawn from their own samples they differ.
+    assert.ok(
+      plainPair.clearShare > 5 * MAX_CLEAR_SHARE,
+      `${name}: from their own samples only ${(plainPair.clearShare * 100).toFixed(3)}% of the pixels differ`,
+    );
+  }
+});
+
 test("far ground is drawn in the morphed shape, not as the tiles were decoded", async () => {
   const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
   for (const view of VIEWS.slice(2)) {
@@ -671,11 +734,18 @@ const SPOTS = {
   middle: above(1500, -300),
 };
 
-test("a tile costs its heights twice over, and the budget follows the device", async () => {
+test("a tile costs its heights twice over and its normals once, and the budget follows the device", async () => {
   const { frame } = await draw("budget-cost", SPOTS.west, { session: "cost" });
   const samples = manifest.tileSamples ** 2;
-  // Four bytes a sample on the CPU, four in the texture, and the uniform block.
-  assert.equal(frame.memory.bytes, frame.memory.tiles * (samples * 8 + 32));
+  // The normal texture: the tile's own level, and beside it a column as
+  // wide as the next level and as tall as all the coarser levels together,
+  // at two bytes a texel.
+  let column = 0;
+  for (let side = CELLS / 2; Number.isInteger(side); side /= 2) column += side + 1;
+  const normals = (manifest.tileSamples + CELLS / 2 + 1) * column * 2;
+  assert.equal(normals, 770 * 520 * 2);
+  // Four bytes a sample on the CPU, four in the texture, the normals and the uniform block.
+  assert.equal(frame.memory.bytes, frame.memory.tiles * (samples * 8 + normals + 32));
   assert.equal(frame.memory.tiles, frame.live.length);
 
   const { laptop, phone, picked, text } = await callProbe(harness.page, "budgets", [
@@ -798,9 +868,11 @@ function flightPath(camera, { andBack = false } = {}) {
   return andBack ? [...path, ...path.toReversed()] : path;
 }
 
-test("a flight across the whole range stays inside the laptop and the phone budget", async () => {
+test("a flight across the whole range holds no more than the budget, or than one view needs", async () => {
   const budgets = await callProbe(harness.page, "budgets", []);
   const peaks = [];
+  /** Views that need more than the device's budget on their own. */
+  const over = [];
   for (const [device, [width, height]] of Object.entries(SCREENS)) {
     const budget = budgets[device];
     for (const [name, camera] of Object.entries(FLIGHTS)) {
@@ -818,9 +890,20 @@ test("a flight across the whole range stays inside the laptop and the phone budg
         assert.deepEqual(log.faults, [], label);
         const peak = Math.max(...log.steps.map((step) => step.bytes));
         const inUse = Math.max(...log.steps.map((step) => step.inUse));
-        assert.ok(peak <= budget, `${label}: ${peak} bytes were held, over ${budget}`);
-        // The budget is large enough that no view alone fills it past the brim.
-        assert.ok(inUse * log.tileBytes <= budget, `${label}: one view used ${inUse} tiles`);
+        // A view's own tiles are kept whatever they cost. Nothing else may pass the budget.
+        const needed = inUse * log.tileBytes;
+        assert.ok(
+          peak <= Math.max(budget, needed),
+          `${label}: ${peak} bytes were held, over ${budget} and over the ${needed} one view needed`,
+        );
+        // The laptop budget is large enough that no view alone fills it past
+        // the brim. The phone budget is not: see "The memory budget" in
+        // docs/architecture/renderer/streaming.md.
+        if (device === "laptop") {
+          assert.ok(needed <= budget, `${label}: one view used ${inUse} tiles`);
+        } else if (needed > budget) {
+          over.push(`${label}: ${inUse} tiles, ${Math.round(needed / 2 ** 20)} MB`);
+        }
         // And it was needed: the flight fetched far more than it may hold.
         assert.ok(log.fetched * log.tileBytes > 4 * budget, `${label}: ${log.fetched} fetched`);
         assert.ok(log.steps.at(-1).dropped > 0, label);
@@ -830,6 +913,10 @@ test("a flight across the whole range stays inside the laptop and the phone budg
     }
   }
   console.log(peaks.join("\n"));
+  console.log(`over the budget on their own:\n${over.join("\n")}`);
+  // Known and written down: on the phone screen every flight but the one
+  // looking down needs more than the phone budget for a single view.
+  assert.ok(over.length > 0 && over.every((label) => !label.includes("looking down")), over);
 });
 
 test("flying out and back fetches the ground behind again, and no more than that", async () => {
@@ -857,6 +944,7 @@ test("flying out and back fetches the ground behind again, and no more than that
   // The turn itself costs nothing: the ground just flown over is still held.
   const turn = flightPath(camera).length;
   const atTurn = outAndBack.steps[turn - 1];
-  const afterTurn = outAndBack.steps[turn + 20];
+  // Six kilometers back, about what the budget keeps behind this view.
+  const afterTurn = outAndBack.steps[turn + 12];
   assert.equal(afterTurn.dropped, atTurn.dropped, "tiles were dropped just after turning back");
 });

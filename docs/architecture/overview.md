@@ -111,7 +111,9 @@ Far from the camera the vertex shader moves each height toward the shape of the 
 
 ### How the terrain is lit
 
-Light needs to know which way each bit of ground faces, and the heightmap already holds that. For a sample, the neighbors on either side give the gradient: how fast the ground rises toward the east and toward the north, in meters per meter. On the tile's edge, where a neighbor is missing, it is measured over one step instead of two. For every pixel, the fragment shader works out the gradient at the three samples around it, blends them, and turns the result into a surface normal, `normalize(-rise east, -rise north, 1)`. Far from the camera it uses the samples of the coarser level drawn there. No normals are stored or uploaded. The gradient is also the quantity the slope-angle layer needs at M4, so that layer can reuse it.
+Light needs to know which way each bit of ground faces, and the heightmap already holds that. For a sample, the neighbors on either side give the gradient: how fast the ground rises toward the east and toward the north, in meters per meter. On the tile's edge, where a neighbor is missing, it is measured over one step instead of two. The surface normal follows from it, `normalize(-rise east, -rise north, 1)`.
+
+The normals are worked out once, when a tile is loaded, and kept in a texture beside the heightmap ([ADR 020](../adr/020-normals-for-lighting.md)). The decode worker does it, off the page's thread (`client/src/terrain/normals.ts`). The texture holds the east and north parts of each normal as two signed bytes, and one picture for each level of detail the tile can be drawn at. For every pixel, the fragment shader reads the normal blended between the four samples around it, for the level drawn there and for the next coarser one, and mixes the two as the ground does. The slope-angle layer at M4 can take its slope from the same normal.
 
 The shading model is small on purpose:
 
@@ -122,7 +124,9 @@ The shading model is small on purpose:
 
 The sun direction is a per-frame uniform next to the camera matrix. Today two sliders set it, and it starts in the north-west at 45 degrees, the convention for shaded relief on maps. At M7 the date and time set it, through the same uniform.
 
-Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And the normals follow the level of detail, so where far ground is drawn from a coarser level, shading detail thins with it. Moving normals to a per-tile texture would fix that. That choice belongs to M3.
+Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And a tile knows nothing beyond its own edge, so normals on the edge are measured one-sided, which shows as a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)).
+
+Lighting is as fine as the heights. A tile is drawn where its cells are between 1 and 2 pixels wide, and every sample has its own normal. Sharper lighting would need finer heights, which is the next level down.
 
 Depth is a 32-bit float buffer used in reverse: 1 at the near plane, falling toward 0 with distance, with no far plane. Floats are most precise near 0 and perspective crowds depth values near the camera, and the two effects cancel. Precision stays even from a few meters out to the far side of the range, which a mountain scene needs.
 

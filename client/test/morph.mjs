@@ -1,5 +1,6 @@
-// The morphing of far ground toward coarser levels, worked out on the CPU:
-// a second, independent copy of the rule in src/shaders/terrain.wgsl, as
+// The morphing of far ground toward coarser levels and the normals it is
+// lit with, worked out on the CPU: a second, independent copy of the rule
+// in src/shaders/terrain.wgsl and of src/terrain/normals.ts, as
 // docs/architecture/renderer/streaming.md states it. The render test draws
 // a frame, morphs the same tiles here, and ray casts the result.
 
@@ -94,48 +95,79 @@ export function morphed(heightmap, eye, fullDetailDistance) {
 }
 
 /**
- * The slope a tile `step` samples coarser gives one of its samples: the
- * height difference between the neighbors on either side, over the
- * distance between them, one-sided on the tile's edge.
+ * The surface normal a tile `step` samples coarser keeps for one of its
+ * samples, as its east and north parts: `normalize(-rise east, -rise north,
+ * 1)`, where each rise is the height difference between the neighbors on
+ * either side over the distance between them, one-sided on the tile's
+ * edge. Each part is rounded to the 127ths the normal texture stores. NaN
+ * at and beside samples with no data.
  */
-function slopeAtSample({ size, spacing, heights }, column, row, step) {
+function storedNormal({ size, spacing, heights }, column, row, step) {
   const west = Math.max(column - step, 0);
   const east = Math.min(column + step, size - 1);
   const north = Math.max(row - step, 0);
   const south = Math.min(row + step, size - 1);
+  const riseEast =
+    (heights[row * size + east] - heights[row * size + west]) / ((east - west) * spacing);
+  const riseNorth =
+    (heights[north * size + column] - heights[south * size + column]) / ((south - north) * spacing);
+  const length = Math.hypot(riseEast, riseNorth, 1) + 0 * heights[row * size + column];
   return [
-    (heights[row * size + east] - heights[row * size + west]) / ((east - west) * spacing),
-    (heights[north * size + column] - heights[south * size + column]) / ((south - north) * spacing),
+    Math.round((-riseEast / length) * 127) / 127,
+    Math.round((-riseNorth / length) * 127) / 127,
   ];
 }
 
-/** The slope a tile `step` samples coarser shades a point of the grid with. */
-function coarseSlope(tile, column, row, step) {
-  const slope = [0, 0];
-  for (const [cornerColumn, cornerRow, weight] of cornersAt(column, row, step)) {
+/**
+ * The normal a tile `step` samples coarser lights a point of the grid
+ * with: the stored normals of its four samples around the point, blended
+ * by how close the point is to each.
+ */
+function coarseNormal(tile, column, row, step) {
+  const last = (tile.size - 1) / step;
+  const c = Math.min(last - 1, Math.floor(column / step));
+  const r = Math.min(last - 1, Math.floor(row / step));
+  const east = column / step - c;
+  const south = row / step - r;
+  const normal = [0, 0];
+  for (const [dc, dr, weight] of [
+    [0, 0, (1 - east) * (1 - south)],
+    [1, 0, east * (1 - south)],
+    [0, 1, (1 - east) * south],
+    [1, 1, east * south],
+  ]) {
     if (weight <= 0) continue;
-    const [east, north] = slopeAtSample(tile, cornerColumn, cornerRow, step);
-    slope[0] += weight * east;
-    slope[1] += weight * north;
+    const [x, y] = storedNormal(tile, (c + dc) * step, (r + dr) * step, step);
+    normal[0] += weight * x;
+    normal[1] += weight * y;
   }
-  return slope;
+  return normal;
 }
 
 /**
  * The slope the renderer shades a point of the ground with, in meters per
- * meter toward east and north: the slopes of the level its distance calls
- * for, changing into the next. `tile` is the tile as decoded and `point` a
- * world position on the drawn ground. NaN beside samples with no data.
+ * meter toward east and north: from the normals of the level its distance
+ * calls for, changing into the next. `tile` is the tile as decoded and
+ * `point` a world position on the drawn ground. `fullDetailDistance` 0 is
+ * a tile drawn with its own samples. NaN beside samples with no data.
  */
 export function shadedSlopeAt(tile, point, eye, fullDetailDistance) {
   const { size, spacing, west, north } = tile;
   const column = Math.min(size - 1, Math.max(0, (point[0] - west) / spacing));
   const row = Math.min(size - 1, Math.max(0, (north - point[1]) / spacing));
-  if (!(fullDetailDistance > 0)) return coarseSlope(tile, column, row, 1);
-  const distance = Math.hypot(point[0] - eye[0], point[1] - eye[1], point[2] - eye[2]);
-  const { level, t } = morphAt(distance / (spacing * fullDetailDistance), halvings(size - 1));
-  const near = coarseSlope(tile, column, row, 2 ** level);
-  if (t === 0) return near;
-  const far = coarseSlope(tile, column, row, 2 ** (level + 1));
-  return [near[0] + (far[0] - near[0]) * t, near[1] + (far[1] - near[1]) * t];
+  let normal;
+  if (!(fullDetailDistance > 0)) {
+    normal = coarseNormal(tile, column, row, 1);
+  } else {
+    const distance = Math.hypot(point[0] - eye[0], point[1] - eye[1], point[2] - eye[2]);
+    const { level, t } = morphAt(distance / (spacing * fullDetailDistance), halvings(size - 1));
+    normal = coarseNormal(tile, column, row, 2 ** level);
+    if (t > 0) {
+      const far = coarseNormal(tile, column, row, 2 ** (level + 1));
+      normal = [normal[0] + (far[0] - normal[0]) * t, normal[1] + (far[1] - normal[1]) * t];
+    }
+  }
+  // The up part is what is left of the unit length.
+  const up = Math.sqrt(Math.max(1 - normal[0] ** 2 - normal[1] ** 2, 0));
+  return [-normal[0] / up, -normal[1] / up];
 }

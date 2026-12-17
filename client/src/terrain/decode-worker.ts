@@ -1,12 +1,21 @@
 // Runs in a Web Worker. Fetches a tile, removes its compression and decodes
-// it, all off the page's thread, and hands the heights back without a copy.
+// it and works out its normals, all off the page's thread, and hands the
+// heights and the normals back without a copy.
 // decode-pool.ts is the page's side of this.
 
 import { fetchTile } from "./fht1";
+import { bakeNormals } from "./normals";
 
 /** What the page asks of the worker. `job` names the request in the answer. */
 export type DecodeRequest =
-  { type: "load"; job: number; url: string } | { type: "cancel"; job: number };
+  | {
+      type: "load";
+      job: number;
+      url: string;
+      /** Meters between the tile's samples. The normals depend on it. */
+      spacing: number;
+    }
+  | { type: "cancel"; job: number };
 
 /** The worker's answer to one "load". */
 export type DecodeReply =
@@ -20,13 +29,15 @@ export type DecodeReply =
       minHeight: number;
       maxHeight: number;
       missing: number;
+      /** The tile's normal texture, moved the same way. */
+      normals: ArrayBuffer;
     }
   | { job: number; ok: false; error: string };
 
 /** The downloads under way, by job, so that one can be stopped. */
 const running = new Map<number, AbortController>();
 
-async function load(job: number, url: string): Promise<void> {
+async function load(job: number, url: string, spacing: number): Promise<void> {
   const controller = new AbortController();
   running.set(job, controller);
   let reply: DecodeReply;
@@ -42,6 +53,7 @@ async function load(job: number, url: string): Promise<void> {
       minHeight: tile.minHeight,
       maxHeight: tile.maxHeight,
       missing: tile.missing,
+      normals: bakeNormals(tile.heights, tile.size, spacing).buffer as ArrayBuffer,
     };
   } catch (error) {
     reply = { job, ok: false, error: String(error) };
@@ -49,10 +61,10 @@ async function load(job: number, url: string): Promise<void> {
   running.delete(job);
   // The page has stopped listening for a job it cancelled.
   if (controller.signal.aborted) return;
-  postMessage(reply, { transfer: reply.ok ? [reply.heights] : [] });
+  postMessage(reply, { transfer: reply.ok ? [reply.heights, reply.normals] : [] });
 }
 
 addEventListener("message", ({ data }: MessageEvent<DecodeRequest>) => {
-  if (data.type === "load") void load(data.job, data.url);
+  if (data.type === "load") void load(data.job, data.url, data.spacing);
   else running.get(data.job)?.abort();
 });

@@ -12,7 +12,8 @@ import {
   correlation,
 } from "./checks.mjs";
 import { BACKGROUND, depthAt, pixelAt, project, writePng } from "./image.mjs";
-import { blendedGradientAt, heightAt } from "./raycast.mjs";
+import { shadedSlopeAt } from "./morph.mjs";
+import { heightAt } from "./raycast.mjs";
 import { CONTOUR_INTERVAL, shade } from "./shade.mjs";
 
 const WIDTH = 384;
@@ -336,9 +337,14 @@ test("ground on the tile's edge is lit by its real slope", async () => {
     );
     const [pixelX, pixelY] = project(frame, point);
     const drawn = pixelAt(frame, pixelX, pixelY).slice(0, 3);
-    const expected = shade(tile, point[2], blendedGradientAt(tile, x, y), frame.sunDirection);
+    const expected = shade(
+      tile,
+      point[2],
+      shadedSlopeAt(tile, point, frame.eye, 0),
+      frame.sunDirection,
+    );
     if (process.env.RENDER_TEST_VERBOSE) console.log("edge", name, { drawn, expected });
-    // The model here blends slopes exactly as the renderer does, so the
+    // The model here blends normals exactly as the renderer does, so the
     // match is close. A slope measured over the wrong distance is 9 or more off.
     assert.ok(
       colorDistance(drawn, expected) <= 3,

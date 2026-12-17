@@ -181,6 +181,30 @@ export async function renderPyramid(page, name, cameraOverrides, width, height, 
   };
 }
 
+/**
+ * Draws the named tiles of a pyramid and no others. See `renderTiles` in
+ * probe.ts.
+ */
+export async function renderTiles(page, name, keys, cameraOverrides, width, height, options = {}) {
+  const frame = await page.evaluate(
+    async (pyramid, tiles, overrides, w, h, shot) => {
+      const probe = await import("/test/probe.ts");
+      return probe.renderTiles(pyramid, tiles, overrides, w, h, shot);
+    },
+    name,
+    keys,
+    cameraOverrides,
+    width,
+    height,
+    options,
+  );
+  return {
+    ...frame,
+    rgba: Buffer.from(frame.rgba, "base64"),
+    depth: floatsFromBase64(frame.depth),
+  };
+}
+
 /** Calls a function of the probe by name with plain arguments, and returns what it returns. */
 export function callProbe(page, name, ...args) {
   return page.evaluate(

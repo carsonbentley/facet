@@ -25,8 +25,10 @@ import {
 import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
 import { decodeTile, unwrapTile } from "../src/terrain/fht1";
 import { createSyntheticHeightmap, type Heightmap } from "../src/terrain/heightmap";
+import { bakeNormals, normalLayout } from "../src/terrain/normals";
 import {
   createTerrainRenderer,
+  tileGpuBytes,
   type TerrainRenderer,
   type TerrainTile,
 } from "../src/terrain/renderer";
@@ -579,6 +581,44 @@ export async function renderPyramid(
 }
 
 /**
+ * Draws the named tiles of a pyramid, "level/column/row", and no others,
+ * whatever selection would have picked for the view: a tile on its own, or
+ * the four finer tiles that cover the same ground. No skirts. Far ground
+ * is morphed as on the page unless `morph` is false.
+ */
+export async function renderTiles(
+  name: string,
+  keys: string[],
+  overrides: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+  options: Pick<PyramidShotOptions, "sun" | "morph"> = {},
+): Promise<ProbeFrame> {
+  const pyramid = await getPyramid(name);
+  const { manifest } = pyramid;
+  const shot = {
+    camera: { ...defaultViewOf(pyramid.extent), ...overrides },
+    sun: { ...createDefaultSun(), ...options.sun },
+    width,
+    height,
+    morph: options.morph !== false,
+  };
+  const made: TerrainTile[] = [];
+  const frame = await capture(shot, async (renderer) => {
+    for (const key of keys) {
+      const [level, column, row] = key.split("/").map(Number) as [number, number, number];
+      const heightmap = await loadPyramidTile(pyramid, { level, column, row });
+      made.push(
+        renderer.createTile(heightmap, { colorRange: [manifest.minHeight, manifest.maxHeight] }),
+      );
+    }
+    return made;
+  });
+  for (const tile of made) tile.destroy();
+  return frame;
+}
+
+/**
  * The tiles a frame of `renderPyramid` with the same arguments would draw,
  * as "level/column/row", without drawing it.
  */
@@ -716,9 +756,7 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
 }
 
 /** What the app's renderer reports for a tile of `size` samples a side. */
-function createdBytes(size: number): number {
-  return size * size * Float32Array.BYTES_PER_ELEMENT + 32;
-}
+const createdBytes = tileGpuBytes;
 
 // The decode workers.
 
@@ -780,6 +818,23 @@ async function pageFetchesDuring(work: () => Promise<void>): Promise<string[]> {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function sameBytes(a: Int8Array, b: Int8Array): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
+
+/**
+ * The normal texture the app works out for a small heightmap given as
+ * plain numbers, with null for a sample with no data, and how it is laid out.
+ */
+export function bakedNormals(heights: (number | null)[], size: number, spacing: number) {
+  const bytes = bakeNormals(
+    Float32Array.from(heights, (height) => height ?? NaN),
+    size,
+    spacing,
+  );
+  return { ...normalLayout(size), bytes: Array.from(bytes), gpuBytes: tileGpuBytes(size) };
+}
+
 /**
  * Loads tiles through a pool of `workers` decode workers, all at once.
  * Returns each as the pool handed it over, and what the page did meanwhile.
@@ -792,9 +847,14 @@ export async function workerTiles(name: string, ids: TileId[], workers: number) 
     heightmaps = await Promise.all(ids.map((id) => pool.load(pyramid, id)));
   });
   return {
-    tiles: heightmaps.map((heightmap) => ({
+    tiles: heightmaps.map(({ normals, ...heightmap }) => ({
       ...heightmap,
       heights: toBase64(new Uint8Array(heightmap.heights.buffer)),
+      // The worker's normals against the same tile's worked out here on the page.
+      normalBytes: normals?.byteLength,
+      normalsAsOnPage:
+        normals !== undefined &&
+        sameBytes(normals, bakeNormals(heightmap.heights, heightmap.size, heightmap.spacing)),
     })),
     pageFetches,
     workers: pool.workers,
