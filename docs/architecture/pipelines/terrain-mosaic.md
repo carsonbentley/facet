@@ -13,7 +13,7 @@ Given a rectangle in UTM meters, `mosaic.py`:
 1. **Finds the files.** It looks up which 10 km cells the rectangle touches in `wasatch.json`, and which files cover them, in priority order (newest survey first).
 2. **Reads only the rectangle.** The USGS files are cloud-optimized GeoTIFFs, so reading a window fetches the few blocks that hold it. The 4 km test area takes seven seconds, from files that total about 300 MB.
 3. **Fills by priority.** Every 1 m sample comes from the first project that has data there. Nothing is blended and nothing is resampled: a sample in the mosaic is a sample a survey measured, at the place it measured it ([ADR 009](../../adr/009-projection-and-grid.md)).
-4. **Refuses to guess.** A file that is not on the 1 m grid to within a millimeter, or not in UTM zone 12 north, stops the run. Resampling would be a decision, and this stage does not make it silently.
+4. **Refuses to guess.** A file that is not in UTM zone 12 north stops the run. A file whose samples are more than a millimeter off the 1 m grid is left out and named in the report. Resampling would be a decision, and this stage does not make it silently. One file in the box is left out this way ([whole-box build](terrain-box.md#one-file-really-is-off-the-grid)).
 5. **Writes the mosaic and its provenance.** `heights.tif` holds the heights. `provenance.tif` says which project supplied each sample, so every height can be traced to a survey and a flight window.
 6. **Measures the result.** `report.json` says how much each project supplied, how many samples nothing covers, how big the step is at each join, and how the projects disagree wherever two of them overlap.
 
@@ -63,12 +63,12 @@ In this area the answer is no. The 2020 survey and the August 2018 survey overla
 | 3,000 to 3,250 m | 301,000 | -0.03 m |
 | 3,250 to 3,500 m | 11,000 | 0.00 m |
 
-Snow under the 2020 flight would show as the 2020 survey sitting higher by decimeters or meters, and by more with altitude. It sits 2 to 3 cm higher at every height, which is the size of the offset between any two of these surveys. So at Alta, at least, the 2020 survey was flown over bare ground. This is one overlap in one place. The report computes the same table for every pair of overlapping projects in whatever area is built, so the question gets answered for the whole box when the whole box is built.
+Snow under the 2020 flight would show as the 2020 survey sitting higher by decimeters or meters, and by more with altitude. It sits 2 to 3 cm higher at every height, which is the size of the offset between any two of these surveys. So at Alta, at least, the 2020 survey was flown over bare ground. This is one overlap in one place. The [whole-box build](terrain-box.md#snow) ran the same comparison for every pair of overlapping projects. It found no snow anywhere the 2020 survey can be tested, and it says how much of that survey cannot be.
 
 ## What is not done here
 
-- **The whole box.** This stage builds any rectangle and was run on a few kilometers, as the issue asked. Building all 5,904 square kilometers happens a piece at a time, cutting tiles as it goes so the full mosaic never has to sit on one disk. The [pyramid stage](terrain-pyramid.md) cuts the tiles, and the whole-box run is its own issue.
+- **The whole box.** This stage builds any rectangle and was run on a few kilometers, as the issue asked. All 5,904 square kilometers are built a cell at a time by the [whole-box build](terrain-box.md), which cuts tiles as it goes so the full mosaic never has to sit in one place. To add up seam and overlap figures from cells measured separately, `core.py` counts differences per centimeter in a tally that can be summed, because a median cannot.
 - **Smoothing seams.** ADR 005 says seams are measured first and smoothed only if they show. They are measured. They do not show here.
-- **The named gap** in cell `x43y449` ([terrain sources](terrain-sources.md#named-gap)). An area that includes it will report uncovered samples. Filling it is a source decision.
+- **The named gap.** An area that includes it reports uncovered samples. The whole-box build measured it at 0.32 square kilometers ([whole-box build](terrain-box.md#the-gap-is-smaller-than-surveyed-and-is-somewhere-else)). Filling it is a source decision.
 - **Vertical datum differences** between projects were not corrected. The overlaps put them at a few centimeters, below the 13 cm seam and at the level of the 2 cm height step of [ADR 010](../../adr/010-tile-addressing-and-encoding.md).
 - **Changed ground.** The largest single difference between the 2018 and 2023 surveys in this area is 54 m. That is not noise, and it was not investigated. Cliffs with a small sideways shift, or ground that was moved between the flights, are the likely causes. Newest-first means the mosaic shows the 2023 ground.
