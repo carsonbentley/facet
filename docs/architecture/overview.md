@@ -107,7 +107,7 @@ If the manifest cannot be loaded, the page draws stand-in hills and its caption 
 
 A tile is a heightmap: a square grid of ground heights, stored as one 16-bit number per sample (whole steps above a base height, as in the tile's file) and laid out like the source rasters, with row 0 at the north edge. The mesh has no vertex buffer. Vertex `n` is heightmap sample `(n % size, n / size)`, so the vertex shader works out its own east and north position from its number and reads its height from the heightmap texture, turning the stored number into meters with the tile's base and step. Only an index buffer is uploaded, and since every tile of the pyramid is the same size, all of them share it.
 
-Far from the camera the vertex shader moves each height toward the shape of the next coarser level, by distance alone, so that a tile and the finer tiles that replace it draw the same ground at the moment they are swapped ([changing level without a pop](renderer/streaming.md#changing-level-without-a-pop)). Neighbors drawn at different levels draw the same edge for the same reason. A finer tile that arrives after the camera is already close starts in the shape of the tile it replaces and is [eased in](renderer/streaming.md#a-tile-that-arrives-late) over a quarter of a second. Each tile also hangs a short skirt from its edges, which fills the odd pixel of sky that two meshes of different detail can leave between them. Ground with no data is not drawn at all.
+Far from the camera the vertex shader moves each height toward the shape of the next coarser level, by distance alone, so that a tile and the finer tiles that replace it draw the same ground at the moment they are swapped ([changing level without a pop](renderer/streaming.md#changing-level-without-a-pop)). Neighbors drawn at different levels draw the same edge for the same reason. A finer tile that arrives after the camera is already close starts in the shape of the tile it replaces and is [eased in](renderer/streaming.md#a-tile-that-arrives-late) over a quarter of a second. Each tile also hangs a short skirt from its edges, which fills the odd pixel of sky that two meshes of different detail can leave between them. Ground with no data is not drawn at all. Where the ground ends, a wall closes it down to a floor a little below the lowest ground, so the built area is a solid block and nobody sees under it ([walls where the ground ends](renderer/streaming.md#walls-where-the-ground-ends)).
 
 ### How the terrain is lit
 
@@ -121,6 +121,7 @@ The shading model is small on purpose:
 - Sunlight is `0.8 × max(normal · sun direction, 0)`: full on ground that faces the sun, none on ground that faces away.
 - Sky light is `0.2 × (0.5 + 0.5 × normal.z)`: level ground sees the whole sky, a wall sees half of it. Without it, every slope turned away from the sun would be the same flat gray.
 - The color is ground color times the sum of the two, worked out in linear light and encoded to sRGB at the end. A contour line every 50 m is drawn on top.
+- A wall that closes the ground's edge is `(0.11, 0.14, 0.17)` all over, with no light and no contour lines.
 
 The sun direction is a per-frame uniform next to the camera matrix. Today two sliders set it, and it starts in the north-west at 45 degrees, the convention for shaded relief on maps. At M7 the date and time set it, through the same uniform.
 
