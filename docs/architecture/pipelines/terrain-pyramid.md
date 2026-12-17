@@ -40,7 +40,7 @@ The same 4 km square at Alta as the mosaic stage, widened to 9 by 9 level 0 tile
 - **Size.** Level 0 comes to 0.48 MB per square kilometer and the levels above it add 48%. The [benchmark](../../benchmarks/tile-encoding.md) put the 1 cm figure at about 0.55 MB and the extra levels at about half again, so this is in line with it.
 - **Accuracy.** The worst sample in any tile is 2.49 cm from the mosaic, which is half of the 5 cm step, the most rounding can cost.
 - **Time.** About a minute, nearly all of it brotli at its highest setting. That is paid once per build and nothing per download.
-- **Same bytes every time.** Two runs gave identical files. The manifest has no clock time in it for that reason, and the tile hash in it (`fd9d1cf5…`) is how a later run proves it built the same thing.
+- **Same bytes every time.** Two runs gave identical files. The manifest has no clock time in it for that reason, and the tile hash in it (`f1a1a38c…`) is how a later run proves it built the same thing.
 
 ## The copy the page serves
 

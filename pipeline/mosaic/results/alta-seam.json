@@ -16,6 +16,19 @@
   "sources": [
     {
       "number": 1,
+      "project": "UT_Central_QL1_B1_2018, in place of snow",
+      "flown": [
+        "2018-08-10",
+        "2018-08-25"
+      ],
+      "epsg": [
+        26912
+      ],
+      "hasDataShare": 0.0001,
+      "suppliesShare": 0.0001
+    },
+    {
+      "number": 2,
       "project": "NV_USFSR4_D23",
       "flown": [
         "2023-07-26",
@@ -28,7 +41,7 @@
       "suppliesShare": 0.2916
     },
     {
-      "number": 2,
+      "number": 3,
       "project": "UT_StatewideNCentral_2020_A20",
       "flown": [
         "2020-04-27",
@@ -38,10 +51,10 @@
         26912
       ],
       "hasDataShare": 0.7084,
-      "suppliesShare": 0.7083
+      "suppliesShare": 0.7082
     },
     {
-      "number": 3,
+      "number": 4,
       "project": "UT_Central_QL1_B1_2018",
       "flown": [
         "2018-08-10",
@@ -58,7 +71,27 @@
     {
       "between": [
         1,
-        2
+        3
+      ],
+      "seamSamples": 200,
+      "unmeasured": 0,
+      "step": {
+        "samples": 200,
+        "median": 0.218,
+        "mean": 0.45,
+        "rms": 0.676,
+        "p95Abs": 1.426,
+        "maxAbs": 1.567
+      },
+      "projects": [
+        "UT_Central_QL1_B1_2018, in place of snow",
+        "UT_StatewideNCentral_2020_A20"
+      ]
+    },
+    {
+      "between": [
+        2,
+        3
       ],
       "seamSamples": 5932,
       "unmeasured": 4327,
@@ -77,8 +110,8 @@
     },
     {
       "between": [
-        1,
-        3
+        2,
+        4
       ],
       "seamSamples": 1293,
       "unmeasured": 0,
@@ -97,8 +130,8 @@
     },
     {
       "between": [
-        2,
-        3
+        3,
+        4
       ],
       "seamSamples": 864,
       "unmeasured": 0,
@@ -117,6 +150,46 @@
     }
   ],
   "overlaps": [
+    {
+      "first": "UT_Central_QL1_B1_2018, in place of snow",
+      "second": "UT_StatewideNCentral_2020_A20",
+      "secondMinusFirst": {
+        "samples": 1600,
+        "median": 0.339,
+        "mean": 0.446,
+        "rms": 0.626,
+        "p95Abs": 1.288,
+        "maxAbs": 1.692,
+        "byElevation": [
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 1600,
+            "median": 0.339
+          }
+        ]
+      }
+    },
+    {
+      "first": "UT_Central_QL1_B1_2018, in place of snow",
+      "second": "UT_Central_QL1_B1_2018",
+      "secondMinusFirst": {
+        "samples": 1600,
+        "median": 0.03,
+        "mean": 0.03,
+        "rms": 0.03,
+        "p95Abs": 0.03,
+        "maxAbs": 0.03,
+        "byElevation": [
+          {
+            "from": 3000,
+            "to": 3250,
+            "samples": 1600,
+            "median": 0.03
+          }
+        ]
+      }
+    },
     {
       "first": "NV_USFSR4_D23",
       "second": "UT_StatewideNCentral_2020_A20",

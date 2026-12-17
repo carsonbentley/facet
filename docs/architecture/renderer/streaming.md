@@ -138,7 +138,7 @@ So the lead is shortened as a view fills its budget. While the view's tiles take
 
 **What it costs in time.** Choosing tiles took 3.1 ms in the worst frame of the pan below and 2.9 ms without the lead, in the same hour on the same machine, which is inside what that number moves by from run to run.
 
-**Not seen on a real connection.** The delays are the bench's, a fixed time for every tile. How well the slowest of eight stands for a real connection's next tile is still to be seen ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
+**Not seen on a real connection.** The delays are the bench's, a fixed time for every tile. How well the slowest of eight stands for a real connection's next tile has not been measured. The page was looked at on a real GPU and a phone on December 17, 2026 and looked right, with no timing taken ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 
 ## Off the page's thread
 
@@ -419,7 +419,7 @@ For comparison, the whole of each frame changes by 0.07 to 0.21 steps on average
 - **The outer edge of the built area stays one-sided.** There is no ground beyond it to measure with.
 - **A tile beside a neighbor that is neither loaded nor covered by a loaded coarser tile stays one-sided on that side.** That is ground beyond the view.
 - **A sample with no data keeps the normal it had**, the average of its neighbors inside the tile. It is never drawn.
-- **It has not been seen on a real screen** ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
+- **It has been seen on a real screen, not measured there.** The page was looked at on a laptop GPU and a phone on December 17, 2026 and looked right ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 
 ## A tile that arrives late
 
@@ -475,7 +475,7 @@ All three are inside the threshold of an ordinary change of level, 0.1%. Before 
 **What easing does not do.**
 
 - **It does not ease a tile going coarse.** When a coarser tile is put back over finer ones the camera is still close to, the ground goes coarse in one frame. Only the way back is eased. Since tiles are asked for where the camera will be, that happens only where a fast pan starts from rest or outruns six fetches at a time: twice in the bench's pans at 900 m a second, where it was up to 15 times.
-- **It has not been seen.** The test browser cannot show the page ([issue 76](https://github.com/carsonbentley/facet/issues/76)), so whether a quarter second looks right on a real screen is still to be judged by eye.
+- **It has been judged by eye only.** The test browser cannot show the page. On a laptop and a phone, on December 17, 2026, the quarter second looked right ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 
 ## Moving across the terrain
 
@@ -543,5 +543,5 @@ Each check was made to fail once by breaking the line it guards.
 
 These remain in M3:
 
-- **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
+- **Whole frame times on a real GPU.** The frame-time budget is checked for the page's thread only. On a laptop GPU and a phone the page was checked by eye on December 17, 2026 and looked right ([issue 76](https://github.com/carsonbentley/facet/issues/76)). No frame was timed there, and the page has no frame-time readout yet.
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.

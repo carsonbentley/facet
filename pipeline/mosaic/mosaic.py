@@ -10,7 +10,9 @@ on the project grid (NAD83 / UTM zone 12N, ADR 009) it
      and not the whole 100 MB file),
   3. gives every 1 m sample to the first project in priority order that has
      data there, with no blending and no resampling,
-  4. measures what it built: how much each project supplied, what is left
+  4. takes the ground the 2020 statewide survey flew over snow from an older
+     survey, where pipeline/sources/snow-2020.png marks one,
+  5. measures what it built: how much each project supplied, what is left
      uncovered, how big the step is at every join between two projects, and
      how the projects disagree where they overlap.
 
@@ -36,8 +38,12 @@ or name an area in UTM meters:
 from __future__ import annotations
 
 import argparse
+import functools
 import json
+import os
 import time
+import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -47,10 +53,16 @@ from rasterio.errors import RasterioIOError
 from rasterio.transform import from_origin
 from rasterio.windows import Window
 
-from core import NO_SOURCE, fill_by_priority, overlap_report, seam_report
+from core import NO_SOURCE, fill_by_priority, finer, in_place_of, overlap_report, seam_report
 
 HERE = Path(__file__).resolve().parent
 SOURCES = HERE.parent / "sources" / "wasatch.json"
+# Ground the 2020 statewide survey flew over late snow, and the older surveys
+# that stand in for it there. Written by pipeline/sources/snow_sources.py.
+SNOW = HERE.parent / "sources" / "snow-sources-2020.json"
+SNOW_MARKS = HERE.parent / "sources" / "snow-2020.png"
+SNOW_SURVEY = "UT_StatewideNCentral_2020_A20"
+STAND_IN = ", in place of snow"  # ends the name a replacement goes by in reports
 NODATA = -999999.0  # what the USGS files use, kept for the mosaic
 
 # NAD83 and NAD83(2011), both UTM zone 12N. Horizontally they differ by a few
@@ -72,6 +84,29 @@ DEFAULT_AREA = {
 
 class OffGrid(Exception):
     """A source file whose samples are not on the project's 1 m grid."""
+
+
+def load_sources() -> dict:
+    """The source list, with each replacement for snow added as a project of its own.
+
+    A replacement is named after its survey with STAND_IN on the end, so that
+    reports count the ground it supplies apart from the ground the same
+    survey supplies in the ordinary way. Its priority is above every real
+    one and is only a number to tell it by: where it applies is decided by
+    the snow marks, not by rank.
+    """
+    sources = json.loads(SOURCES.read_text())
+    last = max(project["priority"] for project in sources["projects"])
+    for replacement in json.loads(SNOW.read_text())["replacements"]:
+        sources["projects"].append(
+            {
+                "project": replacement["survey"] + STAND_IN,
+                "priority": last + replacement["number"] - 1,
+                "flown": replacement["flown"],
+                "inPlaceOf": SNOW_SURVEY,
+            }
+        )
+    return sources
 
 
 def files_for(area: dict, sources: dict) -> list[dict]:
@@ -137,6 +172,164 @@ def read_area(file: dict, area: dict) -> tuple[np.ndarray, int]:
         block = np.ma.masked_invalid(block).astype(np.float32).filled(np.nan)
         heights[top - row : bottom - row, left - column : right - column] = block
     return heights, epsg
+
+
+@functools.cache
+def snow_marks() -> tuple[dict, np.ndarray]:
+    """The snow results and the map of marks: 0 none, 1 snow that stays, 2 and up a replacement."""
+    from PIL import Image  # only this stage's snow step needs it
+
+    snow = json.loads(SNOW.read_text())
+    with Image.open(SNOW_MARKS) as picture:
+        return snow, np.array(picture, dtype=np.uint8)
+
+
+def marks_over(area: dict) -> np.ndarray:
+    """The snow mark of every 1 m sample of an area."""
+    snow, marks = snow_marks()
+    side, west, north = (snow["marks"][key] for key in ("squareMeters", "west", "north"))
+    rows = np.clip(
+        (north - area["north"] + np.arange(area["north"] - area["south"])) // side,
+        0,
+        marks.shape[0] - 1,
+    )
+    columns = np.clip(
+        (area["west"] - west + np.arange(area["east"] - area["west"])) // side,
+        0,
+        marks.shape[1] - 1,
+    )
+    return marks[np.ix_(rows, columns)]
+
+
+def state_tile(url: str) -> Path:
+    """A tile Utah publishes, downloaded once and unpacked. Returns the grid file."""
+    folder = HERE / "data" / "state"
+    folder.mkdir(parents=True, exist_ok=True)
+    packed = folder / Path(url).name
+    if not packed.exists():
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(url, timeout=120) as response:
+                    data = response.read()
+                break
+            except OSError:
+                if attempt == 4:
+                    raise
+                time.sleep(2**attempt)
+        # Written whole or not at all: several cells may want the same tile at once.
+        partial = packed.with_name(f"{packed.name}.{os.getpid()}.partial")
+        partial.write_bytes(data)
+        os.replace(partial, packed)
+    with zipfile.ZipFile(packed) as archive:
+        name = next(n for n in archive.namelist() if n.lower().endswith((".img", ".asc", ".tif")))
+        if not (folder / name).exists():
+            partial = folder / f"{name}.{os.getpid()}.partial"
+            partial.write_bytes(archive.read(name))
+            os.replace(partial, folder / name)
+    return folder / name
+
+
+def read_state_tiles(files: list[dict], area: dict, spacing: int) -> np.ndarray:
+    """An older state survey's heights over an area, on the 1 m grid.
+
+    The state's tiles are on the project's grid with corners on whole
+    meters. A survey with a height every 2 m is read with a margin of one
+    square and filled in to 1 m (core.finer).
+    """
+    margin = spacing if spacing > 1 else 0
+    west = (area["west"] - margin) // spacing * spacing
+    north = -((-(area["north"] + margin)) // spacing) * spacing
+    east = -((-(area["east"] + margin)) // spacing) * spacing
+    south = (area["south"] - margin) // spacing * spacing
+    coarse = np.full(
+        ((north - south) // spacing, (east - west) // spacing), np.nan, dtype=np.float32
+    )
+    for file in files:
+        if (
+            file["west"] >= east
+            or file["east"] <= west
+            or file["south"] >= north
+            or file["north"] <= south
+        ):
+            continue
+        with rasterio.open(state_tile(file["url"])) as source:
+            bounds = source.bounds
+            corner = (bounds.left, bounds.top)
+            if source.res != (spacing, spacing) or any(
+                abs(v - round(v)) > 1e-3 or round(v) % spacing for v in corner
+            ):
+                raise OffGrid(file["url"])
+            left, top = round(bounds.left), round(bounds.top)
+            column0, row0 = max(west, left), min(north, top)
+            column1 = min(east, left + source.width * spacing)
+            row1 = max(south, top - source.height * spacing)
+            if column1 <= column0 or row1 >= row0:
+                continue
+            block = source.read(
+                1,
+                window=Window(
+                    (column0 - left) // spacing,
+                    (top - row0) // spacing,
+                    (column1 - column0) // spacing,
+                    (row0 - row1) // spacing,
+                ),
+            ).astype(np.float32)
+            block[(block < -1000) | (block > 9000)] = np.nan
+            target = coarse[
+                (north - row0) // spacing : (north - row1) // spacing,
+                (column0 - west) // spacing : (column1 - west) // spacing,
+            ]
+            fill = np.isnan(target)
+            target[fill] = block[fill]
+    fine = finer(coarse, spacing)
+    return fine[
+        north - area["north"] : north - area["south"], area["west"] - west : area["east"] - west
+    ]
+
+
+def read_stand_ins(
+    area: dict, projects: list[str], layers: list[np.ndarray]
+) -> tuple[list[str], list[np.ndarray]]:
+    """The layers that stand in for the 2020 survey where it flew over snow.
+
+    For each replacement the snow marks name inside the area: the older
+    survey's heights, moved by the offset measured between it and the 2020
+    survey on bare ground beside the snow, on exactly the marked samples the
+    2020 survey would have supplied.
+    """
+    if SNOW_SURVEY not in projects:
+        return [], []
+    marks = marks_over(area)
+    if marks.max() < 2:
+        return [], []
+    snow, _ = snow_marks()
+    names, stand_ins = [], []
+    for replacement in snow["replacements"]:
+        marked = marks == replacement["number"]
+        if not marked.any():
+            continue
+        if "tile" in replacement["files"][0]:
+            old = read_state_tiles(replacement["files"], area, replacement["spacingMeters"])
+        else:
+            # One of the USGS projects, read as any source file is.
+            old = np.full(marked.shape, np.nan, dtype=np.float32)
+            for url in sorted({file["url"] for file in replacement["files"]}):
+                piece = read_with_retries({"url": url}, area)
+                if piece is not None:
+                    fill = np.isnan(old)
+                    old[fill] = piece[0][fill]
+        # The offset is the 2020 survey minus the older one, stretch by stretch.
+        northing = area["north"] - 0.5 - np.arange(marked.shape[0])
+        offset = np.full(marked.shape[0], np.nan, dtype=np.float32)
+        for stretch in replacement["stretches"]:
+            offset[(northing >= stretch["south"]) & (northing < stretch["north"])] = stretch[
+                "offset"
+            ]
+        stand_in = in_place_of(layers, projects.index(SNOW_SURVEY), old + offset[:, None], marked)
+        if np.isfinite(stand_in).any():
+            names.append(replacement["survey"] + STAND_IN)
+            stand_ins.append(stand_in)
+    return names, stand_ins
 
 
 def merge_cells(files: list[dict], layers: list[np.ndarray]) -> tuple[list[str], list[np.ndarray]]:
@@ -206,7 +399,9 @@ def read_layers(
     Returns the projects that have data there in priority order, one layer of
     heights for each (NaN where it has none), the EPSG codes each project's
     files carry, and the addresses of files left out for being off the grid.
-    The first two are empty where nothing covers the area.
+    The first two are empty where nothing covers the area. Where the area
+    holds ground the 2020 survey flew over snow, the older surveys that stand
+    in for it come first, each a layer with data on that ground only.
     """
     box = sources["box"]
     inside = (
@@ -231,13 +426,18 @@ def read_layers(
     for file, (_, code) in zip(files, read):
         epsg.setdefault(file["project"], set()).add(code)
     projects = [projects[i] for i in kept]
-    return projects, [layers[i] for i in kept], {p: sorted(epsg[p]) for p in projects}, off_grid
+    layers = [layers[i] for i in kept]
+    codes = {p: sorted(epsg[p]) for p in projects}
+    # Ground flown over snow, taken from an older survey. These layers go first.
+    names, stand_ins = read_stand_ins(area, projects, layers)
+    codes |= {name: [26912] for name in names}
+    return names + projects, stand_ins + layers, codes, off_grid
 
 
 def build(area: dict, name: str, out_root: Path) -> tuple[np.ndarray, dict, Path]:
     """Builds the mosaic for an area and writes it. Returns the heights (NaN where
     nothing covers), the report and the output folder."""
-    sources = json.loads(SOURCES.read_text())
+    sources = load_sources()
     print(f"Reading {len(files_for(area, sources))} files")
     projects, layers, epsg, off_grid = read_layers(area, sources)
     for url in off_grid:

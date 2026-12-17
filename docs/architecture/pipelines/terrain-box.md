@@ -35,7 +35,7 @@ This was tested on the Alta area by stopping a build part-way, and by deleting o
 
 ## How it is checked
 
-- **Against the stage it replaces.** For the same area, `box.py` and `pyramid.py` must write the same files. On the Alta test area, which falls across four cells, all 124 tiles are byte for byte identical and the manifests carry the same hash (`fd9d1cf5…`). The in-memory stage is small enough to read in one sitting, so it is the reference, and the cell-by-cell stage is checked against it.
+- **Against the stage it replaces.** For the same area, `box.py` and `pyramid.py` must write the same files. On the Alta test area, which falls across four cells, all 124 tiles are byte for byte identical and the manifests carry the same hash (`f1a1a38c…`, checked again after the snow replacements went in). The in-memory stage is small enough to read in one sitting, so it is the reference, and the cell-by-cell stage is checked against it.
 - **Every tile, against the mosaic.** As in the pyramid stage, each tile is read back from disk, decoded and compared with the ground it was cut from. The worst sample in 30,308 tiles is 2.51 cm off, which is half of the coarse levels' 5 cm step plus what a 32-bit number can hold at 3,000 m.
 - **Every tile is on disk.** The final hash reads all 30,308 files, and stops if one is missing or not the size its cell recorded.
 - **The arithmetic, in CI.** A test cuts a made-up mosaic that straddles four cells both ways, in one piece and cell by cell with kept samples, and requires the same tiles at all nine levels. Another checks that the 372 cells hold every sample of the box exactly once. A third checks that statistics added up from pieces match statistics of the whole. Removing the shared edge from a cell on purpose made two of these fail.
@@ -176,7 +176,7 @@ The overlap test above missed this because none of that ground overlaps another 
 ## What is not done here
 
 - **Publishing.** The tiles are on the build machine. Putting them on Cloudflare R2 and pointing the client at them is issue #48.
-- **The 8 square kilometers flown over late snow** are found and mapped ([flight dates](terrain-flight-dates.md)) and are still in these tiles. Older surveys that Utah publishes cover 4.6 of them, and 3.7 can be replaced ([older surveys under the snow](terrain-snow-sources.md)). The next build does that; it is the second half of issue #71.
+- **The 8 square kilometers flown over late snow** are found and mapped ([flight dates](terrain-flight-dates.md)) and are still in these tiles. Older surveys that Utah publishes cover 4.6 of them, and the build now replaces 4.0 square kilometers, with the snow just past the satellite's line counted in ([older surveys under the snow](terrain-snow-sources.md#in-the-terrain)). The tiles measured on this page were built before that. The next build, when the tiles are published, has the replacements in it and a new hash.
 - **Filling the gap.** One rectangle of valley floor near Draper has no data. It is far from any ski terrain. The choices are to leave it, or to fill it from the national 10 m model and say so in the manifest.
 - **The 22 cm offset** between the 2020 statewide and 2023 Salt Lake County surveys is measured and left alone. ADR 005 says seams are smoothed only if they show. Whether this one shows in shaded relief has to be looked at on the real page once the tiles are published.
 

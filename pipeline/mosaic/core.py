@@ -34,6 +34,59 @@ def fill_by_priority(layers: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
     return heights, provenance
 
 
+def finer(heights: np.ndarray, factor: int) -> np.ndarray:
+    """Heights on a grid `factor` times coarser, filled in to the fine grid.
+
+    A coarse value is the height at the middle of its square. Each fine
+    sample is weighed between the four coarse middles around it, so a plane
+    comes back as the same plane. Toward a square with no data, and past the
+    outer middles, the nearest square's own height is used. Fine samples
+    inside a square with no data get none.
+    """
+    if factor == 1:
+        return heights.astype(np.float32)
+    rows, columns = heights.shape
+    known = np.isfinite(heights)
+
+    def along(count: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        # Where each fine sample's middle falls between coarse middles.
+        at = (np.arange(count * factor) + 0.5) / factor - 0.5
+        low = np.clip(np.floor(at).astype(int), 0, count - 1)
+        high = np.clip(low + 1, 0, count - 1)
+        return low, high, np.clip(at - low, 0.0, 1.0)
+
+    r0, r1, rw = along(rows)
+    c0, c1, cw = along(columns)
+    own = np.repeat(np.repeat(heights, factor, 0), factor, 1).astype(np.float64)
+    total = np.zeros(own.shape)
+    weight = np.zeros(own.shape)
+    for r, wr in ((r0, 1 - rw), (r1, rw)):
+        for c, wc in ((c0, 1 - cw), (c1, cw)):
+            w = wr[:, None] * wc[None, :] * known[np.ix_(r, c)]
+            total += w * np.nan_to_num(heights[np.ix_(r, c)].astype(np.float64))
+            weight += w
+    with np.errstate(invalid="ignore", divide="ignore"):
+        filled = np.where(weight > 0, total / weight, own)
+    return np.where(np.isfinite(own), filled, np.nan).astype(np.float32)
+
+
+def in_place_of(
+    layers: list[np.ndarray], target: int, replacement: np.ndarray, marked: np.ndarray
+) -> np.ndarray:
+    """A layer that stands in for layer `target` on marked samples.
+
+    Some ground one survey supplies is known to be wrong in it: flown over
+    snow, say. Where such ground is marked and another survey has it, the
+    other survey's heights are returned, to be put ahead of every layer.
+    Everywhere else the result is NaN. That includes marked samples a
+    better layer than `target` already supplies, so the replacement never
+    reaches ground it was not judged for.
+    """
+    _, provenance = fill_by_priority(layers)
+    take = marked & np.isfinite(replacement) & (provenance == target + 1)
+    return np.where(take, replacement, np.nan).astype(np.float32)
+
+
 def difference_stats(differences: np.ndarray) -> dict | None:
     """Summary of a set of height differences in meters, or None if there are none."""
     differences = differences[np.isfinite(differences)].astype(np.float64)
