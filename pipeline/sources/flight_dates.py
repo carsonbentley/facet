@@ -23,6 +23,7 @@ what was on the ground that day.
 It writes flight-dates-2020.json next to this file, and with --picture a map
 for the docs. swath_check.py checks step 2 against the point clouds
 themselves and measures the snow where one spot was flown twice.
+snow_sources.py looks for older surveys of the ground that was under snow.
 
 Run from the repository root:
 
@@ -584,6 +585,10 @@ def main() -> None:
         "stations": station_depths(list(flown)),
     }
     (HERE / "flight-dates-2020.json").write_text(json.dumps(result, indent=2) + "\n")
+    # The masks themselves, for snow_sources.py, which looks for older surveys under them.
+    np.savez_compressed(
+        DATA / "snow-20m.npz", nearest=nearest, most=most, ours=ours, early=period == 1
+    )
     print(
         f"flown over snow: {result['flownOverSnow']['nearestSceneSquareKm']} km2 by the nearest"
         f" scene, between {result['flownOverSnow']['atLeastSquareKm']} and"
