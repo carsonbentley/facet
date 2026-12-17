@@ -23,6 +23,7 @@ import {
   type DeviceHints,
 } from "../src/terrain/budget";
 import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
+import { coarsenessAfter, EASE_MS } from "../src/terrain/ease";
 import { decodeTile, unwrapTile } from "../src/terrain/fht1";
 import {
   createSyntheticHeightmap,
@@ -424,6 +425,24 @@ export interface PyramidShotOptions {
    * ground is morphed toward the coarser levels, as on the page.
    */
   morph?: boolean;
+  /**
+   * Milliseconds a tile that goes on screen late is eased in over. Left
+   * out it is 0 and not the app's: every tile is drawn at once as its
+   * distance alone has it, which is the picture a view comes to rest on.
+   */
+  easeMs?: number;
+  /**
+   * Moves the clock that easing goes by on by this many milliseconds
+   * before the frame. Each session has a clock of its own, which moves
+   * only this way, so a frame can be drawn at an exact time into an ease.
+   */
+  waitMs?: number;
+  /**
+   * True lets the tiles an earlier frame asked for arrive before this one
+   * picks its tiles. A frame stopped early by `rounds` leaves tiles on
+   * their way, and without this the next frame may or may not have them.
+   */
+  landed?: boolean;
 }
 
 export interface PyramidFrame extends ProbeFrame {
@@ -431,6 +450,10 @@ export interface PyramidFrame extends ProbeFrame {
   drawn: string[];
   /** Tiles the view still waited for when it was drawn. */
   waiting: number;
+  /** Whether the stream said a tile on screen was still being eased in. */
+  easing: boolean;
+  /** How many levels coarser than its own samples each drawn tile was told to be drawn, in the order of `drawn`. */
+  coarseness: number[];
   /** How many times new tiles were fetched before the frame was drawn. */
   rounds: number;
   failures: string[];
@@ -447,6 +470,10 @@ interface WatchedStream {
   stream: StreamedTerrain;
   live: Set<string>;
   fetched: string[];
+  /** What each tile was last told by `ease`. */
+  eased: Map<string, number>;
+  /** The clock the stream eases by, in milliseconds. It moves only when a frame asks it to. */
+  clock: { now: number };
 }
 
 /**
@@ -458,6 +485,7 @@ function watchTiles(
   renderer: TerrainRenderer,
   nameOf: (heightmap: Heightmap) => string,
   live: Set<string>,
+  eased = new Map<string, number>(),
 ): TerrainRenderer {
   return {
     render: renderer.render.bind(renderer),
@@ -471,6 +499,11 @@ function watchTiles(
       tile.destroy = () => {
         live.delete(key);
         free();
+      };
+      const ease = tile.ease.bind(tile);
+      tile.ease = (coarseness) => {
+        eased.set(key, coarseness);
+        ease(coarseness);
       };
       return tile;
     },
@@ -494,21 +527,25 @@ function watchedStream(
   options: PyramidShotOptions,
 ): WatchedStream {
   // Streams are kept between frames, as the page keeps its tiles.
-  const { skirtCells, finestLevel = 0, budget, idleFrames, longIdleFrames } = options;
-  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${options.session}`;
+  const { skirtCells, finestLevel = 0, budget, idleFrames, longIdleFrames, easeMs = 0 } = options;
+  const streamKey = `${name} ${skirtCells} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.session}`;
   let watched = streams.get(streamKey);
   if (!watched) {
     const live = new Set<string>();
     const fetched: string[] = [];
+    const eased = new Map<string, number>();
+    const clock = { now: 0 };
     const made = createStreamedTerrain(
       pyramid,
-      watchTiles(renderer, nameIn(pyramid), live),
+      watchTiles(renderer, nameIn(pyramid), live, eased),
       () => {},
       {
         skirtCells,
         budget,
         idleFrames,
         longIdleFrames,
+        easeMs,
+        now: () => clock.now,
         // The app's own loader: the decode workers.
         load: (from, id, signal) => {
           fetched.push(tileKey(id));
@@ -518,7 +555,7 @@ function watchedStream(
         },
       },
     );
-    watched = { stream: made, live, fetched };
+    watched = { stream: made, live, fetched, eased, clock };
     streams.set(streamKey, watched);
   }
   return watched;
@@ -572,6 +609,7 @@ export async function renderPyramid(
   };
   let drawn: string[] = [];
   let waiting = 0;
+  let easing = false;
   let rounds = 0;
   let failures: string[] = [];
   let memory: TileMemory | undefined;
@@ -581,11 +619,14 @@ export async function renderPyramid(
     watched = watchedStream(name, pyramid, renderer, options);
     const { stream } = watched;
     lastStream = stream;
+    watched.clock.now += options.waitMs ?? 0;
+    if (options.landed) await stream.idle();
     const settled = await settle(stream, selectionViewOf(camera, width, height), options.rounds);
     const { picked } = settled;
     rounds = settled.rounds;
     drawn = picked.ids.map(tileKey);
     waiting = picked.waiting;
+    easing = picked.easing;
     failures = stream.failures();
     memory = picked.memory;
     return picked.tiles;
@@ -595,6 +636,8 @@ export async function renderPyramid(
     ...frame,
     drawn,
     waiting,
+    easing,
+    coarseness: drawn.map((key) => watched?.eased.get(key) ?? 0),
     rounds,
     failures,
     memory,
@@ -658,6 +701,11 @@ export async function selectPyramid(
   const { stream } = watchedStream(name, pyramid, renderer, options);
   const { picked } = await settle(stream, selectionViewOf(camera, width, height), options.rounds);
   return picked.ids.map(tileKey);
+}
+
+/** The app's ease time, and how far up a tile still is at each of `times` after starting `start` levels up. */
+export function easeCurve(start: number, times: number[], easeMs = EASE_MS) {
+  return { easeMs: EASE_MS, left: times.map((ms) => coarsenessAfter(start, ms, easeMs)) };
 }
 
 /** The app's tile budgets, and which of them it picks for a device. */
@@ -726,6 +774,7 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       budget: options.budget,
       idleFrames: options.idleFrames,
       longIdleFrames: options.longIdleFrames,
+      easeMs: 0,
       load: async (from, id) => {
         fetched++;
         const { west, north, spacing, side } = from.footprint(id);
@@ -816,6 +865,7 @@ function countingRenderer(): TerrainRenderer {
           normals = false;
           heightmap.normals = undefined;
         },
+        ease() {},
         destroy() {},
       };
     },
@@ -1237,6 +1287,7 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
   const inWorker = createDecodePool();
   const load = options.loader === "page" ? onPage : inWorker;
   const stream = createStreamedTerrain(pyramid, timedRenderer, () => {}, {
+    easeMs: 0,
     load: (from, id, signal) => {
       fetched++;
       signal?.addEventListener("abort", () => givenUp++);
@@ -1281,6 +1332,156 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
   };
 
   return { ...(await pass()), decode, upload, fetched, arrived, givenUp };
+}
+
+export interface LateSwapOptions {
+  width: number;
+  height: number;
+  /** One camera for each frame, 60 frames a second. Left-out fields are the opening view's. */
+  path: Partial<OrbitCamera>[];
+  /** Milliseconds from asking for a tile to having it: the download and the decode. */
+  delayMs: number;
+  /**
+   * True starts counting with no tile loaded, as when the page opens. False
+   * lets the first view finish loading before anything is counted.
+   */
+  fromEmpty: boolean;
+}
+
+export interface LateSwapLog {
+  /**
+   * The distance of each finer tile's nearest point in the frame it went
+   * on screen in place of a coarser one, in its own bands. Below
+   * MORPH_START it showed samples of its own at once.
+   */
+  swaps: number[];
+  /** The frame each of those went on screen in. Frames after the path's last are the camera at rest. */
+  frames: number[];
+  /**
+   * The frames in which a coarser tile went back on screen over finer ones
+   * although the camera was closer than the coarser one is fine enough
+   * from: a finer tile the view newly needed was not loaded.
+   */
+  putBack: number[];
+  fetched: number;
+  givenUp: number;
+}
+
+const FRAME_MS = 1000 / 60;
+
+/**
+ * Moves a camera along a path through the app's stream with every tile
+ * `delayMs` on its way, and notes how far away each finer tile was when it
+ * replaced a coarser one. The tiles are the pyramid's own, decoded
+ * beforehand, and the clock is counted, not real: no frame is drawn and
+ * nothing waits, so a run gives the same numbers every time.
+ */
+export async function lateSwaps(name: string, options: LateSwapOptions): Promise<LateSwapLog> {
+  const pyramid = await getPyramid(name);
+  const all = new Map<string, Heightmap>();
+  for (const { level, tiles } of pyramid.manifest.levels) {
+    for (const [column, row] of tiles) {
+      const id = { level, column, row };
+      all.set(tileKey(id), await loadPyramidTile(pyramid, id));
+    }
+  }
+
+  let now = 0;
+  let fetched = 0;
+  let givenUp = 0;
+  const due: { at: number; deliver: () => void }[] = [];
+  const stream = createStreamedTerrain(pyramid, countingRenderer(), () => {}, {
+    easeMs: 0,
+    load: (_, id, signal) => {
+      fetched++;
+      signal?.addEventListener("abort", () => givenUp++);
+      const heightmap = all.get(tileKey(id)) as Heightmap;
+      // A copy, because the stream drops and fetches tiles as it likes.
+      return new Promise((resolve) =>
+        due.push({ at: now + options.delayMs, deliver: () => resolve({ ...heightmap }) }),
+      );
+    },
+  });
+  /** Hands over the tiles whose time has come, and lets the stream take them in. */
+  const deliver = async () => {
+    for (let i = due.length - 1; i >= 0; i--) {
+      if ((due[i] as (typeof due)[number]).at > now) continue;
+      due.splice(i, 1)[0]?.deliver();
+    }
+    for (let hop = 0; hop < 12; hop++) await Promise.resolve();
+  };
+
+  const swaps: number[] = [];
+  const frames: number[] = [];
+  const putBack: number[] = [];
+  const top = Math.max(...pyramid.manifest.levels.map(({ level }) => level));
+  let before = new Set<string>();
+  const step = (frame: number, overrides: Partial<OrbitCamera>) => {
+    const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+    const view = selectionViewOf(camera, options.width, options.height);
+    const picked = stream.frame(view);
+    const drawn = new Set(picked.ids.map(tileKey));
+    const fullDetail = fullDetailDistance(view.pixelsPerRadian);
+    /** How far a tile's nearest point is, in its own bands. */
+    const bandsOf = (id: TileId) => {
+      const { west, north, side, spacing } = pyramid.footprint(id);
+      const { minHeight, maxHeight } = all.get(tileKey(id)) as Heightmap;
+      const outside = (low: number, high: number, at: number) => Math.max(low - at, 0, at - high);
+      const distance = Math.hypot(
+        outside(west, west + side, view.eye[0]),
+        outside(north - side, north, view.eye[1]),
+        outside(minHeight, maxHeight, view.eye[2]),
+      );
+      return distance / (spacing * fullDetail);
+    };
+    for (const id of picked.ids) {
+      if (before.has(tileKey(id))) continue;
+      // Finer in place of coarser: a tile above this one was on screen a frame ago.
+      let above = id;
+      let replaced = false;
+      while (!replaced && above.level < top) {
+        above = { level: above.level + 1, column: above.column >> 1, row: above.row >> 1 };
+        replaced = before.has(tileKey(above));
+      }
+      if (replaced) {
+        swaps.push(bandsOf(id));
+        frames.push(frame);
+        continue;
+      }
+      // Coarser in place of finer, closer than the coarser one is fine enough from.
+      const under = (key: string) => {
+        const [level, column, row] = key.split("/").map(Number) as [number, number, number];
+        const up = id.level - level;
+        return up > 0 && column >> up === id.column && row >> up === id.row;
+      };
+      if (bandsOf(id) < 1 && [...before].some(under)) putBack.push(frame);
+    }
+    before = drawn;
+    return picked.waiting;
+  };
+
+  let frame = 0;
+  if (!options.fromEmpty) {
+    for (let waiting = 1; waiting > 0; now += FRAME_MS) {
+      await deliver();
+      waiting = step(0, options.path[0] ?? {});
+    }
+    swaps.length = frames.length = putBack.length = 0;
+    fetched = givenUp = 0;
+  }
+  for (const camera of options.path) {
+    await deliver();
+    step(frame++, camera);
+    now += FRAME_MS;
+  }
+  // The camera rests where the path ended until nothing more is on its way.
+  const last = options.path.at(-1) ?? {};
+  for (let waiting = 1; waiting > 0; now += FRAME_MS) {
+    await deliver();
+    waiting = step(frame++, last);
+    if (frame > options.path.length + 6000) throw new Error("The last view never settled");
+  }
+  return { swaps, frames, putBack, fetched, givenUp };
 }
 
 // The camera.

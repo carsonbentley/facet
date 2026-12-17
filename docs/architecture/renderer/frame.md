@@ -11,7 +11,7 @@ What happens between page load and one drawn frame. File names are under `client
 
 ## When a frame is drawn
 
-Nothing on screen moves by itself, so there is no loop that redraws 60 times a second. A frame is requested when the canvas changes size, the camera moves, the sun moves or a terrain tile arrives. Requests are collapsed: many changes before the next display refresh draw one frame. An idle page uses no GPU time, which matters on a laptop battery and on a phone.
+Almost nothing on screen moves by itself, so there is no loop that redraws 60 times a second. A frame is requested when the canvas changes size, the camera moves, the sun moves or a terrain tile arrives. The one exception is a tile that arrived late: it is [eased in](streaming.md#a-tile-that-arrives-late) over a quarter of a second, and for that long each frame asks for the next. Requests are collapsed: many changes before the next display refresh draw one frame. An idle page uses no GPU time, which matters on a laptop battery and on a phone.
 
 Before each frame the canvas's drawing buffer is matched to its size on screen in device pixels, capped at the largest texture the device allows. Then the tiles for this view are chosen, and any that are missing start to download ([Streaming and level of detail](streaming.md)).
 
@@ -46,7 +46,7 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 
 **Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
 
-**Group 1, the tile.** One 40-byte buffer and two textures per tile, written when the tile is first drawn. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
+**Group 1, the tile.** One 40-byte buffer and two textures per tile, written when the tile is first drawn. Only `coarseness` is written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
@@ -56,7 +56,8 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 16 | `height_range` | `vec2f` | The heights that get the lowest and highest ground color. The same for every tile of a pyramid |
 | 24 | `skirt` | `f32` | Meters of skirt hung below the tile's edges where its own samples are drawn, 0 for none |
 | 28 | `base` | `f32` | The height of a stored 0, in meters |
-| 32 | `step` | `f32` | Meters per stored unit. The last 4 bytes of the 40 are padding |
+| 32 | `step` | `f32` | Meters per stored unit |
+| 36 | `coarseness` | `f32` | The least number of levels coarser than its own samples the tile is drawn. 0 except while a tile that arrived late is [eased in](streaming.md#a-tile-that-arrives-late) |
 
 The first texture is the heightmap itself: `r16uint`, the 16-bit number the tile's file holds for each sample ([ADR 010](../../adr/010-tile-addressing-and-encoding.md)), read with `textureLoad` so no sampler or filtering is involved. The shader turns one into meters as `base + stored × step`. A stored 65,535 means no data, which the shader reads as missing.
 

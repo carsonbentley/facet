@@ -193,7 +193,61 @@ Along the edges between drawn tiles of different levels, the fine tile's edge is
 
 - **A line along the new tiles' edges.** A tile has no samples beyond its edge, so slopes there are measured one-sided. The parent measured the same spot from both sides. It was there before as a faint line along every tile edge. The normal texture does not remove it, because the worker that makes it has one tile's heights and nothing beyond its edge ([issue 80](https://github.com/carsonbentley/facet/issues/80)).
 - **Contour lines flicker by a few steps.** A line is one pixel wide and its edge is worked out from how fast height changes between pixels. The rasterizer blends height across a large triangle and across four small ones with slightly different rounding.
-- **A tile that arrives late.** If the children load after the camera has come closer than band 1.5 of theirs, they are drawn with their own samples at once and the ground sharpens in one frame, as it does on first load. Morphing hides a swap made at the distance selection asks for. It cannot hide a download.
+- **A tile that arrives late.** If the children load after the camera has come closer than band 1.5 of theirs, distance has nothing left to hide them with. Morphing hides a swap made at the distance selection asks for. It cannot hide a download. Such a tile is eased in over time, below.
+
+## A tile that arrives late
+
+Finer tiles that go on screen with the camera already closer than band 1.5 of theirs would show their own samples at once, and the ground would sharpen in one frame. [ADR 021](../../adr/021-easing-in-late-tiles.md) records what is done about it.
+
+**How often it happens.** `client/bench/late.mjs` moves a camera through the app's selection and stream over the test area, 60 frames a second on a 1920 by 1080 screen, with every tile a fixed time on its way, and counts the finer tiles that went on screen in place of a coarser one. A tile is late if its nearest point was closer than band 1.5 in that frame.
+
+| Camera | 80 ms a tile | 200 ms a tile | 500 ms a tile |
+| --- | ---: | ---: | ---: |
+| The page opens, camera at rest | 8 of 14 late | 8 of 14 | 8 of 14 |
+| Zoom in from 6 km to 300 m, the distance halving each second | 0 of 44 | 2 of 40 | 14 of 25 |
+| The same zoom four times as fast | 12 of 33 | 16 of 16 | 10 of 10 |
+| Pan at 150 m a second, 400 m from the ground | 76 of 80 | 78 of 83 | 81 of 86 |
+| Pan at 900 m a second | 82 of 87 | 71 of 73 | 34 of 34 |
+
+The delay is the one thing assumed. Twenty-four 1 m tiles fetched from GitHub Pages over one open connection took 20 to 170 ms each, 70 ms in the middle, from a data center. That is the 80 ms column with the decode. 200 ms and 500 ms stand for a home connection and a phone, and are guesses. The clock in the bench is counted, not real, so the table is the same on every run. The full results are in `client/bench/results/late-swaps.json`.
+
+Three things follow:
+
+- **An ordinary zoom on a good connection is on time**, as ADR 011 expected: the morphing half of a band is a quarter of the distance wide, and a tile takes less time than that to arrive.
+- **Opening the page is always late**, whatever the connection. The camera is at rest where it means to be, and every level but the coarsest arrives after it.
+- **A pan is late nearly every time, and not because of the network.** A tile is asked for only once it is on screen, and ground that scrolls in at the edge of a close view is already nearer than band 1.5. Worse, the unloaded tile puts its parent back on screen over the three tiles beside it, 20 times in that pan at any speed and delay. Asking for tiles a little before they are on screen is the cure for that, and is [issue 86](https://github.com/carsonbentley/facet/issues/86).
+
+So late tiles are common, and fetching earlier cannot help the page opening or a fast zoom. They are eased in.
+
+**The rule.** Each tile on screen has a number, its **coarseness**: the least number of levels coarser than its own samples it is drawn, however near the camera is. Distance still decides wherever it calls for more than that. At 0, which is where every tile ends up, distance alone decides and the picture is the one described above.
+
+- **A tile that goes on screen in place of a coarser one starts in that tile's shape**: 1 if the tile was its parent, 2 for the tile above that. The part after the point is how far into the next level, as with distance, so 0.5 is halfway between the tile's own shape and its parent's. The frame a late tile arrives in is therefore the frame before.
+- **It comes down to 0 in a quarter of a second** (`EASE_MS` in `ease.ts`, 250 ms), at an even pace.
+- **A string of late levels is one sharpening.** If the tile being replaced was itself still coming down, what it had left is added. A tile that starts more than one level up comes down faster the higher it is, by the factor e every quarter second, so a page that opens eight levels above what its view needs is sharp 0.77 seconds after its last tile arrives, not two seconds.
+- **A coarser tile that goes back on screen** takes what the finer ones had left beyond its own level. That is nothing unless they had only just arrived.
+- **Ground that was not on screen a frame ago starts at 0.** It has nothing to keep to.
+- **A tile swapped on time starts at 1 as well, and nobody sees it**: all of it is at band 2 or beyond, where distance already draws the parent's shape.
+
+The number is one `f32` in the tile's uniform block. It took the block's 4 bytes of padding, so a tile costs what it did. The shaders use it in the one place that turns a distance into a level, so heights, normals, skirts and missing ground all follow it.
+
+**The page now draws by itself, for a quarter of a second.** A frame used to be drawn only when the camera, the sun or the size changed or a tile arrived. While any tile on screen is above 0 the stream says so (`easing`), and the page asks for the next frame. When the last one reaches 0 the page is idle again.
+
+**The same camera at rest still draws the same picture.** Easing changes how a view is reached and not where it ends. The test lets an ease finish and compares the frame with one from a stream that never eased, bit for bit.
+
+**How much is left.** Three views have their last two levels held back until the camera is at rest, then let in at once. Each frame pair is 768 by 512 pixels, measured as a change of level is above.
+
+| View | Pixels changed clearly in the frame the tiles arrive, eased | Drawn at once | Average change, eased | At once |
+| --- | ---: | ---: | ---: | ---: |
+| Close, opening angle: 1 m and 2 m tiles over four 4 m tiles | 0.02% | 1.85% | 0.20 steps | 1.59 |
+| Low over the ground | 0.11% | 1.41% | 0.19 steps | 1.21 |
+| From steeply above: 2 m and 4 m tiles over two 8 m tiles | 0.28% | 6.68% | 0.32 steps | 2.96 |
+
+The first two are inside the threshold of an ordinary change of level, 0.2%. The third is not, and the test allows it 0.4%. What is left there is the one-sided slopes on a tile's edge ([issue 80](https://github.com/carsonbentley/facet/issues/80)): a coarser picture of a tile's normals has fewer rows, two of them are always edges, and from above most of the frame is lit ground. For the same reason a tile held four or more levels up, which only happens while the page opens, is lit visibly differently from the tile it replaced: in one run by hand, with the whole pyramid arriving in one instant, tiles held seven levels up changed 8.7% of the pixels of that view when the next levels replaced them, against 18% drawn at once.
+
+**What easing does not do.**
+
+- **It does not ease a tile going coarse.** When a coarser tile is put back over finer ones the camera is still close to, as in the pan above, the ground goes coarse in one frame. Only the way back is eased. That is issue 86.
+- **It has not been seen.** The test browser cannot show the page ([issue 76](https://github.com/carsonbentley/facet/issues/76)), so whether a quarter second looks right on a real screen is still to be judged by eye.
 
 ## Moving across the terrain
 
@@ -232,6 +286,9 @@ The camera orbits a target point, and panning slides that point over the ground 
 - Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the skirt at the edge of the built area against the sky. Drawn without morphing, the same pairs differ by seven times the threshold or more, so the check is known to see a pop.
 - A tile drawn alone and the four finer tiles under it drawn alone, from where selection may draw either, differ by less than the same threshold: 0.005% to 0.05% of the pixels at 2 m against 1 m and 4 m against 2 m. Drawn from their own samples they differ by 1% to 5%.
 - Along every edge between drawn tiles of different levels, the morphed fine edge lies on its coarser neighbor's ground to within a fortieth of a cell.
+- Tiles let in two levels late, with the camera at rest, are held as many levels up as the tile they replaced was above them, and the frame they arrive in differs from the frame before by less than the threshold of a change of level, or twice it from steeply above. Drawn at once the same frames differ by seven times the threshold or more. Half an ease later every tile is where the test's own copy of the curve puts it, and once the ease is over the frame is the one a stream that never eased draws, bit for bit.
+- A tile held coarser is drawn in that shape: the depth buffer matches a ray cast of the tiles morphed by the test's copy of the rule with the same number, and is at least three times farther from the ground the view comes to rest on. The app's curve matches the test's copy, never rises, never steps by more than a tenth of a level in 25 ms at its even pace, and ends after one ease from one level up and after 3.1 from eight.
+- A coarser tile put back over finer ones in the same instant takes what they had left beyond its own level, and the first tile of a visit starts at 0.
 
 `client/test/render.test.mjs` draws one 1 m tile of the same pyramid on its own, for the checks that need a single piece of ground: depth against the ray cast from close up, color against the shading model under two suns, and the slope on a tile's edge.
 
@@ -241,6 +298,7 @@ Each check was made to fail once by breaking the line it guards.
 
 These remain in M3:
 
+- **Tiles asked for before they are on screen.** A pan puts a coarser tile back over sharp ground each time a new tile scrolls in ([issue 86](https://github.com/carsonbentley/facet/issues/86)). See [a tile that arrives late](#a-tile-that-arrives-late).
 - **Two-sided slopes on a tile's edge.** They are one-sided, which leaves a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)). See the note at the end of [how the terrain is lit](../overview.md#how-the-terrain-is-lit).
 - **Whole frames on a real GPU.** The frame-time budget is checked for the page's thread only ([issue 76](https://github.com/carsonbentley/facet/issues/76)).
 - **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.

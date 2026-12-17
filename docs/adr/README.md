@@ -26,3 +26,4 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | [018](018-storage-and-compute-host.md) | Storage and compute host | Data on Cloudflare R2, jobs on GitHub Actions, client on GitHub Pages | Accepted | M2 |
 | [019](019-station-data-source.md) | Station data source | Public sources (SNOTEL, NWS API) as the base; Synoptic optional if approved | Accepted | M6 |
 | [020](020-normals-for-lighting.md) | Normals for lighting | Worked out by the client from each tile's own heights, one picture per level in a texture; the pipeline publishes none | Accepted | M3 |
+| [021](021-easing-in-late-tiles.md) | Late tiles | Eased in over a quarter second from the shape of the tile they replace; the view at rest is unchanged | Accepted | M3 |

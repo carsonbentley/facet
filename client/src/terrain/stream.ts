@@ -2,10 +2,12 @@
 // the page's thread, hands the renderer what to draw each frame, gives up
 // the tiles a view no longer asks for, and keeps loaded tiles inside a
 // memory budget: a tile has textures only while it is being drawn or was
-// lately, and the tiles used longest ago are dropped.
+// lately, and the tiles used longest ago are dropped. A finer tile that goes
+// on screen late is eased in from the shape of the tile it replaces.
 
 import { LAPTOP_TILE_BUDGET } from "./budget";
 import { loadTileInWorker } from "./decode-pool";
+import { coarsenessAfter, EASE_MS } from "./ease";
 import { heightAt } from "./heightmap";
 import { tileKey, type Pyramid, type TileId, type TileLoader } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
@@ -44,8 +46,15 @@ export interface StreamedFrame {
   ids: TileId[];
   /** How many tiles are drawn at each level. Index 0 is the finest. */
   drawnByLevel: number[];
-  /** Tiles this view still waits for. 0 means the picture is final. */
+  /** Tiles this view still waits for. */
   waiting: number;
+  /**
+   * True while a tile on screen is still being eased in. The same view
+   * draws a different picture a moment later, so the page has to draw
+   * again without being asked. With nothing waiting and nothing easing the
+   * picture is final.
+   */
+  easing: boolean;
   memory: TileMemory;
 }
 
@@ -95,6 +104,10 @@ export interface StreamOptions {
   idleFrames?: number;
   /** Frames off screen before it loses its normals too, in place of LONG_IDLE_FRAMES. */
   longIdleFrames?: number;
+  /** Milliseconds a late tile takes to come down one level, in place of EASE_MS. 0 draws every tile as distance alone has it, at once. */
+  easeMs?: number;
+  /** The clock easing goes by, in milliseconds. The page's own when left out. */
+  now?: () => number;
 }
 
 /** A loaded tile, and what the budget needs to know about it. */
@@ -105,6 +118,12 @@ interface Held {
   lastUsed: number;
   /** The number of the latest frame that drew it, or of the frame it arrived in. */
   lastDrawn: number;
+  /**
+   * How many levels coarser than its own samples the tile was drawn when
+   * it last went on screen, and when that was. See ease.ts.
+   */
+  easeFrom: number;
+  easeStart: number;
   /** True until the tile's textures are first made. */
   fresh: boolean;
   /** What has been freed of its textures since it was last drawn. */
@@ -131,6 +150,8 @@ export function createStreamedTerrain(
     budget = LAPTOP_TILE_BUDGET,
     idleFrames = IDLE_FRAMES,
     longIdleFrames = LONG_IDLE_FRAMES,
+    easeMs = EASE_MS,
+    now = () => performance.now(),
   }: StreamOptions = {},
 ): StreamedTerrain {
   const { manifest } = pyramid;
@@ -140,6 +161,9 @@ export function createStreamedTerrain(
   let remade = 0;
   /** Counts the views drawn. A tile used by the latest one carries this number. */
   let frameNumber = 0;
+  /** The tiles the view before this one drew, by key. */
+  let shownBefore = new Map<string, Held>();
+  const topLevel = Math.max(...manifest.levels.map(({ level }) => level));
   const failed = new Map<string, string>();
   /** The tiles on their way, each with the means to give it up. */
   const fetching = new Map<string, AbortController>();
@@ -210,6 +234,39 @@ export function createStreamedTerrain(
     }
   };
 
+  /** How many levels coarser than its own samples a tile is drawn at a time. */
+  const coarsenessOf = (held: Held, time: number) =>
+    coarsenessAfter(held.easeFrom, time - held.easeStart, easeMs);
+
+  /**
+   * What a tile that was not on screen a frame ago starts at, so that it
+   * draws the ground as the frame before drew it.
+   *
+   * In place of a coarser tile it starts in that tile's shape: one level
+   * up for its parent, two for the tile above that. If the coarser tile
+   * was still being eased in itself, what it had left is added, so a
+   * string of late levels is one steady sharpening and not a jump for
+   * each. In place of finer tiles it takes what they had left beyond its
+   * own level, which is nothing unless they had just arrived. Ground that
+   * was not on screen has nothing to keep to, and starts as it is.
+   */
+  const startingCoarseness = (id: TileId, time: number): number => {
+    let above = id;
+    for (let up = 1; above.level < topLevel; up++) {
+      above = { level: above.level + 1, column: above.column >> 1, row: above.row >> 1 };
+      const coarser = shownBefore.get(tileKey(above));
+      if (coarser) return coarsenessOf(coarser, time) + up;
+    }
+    let left = 0;
+    for (const finer of shownBefore.values()) {
+      const down = id.level - finer.id.level;
+      if (down <= 0) continue;
+      if (finer.id.column >> down !== id.column || finer.id.row >> down !== id.row) continue;
+      left = Math.max(left, coarsenessOf(finer, time) - down);
+    }
+    return left;
+  };
+
   const start = (id: TileId) => {
     const key = tileKey(id);
     const controller = new AbortController();
@@ -227,6 +284,8 @@ export function createStreamedTerrain(
           tile,
           lastUsed: frameNumber,
           lastDrawn: frameNumber,
+          easeFrom: 0,
+          easeStart: 0,
           fresh: true,
           released: "nothing",
         });
@@ -269,14 +328,31 @@ export function createStreamedTerrain(
       });
       // What is drawn has its textures before memory is counted. A tile
       // that came back on screen gets again what it had lost.
+      const time = easeMs > 0 ? now() : 0;
+      const shown = new Map<string, Held>();
+      let easing = false;
       for (const id of selection.draw) {
-        const held = ready.get(tileKey(id)) as Held;
+        const key = tileKey(id);
+        const held = ready.get(key) as Held;
         held.lastDrawn = frameNumber;
         if (held.released === "all") remade++;
         held.released = "nothing";
         held.fresh = false;
         held.tile.upload();
+        if (easeMs > 0) {
+          // A tile new on screen starts where the frame before left the
+          // ground. One that was there goes on coming down.
+          if (!shownBefore.has(key)) {
+            held.easeFrom = startingCoarseness(id, time);
+            held.easeStart = time;
+          }
+          const coarseness = coarsenessOf(held, time);
+          held.tile.ease(coarseness);
+          easing ||= coarseness > 0;
+        }
+        shown.set(key, held);
       }
+      shownBefore = shown;
       // A tile that has arrived and that this view still asks about is
       // uploaded now, though it may wait a frame or two for the rest of its
       // four. Otherwise all four would be uploaded in the frame they go on
@@ -321,6 +397,7 @@ export function createStreamedTerrain(
         ids: selection.draw,
         drawnByLevel: Array.from(drawnByLevel, (count) => count ?? 0),
         waiting: lacking.length,
+        easing,
         memory: {
           tiles: ready.size,
           bytes,

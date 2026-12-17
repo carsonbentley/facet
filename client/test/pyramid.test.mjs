@@ -27,7 +27,7 @@ import {
 import { decodeTile } from "./fht1.mjs";
 import { heightAt } from "./raycast.mjs";
 import { depthAt, project, rayThrough, writePng } from "./image.mjs";
-import { morphed, shadedSlopeAt } from "./morph.mjs";
+import { easedCoarseness, morphed, shadedSlopeAt } from "./morph.mjs";
 
 const NAME = "alta-dev";
 /** The whole range's manifest. Its 30,308 tiles are not kept in the repo, so flights over it use made-up ground. */
@@ -82,7 +82,9 @@ async function draw(name, camera, options, [width, height] = [WIDTH, HEIGHT]) {
   writePng(frame, `${OUTPUT_DIR}pyramid-${name}.png`);
   assert.deepEqual(frame.errors, [], "WebGPU reported errors");
   const tiles = await Promise.all(frame.drawn.map(appTile));
-  const heightmaps = tiles.map((tile) => morphed(tile, frame.eye, frame.fullDetailDistance));
+  const heightmaps = tiles.map((tile, i) =>
+    morphed(tile, frame.eye, frame.fullDetailDistance, frame.coarseness[i]),
+  );
   return { frame, heightmaps, tiles };
 }
 
@@ -460,7 +462,13 @@ test("tiles drawn together are lit and colored as one piece of ground", async ()
       heightmaps,
       colorRange,
       (heightmap, point) =>
-        shadedSlopeAt(heightmap.decoded, point, frame.eye, frame.fullDetailDistance),
+        shadedSlopeAt(
+          heightmap.decoded,
+          point,
+          frame.eye,
+          frame.fullDetailDistance,
+          heightmap.coarseness,
+        ),
     );
     assert.ok(errors.length >= 100, `${view.name}: only ${errors.length} pixels were compared`);
     const offs = errors.map((error) => error.off).sort((a, b) => a - b);
@@ -574,6 +582,221 @@ test("a frame just before a level change and a frame just after it differ by les
     );
   }
   assert.ok(levels.size >= 3, `only levels ${[...levels]} changed`);
+});
+
+// Tiles that arrive late.
+
+/** One level of an ease, in milliseconds. EASE_MS in src/terrain/ease.ts. */
+const EASE_MS = 250;
+/** Long enough for any ease to be over. */
+const LONG_MS = 20 * EASE_MS;
+
+// Views whose finer tiles are held back: the camera is already where it
+// means to be, far closer than the distance morphing covers, when the
+// last two levels arrive. `rounds` is how many rounds of fetching the view
+// gets before they do.
+//
+// Looking steeply down, more of the frame is lit ground, and the one-sided
+// slopes on a tile's edge (issue 80) count for more the coarser the level
+// a tile is held at: a coarser picture of normals has fewer rows, and two
+// of them are always edges. That view is allowed twice the share of an
+// ordinary change of level. Drawn at once, 6.7% of its pixels change.
+const LATE_VIEWS = [
+  { name: "close", camera: { distance: 600 }, rounds: 6 },
+  {
+    name: "low",
+    camera: { distance: 800, elevation: 12 * DEGREES, azimuth: 300 * DEGREES },
+    rounds: 6,
+  },
+  {
+    name: "from above",
+    camera: { distance: 1500, elevation: 60 * DEGREES },
+    rounds: 5,
+    maxClearShare: 2 * MAX_CLEAR_SHARE,
+  },
+];
+
+/** How many levels `key` is under the tile of `keys` that covers it, and that tile's place in `keys`. */
+function coveredBy(key, keys) {
+  let [level, column, row] = parse(key);
+  for (let up = 0; level <= 8; up++, level++, column >>= 1, row >>= 1) {
+    const at = keys.indexOf(`${level}/${column}/${row}`);
+    if (at >= 0) return { up, at };
+  }
+  return undefined;
+}
+
+test("a tile that goes on screen late starts as the ground was drawn before it and is its own a moment later", async () => {
+  let mostLevels = 0;
+  for (const { name, camera, rounds, maxClearShare = MAX_CLEAR_SHARE } of LATE_VIEWS) {
+    const late = async (label, options) => {
+      const session = `late ${label} ${name}`;
+      const shot = (step, more) =>
+        draw(`late-${name}-${label}-${step}`, camera, { session, ...options, ...more }, SEAM_SIZE);
+      // The view loads its coarse tiles and comes to rest on them.
+      await shot("loading", { rounds });
+      const before = await shot("before", { rounds: 0, landed: true, waitMs: LONG_MS });
+      // Then everything finer arrives at once.
+      const arrived = await shot("arrived", {});
+      return { before, arrived, shot };
+    };
+
+    const eased = await late("eased", { easeMs: EASE_MS });
+    const plain = await late("plain", {});
+    const { before, arrived } = eased;
+    assert.ok(before.frame.waiting > 0, `${name}: nothing was left to arrive`);
+    assert.equal(arrived.frame.waiting, 0);
+    assert.deepEqual(arrived.frame.drawn, plain.arrived.frame.drawn);
+
+    // Every new tile is held as many levels up as the tile it replaced
+    // was above it, on top of what that tile was held at itself.
+    let most = 0;
+    for (const [i, key] of arrived.frame.drawn.entries()) {
+      const { up, at } = coveredBy(key, before.frame.drawn);
+      assert.equal(
+        arrived.frame.coarseness[i],
+        before.frame.coarseness[at] + up,
+        `${name}: ${key} replaced ${before.frame.drawn[at]}`,
+      );
+      most = Math.max(most, up);
+    }
+    mostLevels = Math.max(mostLevels, most);
+    assert.ok(arrived.frame.easing, `${name}: the stream did not ask for another frame`);
+
+    // So the frame they arrive in is the frame before, to within the
+    // threshold of an ordinary change of level.
+    const easedIn = frameDifference(before.frame, arrived.frame);
+    const popped = frameDifference(plain.before.frame, plain.arrived.frame);
+    if (process.env.RENDER_TEST_VERBOSE) console.log(name, { easedIn, popped });
+    assert.ok(
+      easedIn.clearShare <= maxClearShare && easedIn.mean <= MAX_MEAN_STEPS,
+      `${name}: when late tiles arrive, ${(easedIn.clearShare * 100).toFixed(3)}% of the pixels change clearly, ${easedIn.mean.toFixed(3)} steps on average`,
+    );
+    // The check has to be able to see a pop: drawn at once there is one.
+    assert.ok(
+      popped.clearShare > 5 * MAX_CLEAR_SHARE,
+      `${name}: drawn at once only ${(popped.clearShare * 100).toFixed(3)}% of the pixels change`,
+    );
+
+    // Part of the way down, each tile is where the curve puts it, and the
+    // picture is on the way from the one to the other.
+    const partWay = await eased.shot("part-way", { waitMs: EASE_MS / 2 });
+    for (const [i, key] of partWay.frame.drawn.entries()) {
+      const expected = easedCoarseness(arrived.frame.coarseness[i], EASE_MS / 2, EASE_MS);
+      assert.ok(
+        Math.abs(partWay.frame.coarseness[i] - expected) < 1e-6,
+        `${name}: ${key} is held ${partWay.frame.coarseness[i]} levels up, not ${expected}`,
+      );
+    }
+    assert.ok(partWay.frame.easing);
+    const toStart = frameDifference(partWay.frame, arrived.frame);
+    const toEnd = frameDifference(partWay.frame, plain.arrived.frame);
+    assert.ok(toStart.mean > 0 && toEnd.mean > 0, `${name}: part way is not in between`);
+    assert.ok(toEnd.mean < popped.mean, `${name}: part way is no closer to the end`);
+
+    // At rest the picture is the one the view alone decides, to the bit.
+    const rested = await eased.shot("rested", { waitMs: LONG_MS });
+    assert.ok(!rested.frame.easing, `${name}: the ease never ended`);
+    assert.ok(rested.frame.coarseness.every((left) => left === 0));
+    assert.ok(rested.frame.rgba.equals(plain.arrived.frame.rgba), `${name}: color at rest differs`);
+    assert.ok(sameFloats(rested.frame.depth, plain.arrived.frame.depth), `${name}: depth differs`);
+  }
+  assert.ok(mostLevels >= 2, "no tile came in two levels late");
+});
+
+test("a tile held coarser is drawn in that shape, and the curve down ends where it should", async () => {
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const { camera, rounds } = LATE_VIEWS[0];
+  // Without skirts, so the picture is the heightmaps and nothing else.
+  const options = { session: "late shape", easeMs: EASE_MS, skirtCells: 0 };
+  await draw("late-shape-loading", camera, { ...options, rounds });
+  await draw("late-shape-before", camera, { ...options, rounds: 0, landed: true, waitMs: LONG_MS });
+  let started;
+  for (const waitMs of [0, EASE_MS / 2]) {
+    const { frame, heightmaps, tiles } = await draw(`late-shape-${waitMs}`, camera, {
+      ...options,
+      waitMs,
+    });
+    assert.ok(frame.coarseness.some((left) => left > 0.5));
+    // The depth buffer is the ground held coarser, as the test's own copy
+    // of the rule has it, and not the ground the view comes to rest on.
+    const rested = tiles.map((tile) => morphed(tile, frame.eye, frame.fullDetailDistance));
+    const toHeld = mean(depthErrors(frame, heightmaps));
+    const toRested = mean(depthErrors(frame, rested));
+    if (process.env.RENDER_TEST_VERBOSE) console.log(waitMs, { toHeld, toRested });
+    assert.ok(toHeld < 1.5e-4, `${waitMs} ms: depth is ${toHeld} off the ground held coarser`);
+    assert.ok(
+      toRested > (waitMs === 0 ? 3 : 1.3) * toHeld,
+      `${waitMs} ms: depth is as close to the ground at rest (${toRested}) as to the held one (${toHeld})`,
+    );
+    // Part of the way down it is no longer the shape it started in either.
+    if (waitMs > 0) {
+      const toStart = mean(depthErrors(frame, started));
+      assert.ok(
+        toStart > 1.3 * toHeld,
+        `depth is still the starting shape (${toStart}, ${toHeld})`,
+      );
+    } else {
+      started = heightmaps;
+    }
+  }
+
+  // The app's curve against the test's copy of it, and where it ends: one
+  // level takes EASE_MS, and eight take three times that, not eight times.
+  const times = Array.from({ length: 41 }, (_, i) => i * 25);
+  for (const start of [0, 0.4, 1, 1.7, 3, 8]) {
+    const { easeMs, left } = await callProbe(harness.page, "easeCurve", start, times);
+    assert.equal(easeMs, EASE_MS);
+    assert.equal(left[0], start);
+    for (const [i, ms] of times.entries()) {
+      assert.ok(
+        Math.abs(left[i] - easedCoarseness(start, ms, EASE_MS)) < 1e-9,
+        `${start} at ${ms}`,
+      );
+      assert.ok(i === 0 || left[i] <= left[i - 1], `from ${start} the curve rises at ${ms} ms`);
+      // No jump from one frame to the next: 25 ms is a tenth of a level at the last, even pace.
+      assert.ok(i === 0 || left[i - 1] - left[i] <= Math.max(0.1, left[i - 1] * 0.1) + 1e-9);
+    }
+  }
+  const after = async (start, ms) =>
+    (await callProbe(harness.page, "easeCurve", start, [ms])).left[0];
+  assert.equal(await after(1, EASE_MS), 0);
+  assert.ok((await after(1, EASE_MS - 1)) > 0);
+  assert.equal(await after(8, 3.1 * EASE_MS), 0);
+});
+
+test("a coarser tile that comes back takes what the finer ones had left, and ground new on screen starts as it is", async () => {
+  const [{ camera, rounds }] = LATE_VIEWS;
+  const options = { session: "late back", easeMs: EASE_MS };
+  const shot = (more, [width, height] = [WIDTH, HEIGHT]) =>
+    renderPyramid(harness.page, NAME, camera, width, height, { ...options, ...more });
+  await shot({ rounds });
+  await shot({ rounds: 0, landed: true, waitMs: LONG_MS });
+  const arrived = await shot({});
+  // The same view on a screen a third the size, in the same instant, puts
+  // coarser tiles back over finer ones that had only just arrived. It sees
+  // no new ground, so nothing has to load.
+  const away = await shot({}, [WIDTH / 3, HEIGHT / 3]);
+  assert.equal(away.rounds, 0, "the smaller screen had to fetch tiles");
+  assert.notDeepEqual(away.drawn, arrived.drawn);
+  let kept = 0;
+  for (const [i, key] of away.drawn.entries()) {
+    const level = levelOf(key);
+    const under = arrived.drawn
+      .map((fine, at) => ({ down: coveredBy(fine, [key])?.up, left: arrived.coarseness[at] }))
+      .filter(({ down }) => down !== undefined);
+    const expected = Math.max(0, ...under.map(({ down, left }) => left - down));
+    assert.equal(away.coarseness[i], expected, `${key} at level ${level}`);
+    if (expected > 0) kept++;
+  }
+  assert.ok(kept > 0, "no coarser tile had anything to take over");
+
+  // Ground that was not on screen a frame ago has nothing to keep to:
+  // the first tile of a visit is drawn as it is.
+  const first = await shot({ session: "late first", rounds: 1 });
+  assert.equal(first.drawn.length, 1);
+  assert.deepEqual(first.coarseness, [0]);
+  assert.ok(!first.easing);
 });
 
 // A tile against the four finer tiles under it, each drawn without the
