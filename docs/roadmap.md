@@ -41,9 +41,11 @@ M2 has built the pipeline and [run it on the whole range](architecture/pipelines
 | # | Milestone | Done when | Effort |
 | --- | --- | --- | --- |
 | M5 | Resort runs and lifts draped on terrain, with picking | Every Wasatch resort's runs and lifts draw at all detail levels; clicking a run selects it | 3 to 4 weeks |
-| M6 | Conditions pipeline: snow and wind tiles, time slider | The scheduled job has published snapshots for 7 days unattended; the slider scrubs through them | 3 to 4 weeks |
+| M6 | Conditions pipeline: snow and wind tiles, time slider, and an archive of every hourly pull | The scheduled job has published snapshots for 7 days unattended; the slider scrubs through them; the archive holds every hour since its first run | 3 to 4 weeks |
 | M7 | Sun and shadow by time of day | Shadows match a reference photo for a known date and time; sun-exposure totals export for scoring | 2 to 3 weeks |
 | M8 | Powder score v1 and run detail panel | Runs are colored by score after a real storm and the panel shows every factor's contribution | 3 to 4 weeks |
+
+**The weather archive starts before the rest of M6.** Every hourly pull of station and weather data is kept from the first run, and no job keeps only the latest reading (decided 2026-12-16). A reading that was never saved cannot be had later: the National Weather Service API keeps about seven days of station observations, and the ridge-top and upper-mountain stations in the box are only there ([ADR 019](adr/019-station-data-source.md)). SNOTEL keeps its own full history, and the HRRR weather model's files stay in NOAA's public archive, so those two can be fetched again for past dates. The archive is what lets a later layer show the season so far, such as dry spells and the dates each layer of snow was buried, and it is the input the modelled snowpack (M11) runs on. Its job is therefore the first piece of M6 to be built, ahead of M4 and M5 if need be, once ADR 024 says what is pulled and where the files are kept.
 
 ### Backcountry and polish
 

@@ -71,7 +71,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | Terrain pipeline | Mosaic and reproject lidar, build the heightmap quadtree, precompute slope, aspect and horizon data per tile | Offline, rarely | USGS 3DEP 1 m, UGRC lidar, NAIP imagery, NLCD tree canopy | Terrain tile pyramid and its manifest |
 | Resort pipeline | Pull runs and lifts per resort, split runs into segments, attach terrain stats to each segment | Weekly | OpenStreetMap piste and aerialway tags, terrain tiles | Per-resort run and lift files, run overlay tiles |
-| Conditions pipeline | Ingest snow and weather, resample onto the terrain grid, write timestamped snapshots | Hourly in storms, daily otherwise | SNODAS, SNOTEL, NWS gridded forecast, HRRR | Snow and wind tiles per snapshot, snapshot index |
+| Conditions pipeline | Ingest snow and weather, resample onto the terrain grid, write timestamped snapshots | Hourly in storms, daily otherwise | SNODAS, SNOTEL, NWS gridded forecast, HRRR | Snow and wind tiles per snapshot, snapshot index, and an archive of every hourly pull |
 | Scoring engine | Compute the powder score per run segment with its factor breakdown | With each conditions run | Resort files, conditions snapshot, status files, weights config | Per-resort score file per snapshot |
 | Status adapters | Read open lifts and runs from one resort's site, where its terms allow | Every few minutes in season, per resort, optional | Resort websites | Per-resort status file, or nothing |
 | Client | Stream and render terrain, draw layers, pick runs, show scores over time | In the browser | Every published file | Pixels |
