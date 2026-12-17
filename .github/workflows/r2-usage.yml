@@ -1,0 +1,49 @@
+name: R2 usage
+
+# Reads what the Cloudflare account used in the last 31 days and compares it
+# with R2's free allowance. Fails at half of any allowance, so GitHub sends
+# mail. At four fifths it also turns off public reading of the tile bucket.
+# See docs/architecture/pipelines/free-tier-budget.md.
+#
+# Needs the secrets R2_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (Account
+# Analytics: Read, Workers R2 Storage: Edit), and the repository variable
+# R2_PUBLIC_DOMAIN, the bucket's public domain, for the shut-off.
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r2-usage
+  cancel-in-progress: false
+
+jobs:
+  usage:
+    name: Check usage against the free allowance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Compare usage with the free allowance
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          R2_PUBLIC_DOMAIN: ${{ vars.R2_PUBLIC_DOMAIN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$R2_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN or R2_ACCOUNT_ID is not set, so R2 usage is NOT being watched."
+            exit 0
+          fi
+          if [ -n "$R2_PUBLIC_DOMAIN" ]; then
+            python pipeline/publish/usage.py --shut-off "$R2_PUBLIC_DOMAIN"
+          else
+            echo "::warning::R2_PUBLIC_DOMAIN is not set, so nothing can be turned off automatically."
+            python pipeline/publish/usage.py
+          fi
