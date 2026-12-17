@@ -55,6 +55,8 @@ Lighting is checked the same way. A small CPU copy of the shading model (`client
 
 The tile pyramid has its own test file (`client/test/pyramid.test.mjs`), which fetches real tiles through the app's loader and checks decoding, the choice of level of detail, the opening view, streaming, seams and missing ground. What it checks is listed on the [streaming page](architecture/renderer/streaming.md#how-it-is-tested).
 
+Layers have their own test file too (`client/test/layers.test.mjs`): the shader the layers make compiles, a layer's colors match a CPU copy, and with every layer off the frame is unchanged. See the [layers page](architecture/renderer/layers.md#how-it-is-tested).
+
 The camera has a test file too (`client/test/camera.test.mjs`): real pointer, wheel and key events are played into the app's controls, and the test checks that the ground follows a drag, that the target stays on the ground and inside the built area, and that a camera that would be inside a mountain is lifted over it.
 
 The same depth and lighting checks run on real ground: one 1 m tile of the Alta test pyramid, fetched and decoded by the app's own loader and drawn on its own. It is 512 m of steep ground with a summit inside it, so one pixel is about one sample in the close views. Until M3 this was a separate tile in an older packing, cut by hand for M1. That tile and its loader are gone, and everything the client draws or tests now comes from the pyramid.

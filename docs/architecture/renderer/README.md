@@ -7,8 +7,9 @@ How the client turns terrain data into pixels. These pages describe the code as 
 | [Frame](frame.md) | What happens between page load and one drawn frame: the device, the render pass, the uniforms and the draw call |
 | [Coordinates](coordinates.md) | Every coordinate space from the map projection to a pixel, and the conventions for angles and directions |
 | [Streaming and level of detail](streaming.md) | How tiles are chosen for a view, fetched, and drawn together without holes or seams |
+| [Layers](layers.md) | How a layer plugs into the one terrain shader, and the elevation layer as the first |
 
-Pages for layers and shadows arrive with the milestones that build them (M4 and M7).
+The page for shadows arrives with the milestone that builds them (M7).
 
 ## Where the renderer is now
 
