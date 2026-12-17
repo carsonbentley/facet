@@ -67,7 +67,7 @@ That was the gap as seen at one sample every 40 m. The [whole-box build](terrain
 
 ## Open questions for the mosaic stage
 
-Snow and seams were answered for the whole box by the [whole-box build](terrain-box.md#snow). The questions as they stood:
+Snow and seams were answered for the whole box by the [whole-box build](terrain-box.md#snow), and the 2020 survey's flights were dated swath by swath on the [flight dates page](terrain-flight-dates.md): over the box it flew from May 29 to July 23, not from April 27. The questions as they stood:
 
 - **Snow.** A flight over snow measures the snow, not the ground. The flight windows above are for whole projects, so they cannot say when a given hillside was flown. Two are a concern: the 2020 statewide survey began on April 27, when the high ground still holds snow, and it supplies 39% of the box; and the 2013 to 2014 surveys ran through winter, though over low ground. Where a suspect project overlaps a summer one, the mosaic stage should compare them and report the difference.
 - **Seams.** Fifteen projects mean many joins. ADR 005 accepts a step of a few centimeters to decimeters at a seam, but it has to be measured and reported, not assumed.
