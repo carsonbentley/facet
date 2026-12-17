@@ -1,0 +1,42 @@
+name: R2 usage
+
+# Reads what the Cloudflare account used in the last 31 days and compares it
+# with R2's free allowance. Fails at half of any allowance, so GitHub sends
+# mail. At four fifths it also takes the tile Worker off its public address.
+# See docs/architecture/pipelines/free-tier-budget.md.
+#
+# Needs the secrets R2_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (Account
+# Analytics: Read, Workers Scripts: Edit, Workers R2 Storage: Edit).
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r2-usage
+  cancel-in-progress: false
+
+jobs:
+  usage:
+    name: Check usage against the free allowance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Compare usage with the free allowance
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$R2_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN or R2_ACCOUNT_ID is not set, so R2 usage is NOT being watched."
+            exit 0
+          fi
+          python pipeline/publish/usage.py

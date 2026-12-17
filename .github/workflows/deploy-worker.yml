@@ -1,0 +1,65 @@
+name: Deploy tile Worker
+
+# Publishes worker/ to Cloudflare as the Worker "facet-tiles", the only
+# public way to read the tile bucket. It refuses if the account is past four
+# fifths of a free R2 allowance, so a deploy cannot put back a Worker the
+# usage monitor took down.
+#
+# Needs the secrets R2_ACCOUNT_ID and CLOUDFLARE_API_TOKEN (Workers Scripts:
+# Edit, Workers R2 Storage: Edit, Account Analytics: Read).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - ".github/workflows/deploy-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Stop here if the secrets are not set yet
+        id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$R2_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN or R2_ACCOUNT_ID is not set, so the Worker was NOT deployed."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v6
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          python-version: "3.13"
+      - name: Refuse if the account is near a free allowance
+        if: steps.secrets.outputs.ready == 'true'
+        run: python pipeline/publish/usage.py --report-only
+      - uses: actions/setup-node@v7
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Test and deploy
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: worker
+        run: |
+          npm ci
+          npm test
+          npx wrangler deploy
