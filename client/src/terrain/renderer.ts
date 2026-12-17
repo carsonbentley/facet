@@ -70,8 +70,11 @@ export interface TerrainTile {
    * Puts the tile's textures on the GPU if they are not there. `render`
    * does this for every tile it is given. Whoever counts memory calls it
    * first, to count the tile as it will be drawn.
+   *
+   * "normals" puts only the normal texture there, for a tile that is not
+   * drawn yet and may be soon. Its edges can then be mended ahead of time.
    */
-  upload(): void;
+  upload(what?: "normals"): void;
   /**
    * Frees GPU memory of a tile that is not being drawn, and keeps its
    * heights on the CPU. The tile can be drawn again, and `upload` then
@@ -80,8 +83,9 @@ export interface TerrainTile {
    * "heights" frees the heightmap texture, which is a copy of the heights
    * the tile keeps anyway, so it costs one texture write to bring back.
    * "all" frees the normal texture as well, and normals not yet uploaded.
-   * Bringing those back means working them out again from the heights,
-   * about 3 ms on the page's thread.
+   * Bringing those back means working them out again from the heights:
+   * `upload` does it on the page's thread, about 3 ms, unless
+   * `heightmap.normals` has been given them again by then.
    */
   release(what: "heights" | "all"): void;
   /**
@@ -430,10 +434,11 @@ export function createTerrainRenderer(
             (tile.uniforms ? TILE_UNIFORM_SIZE : 0)
           );
         },
-        upload() {
+        upload(what) {
           if (tile.bindGroup) return;
-          tile.heights = uploadHeights(heightmap);
           tile.normals ??= uploadNormals(heightmap);
+          if (what === "normals") return;
+          tile.heights = uploadHeights(heightmap);
           tile.uniforms ??= uploadUniforms(heightmap, options, tile.coarseness);
           tile.bindGroup = device.createBindGroup({
             label: "tile",

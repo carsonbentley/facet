@@ -22,7 +22,7 @@ import {
   tileBudgetFor,
   type DeviceHints,
 } from "../src/terrain/budget";
-import { createDecodePool, loadTileInWorker } from "../src/terrain/decode-pool";
+import { createDecodePool, loadTileInWorker, type NormalBaker } from "../src/terrain/decode-pool";
 import { coarsenessAfter, EASE_MS } from "../src/terrain/ease";
 import { EDGES, mendEdges, UNMENDED, type NormalStrip } from "../src/terrain/edges";
 import { decodeTile, unwrapTile } from "../src/terrain/fht1";
@@ -33,7 +33,7 @@ import {
   storeHeights,
   type Heightmap,
 } from "../src/terrain/heightmap";
-import { bakeNormals, normalLayout, NORMAL_TEXEL_BYTES } from "../src/terrain/normals";
+import { bakeNormals, normalBytes, normalLayout, NORMAL_TEXEL_BYTES } from "../src/terrain/normals";
 import {
   createTerrainRenderer,
   tileGpuBytes,
@@ -417,6 +417,8 @@ export interface PyramidShotOptions {
   rounds?: number;
   /** Frames with the same session share loaded tiles. A new name starts with none. */
   session?: string;
+  /** False works a tile's freed normals out again only in the frame that draws it, on the page. */
+  bakeAhead?: boolean;
   /** The most the session's tiles may take, in bytes. The app's laptop budget when left out. */
   budget?: number;
   /** Frames off screen before a tile in use loses its heightmap texture, and its normals. The app's when left out. */
@@ -471,6 +473,8 @@ export interface PyramidFrame extends ProbeFrame {
   easing: boolean;
   /** Whether the stream said edges were still to be mended. */
   mending: boolean;
+  /** The tiles the stream took to be close to being drawn, as "level/column/row". */
+  soon: string[];
   /**
    * For each drawn tile, in the order of `drawn`, the finest level of its
    * normals that is measured across each edge: north, east, south, west.
@@ -561,7 +565,7 @@ function watchedStream(
     longIdleFrames,
     easeMs = 0,
   } = options;
-  const streamKey = `${name} ${skirtCells} ${walls} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.mendEdges} ${options.mendMsPerFrame} ${options.session}`;
+  const streamKey = `${name} ${skirtCells} ${walls} ${finestLevel} ${budget} ${idleFrames} ${longIdleFrames} ${easeMs} ${options.mendEdges} ${options.mendMsPerFrame} ${options.bakeAhead} ${options.session}`;
   let watched = streams.get(streamKey);
   if (!watched) {
     const live = new Set<string>();
@@ -582,6 +586,7 @@ function watchedStream(
         mendEdges: options.mendEdges,
         mendMsPerFrame: options.mendMsPerFrame,
         now: () => clock.now,
+        bake: options.bakeAhead === false ? false : undefined,
         // The app's own loader: the decode workers.
         load: (from, id, signal) => {
           fetched.push(tileKey(id));
@@ -616,9 +621,13 @@ async function settle(
     if (rounds > 40) throw new Error("The view kept asking for tiles and never settled");
     picked = stream.frame(view);
   }
-  // A frame spends only so long measuring edges again. The resting picture has them all.
-  for (let frames = 0; rest && picked.mending && picked.waiting === 0; frames++) {
+  // A frame spends only so long measuring edges again. The resting picture
+  // has them all, and has back every tile's normals a worker was asked for,
+  // so that what the next view finds does not depend on a worker's speed.
+  const unrested = () => (picked.mending || picked.memory.remaking > 0) && picked.waiting === 0;
+  for (let frames = 0; rest && unrested(); frames++) {
     if (frames > 1000) throw new Error("The view's edges were never all mended");
+    if (picked.memory.remaking > 0) await new Promise((resolve) => setTimeout(resolve, 1));
     picked = stream.frame(view);
   }
   return { picked, rounds };
@@ -657,6 +666,7 @@ export async function renderPyramid(
   let waiting = 0;
   let easing = false;
   let mending = false;
+  let soon: string[] = [];
   let mendedFrom: (number | null)[][] = [];
   let rounds = 0;
   let failures: string[] = [];
@@ -681,6 +691,7 @@ export async function renderPyramid(
     waiting = picked.waiting;
     easing = picked.easing;
     mending = picked.mending;
+    soon = picked.soon.map(tileKey);
     mendedFrom = picked.tiles.map((tile) =>
       tile.mendedFrom.map((level) => (Number.isFinite(level) ? level : null)),
     );
@@ -695,6 +706,7 @@ export async function renderPyramid(
     waiting,
     easing,
     mending,
+    soon,
     mendedFrom,
     coarseness: drawn.map((key) => watched?.eased.get(key) ?? 0),
     rounds,
@@ -819,6 +831,12 @@ export interface FlightOptions {
   roundsPerStep: number;
   /** How far beyond the screen's edge tiles are asked for. The app's when left out. */
   aheadMargin?: number;
+  /**
+   * How many frames after it is asked for a worker has a tile's normals
+   * back. 3 when left out. 0 leaves normals to the frame that draws the
+   * tile, on the page's thread.
+   */
+  bakeFrames?: number;
 }
 
 export interface FlightLog {
@@ -852,6 +870,10 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
   const faults: string[] = [];
   let fetched = 0;
   const counting = countingRenderer();
+  const { bakeFrames = 3 } = options;
+  let frames = 0;
+  /** Normals asked for, each with the frame it is back in. */
+  let baking: { due: number; finish: () => void }[] = [];
   const stream = createStreamedTerrain(
     pyramid,
     watchTiles(counting, nameIn(pyramid), live),
@@ -862,6 +884,14 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       longIdleFrames: options.longIdleFrames,
       easeMs: 0,
       aheadMargin: options.aheadMargin,
+      bake:
+        bakeFrames > 0 &&
+        ((heightmap, signal) =>
+          new Promise((resolve, reject) => {
+            signal?.addEventListener("abort", () => reject(new Error("given up")));
+            const finish = () => resolve(new Int8Array(normalBytes(heightmap.size)));
+            baking.push({ due: frames + bakeFrames, finish });
+          })),
       load: async (from, id) => {
         fetched++;
         const { west, north, spacing, side } = from.footprint(id);
@@ -903,11 +933,22 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       viewProjection: viewProjection(camera, options.width / options.height),
       pixelsPerRadian: options.height / (2 * Math.tan(camera.fovY / 2)),
     };
+    // Normals that are due are back before the frame, and the stream has heard of them.
+    const landNormals = async () => {
+      frames++;
+      const back = baking.filter(({ due }) => due <= frames);
+      if (back.length === 0) return;
+      baking = baking.filter(({ due }) => due > frames);
+      for (const { finish } of back) finish();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    await landNormals();
     let picked = stream.frame(view);
     for (let round = 0; picked.waiting > 0; round++) {
       if (options.roundsPerStep > 0 && round >= options.roundsPerStep) break;
       if (round > 60) throw new Error(`View ${step} kept asking for tiles and never settled`);
       await stream.idle();
+      await landNormals();
       picked = stream.frame(view);
     }
     const { memory } = picked;
@@ -942,9 +983,10 @@ function countingRenderer(): TerrainRenderer {
           const all = tileGpuBytes(size);
           return normals ? (heights ? all : all - size * size * 2) : 0;
         },
-        upload() {
-          heights = normals = true;
+        upload(what) {
+          normals = true;
           heightmap.normals = undefined;
+          if (what !== "normals") heights = true;
         },
         release(what) {
           heights = false;
@@ -967,10 +1009,12 @@ function countingRenderer(): TerrainRenderer {
 /** A pool whose traffic with its workers is counted. */
 interface WatchedPool {
   load: TileLoader;
+  bake: NormalBaker;
   /** Workers started. */
   workers: number;
-  /** "load" and "cancel" messages posted to the workers. */
+  /** "load", "bake" and "cancel" messages posted to the workers. */
   loads: number;
+  bakes: number;
   cancels: number;
   /** Answers the workers sent back. */
   replies: number;
@@ -984,20 +1028,25 @@ function startDecodeWorker(): Worker {
 
 function watchPool(count: number, start: () => Worker = startDecodeWorker): WatchedPool {
   const watched: WatchedPool = {
-    load: createDecodePool(count, () => {
+    ...createDecodePool(count, () => {
       const worker = start();
       watched.workers++;
       const post = worker.postMessage.bind(worker);
-      worker.postMessage = (message: { type: string }) => {
+      worker.postMessage = (
+        message: { type: string },
+        transfer?: Transferable[] | StructuredSerializeOptions,
+      ) => {
         if (message.type === "load") watched.loads++;
+        else if (message.type === "bake") watched.bakes++;
         else watched.cancels++;
-        post(message);
+        post(message, Array.isArray(transfer) ? transfer : []);
       };
       worker.addEventListener("message", () => watched.replies++);
       return worker;
     }),
     workers: 0,
     loads: 0,
+    bakes: 0,
     cancels: 0,
     replies: 0,
   };
@@ -1022,7 +1071,7 @@ async function pageFetchesDuring(work: () => Promise<void>): Promise<string[]> {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function sameBytes(a: Int8Array, b: Int8Array): boolean {
+function sameBytes<T extends Int8Array | Uint16Array>(a: T, b: T): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
@@ -1194,6 +1243,60 @@ export async function cancelWorkerTile(name: string, id: TileId, next: TileId) {
     loads: pool.loads,
     cancels: pool.cancels,
     replies: pool.replies,
+  };
+}
+
+/**
+ * Has a worker work out again the normals of tiles the page holds, as the
+ * stream does for a tile that lost them. Returns how they compare with the
+ * page's own, whether the page still has each tile's heights, and how a
+ * request given up and one to a pool with no workers end.
+ */
+export async function workerBakes(name: string, ids: TileId[]) {
+  const pyramid = await getPyramid(name);
+  const pool = watchPool(2);
+  const ended = (work: Promise<unknown>) =>
+    work.then(
+      () => "baked",
+      (error: unknown) => (error instanceof DOMException ? error.name : String(error)),
+    );
+  const heightmaps = await Promise.all(ids.map((id) => pool.load(pyramid, id)));
+  const repliesToLoads = pool.replies;
+  const before = heightmaps.map(({ stored }) => stored.slice());
+  const baked = await Promise.all(heightmaps.map((heightmap) => pool.bake(heightmap)));
+  const tiles = heightmaps.map((heightmap, i) => ({
+    asOnPage: sameBytes(
+      baked[i] as Int8Array,
+      bakeNormals(heightsInMeters(heightmap), heightmap.size, heightmap.spacing),
+    ),
+    // The normals the tile arrived with are left alone: the stream decides what becomes of the new ones.
+    arrivedWith: heightmap.normals !== undefined && heightmap.normals !== baked[i],
+    heightsKept: sameBytes(heightmap.stored, before[i] as Uint16Array),
+  }));
+  const replies = pool.replies - repliesToLoads;
+
+  const [first] = heightmaps as [Heightmap];
+  const controller = new AbortController();
+  const givenUp = ended(pool.bake(first, controller.signal));
+  controller.abort();
+  const already = new AbortController();
+  already.abort();
+  const refused = ended(pool.bake(first, already.signal));
+  // The worker goes on to the next all the same.
+  const next = await ended(pool.bake(first));
+
+  const broken = watchPool(1, () => new Worker("/no-such-worker.js", { type: "module" }));
+  const withoutWorkers = await ended(broken.bake(first));
+  const afterwards = await ended(broken.bake(first));
+  return {
+    tiles,
+    bakes: pool.bakes,
+    replies,
+    givenUp: await givenUp,
+    refused: await refused,
+    next,
+    withoutWorkers,
+    afterwards,
   };
 }
 
@@ -1439,7 +1542,7 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
     );
   };
   const inWorker = createDecodePool();
-  const load = options.loader === "page" ? onPage : inWorker;
+  const load = options.loader === "page" ? onPage : inWorker.load;
   const stream = createStreamedTerrain(pyramid, timedRenderer, () => {}, {
     easeMs: 0,
     mendEdges: options.mendEdges,

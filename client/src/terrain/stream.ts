@@ -5,13 +5,15 @@
 // lately, and the tiles used longest ago are dropped. A finer tile that goes
 // on screen late is eased in from the shape of the tile it replaces. The
 // normals on a tile's edges are measured again across the edge once the
-// tile on the other side is loaded.
+// tile on the other side is loaded. A tile that lost its normals has them
+// worked out again off the page's thread before it is back on screen.
 
 import { LAPTOP_TILE_BUDGET } from "./budget";
-import { loadTileInWorker } from "./decode-pool";
+import { bakeNormalsInWorker, loadTileInWorker, type NormalBaker } from "./decode-pool";
 import { coarsenessAfter, EASE_MS } from "./ease";
 import { EDGES, finestMendable } from "./edges";
 import { heightAt, type Heightmap } from "./heightmap";
+import { normalBytes } from "./normals";
 import { tileKey, type Pyramid, type TileId, type TileLoader } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
 import { AHEAD_MARGIN, selectTiles, type SelectionView } from "./select";
@@ -41,11 +43,12 @@ export const FLOOR_BELOW = 0.1;
  */
 export const IDLE_FRAMES = 30;
 /**
- * After this many frames off screen the normal texture is freed as well.
- * Bringing it back means working the normals out again, about 3 ms on the
- * page's thread, so only a tile that has stayed off screen for a long
- * while loses it: the coarse tiles far above what is drawn. Ten seconds
- * of frames.
+ * After this many frames in which the tile was neither on screen nor
+ * close to being (`soon` in select.ts), the normal texture is freed as
+ * well. Bringing it back means working the normals out again, about 3 ms
+ * in a decode worker, so only a tile that has stayed away for a long while
+ * loses it: the coarse tiles far above what is drawn. Ten seconds of
+ * frames.
  */
 export const LONG_IDLE_FRAMES = 600;
 /**
@@ -85,6 +88,12 @@ export interface StreamedFrame {
    * for this too.
    */
   mending: boolean;
+  /**
+   * Tiles the view holds that a small move of the camera would put on
+   * screen (`soon` in select.ts). They keep their normals, or are given
+   * them back.
+   */
+  soon: TileId[];
   memory: TileMemory;
 }
 
@@ -104,8 +113,16 @@ export interface TileMemory {
   inUse: number;
   /** Tiles dropped to stay inside the budget, since the page opened. */
   dropped: number;
-  /** Times a tile's normals were worked out again to draw it after they were freed, since the page opened. */
+  /**
+   * Times a tile's normals were worked out again on the page's thread,
+   * since the page opened: the tile was on screen before a worker could
+   * have them back. About 3 ms of the frame each time.
+   */
   remade: number;
+  /** Times a worker gave a tile its normals back before the tile was drawn, since the page opened. */
+  remadeAhead: number;
+  /** Tiles whose normals a worker is working out again now. */
+  remaking: number;
 }
 
 export interface StreamedTerrain {
@@ -126,6 +143,12 @@ export interface StreamedTerrain {
 export interface StreamOptions {
   /** How one tile is fetched and decoded. The decode workers when left out. */
   load?: TileLoader;
+  /**
+   * How a tile that lost its normals has them worked out again before it
+   * is back on screen. The decode workers when left out. False leaves it
+   * to the frame that draws the tile, on the page's thread.
+   */
+  bake?: NormalBaker | false;
   /** Skirt depth in cells, in place of SKIRT_CELLS. */
   skirtCells?: number;
   /** False leaves the ground open where it ends, with no wall down to the floor. */
@@ -160,6 +183,10 @@ interface Held {
   lastUsed: number;
   /** The number of the latest frame that drew it, or of the frame it arrived in. */
   lastDrawn: number;
+  /** The number of the latest frame that drew it or had it close to being drawn. */
+  lastNear: number;
+  /** The means to give up the normals a worker is working out again for it, while it is. */
+  baking: AbortController | undefined;
   /**
    * How many levels coarser than its own samples the tile was drawn when
    * it last went on screen, and when that was. See ease.ts.
@@ -200,6 +227,7 @@ export function createStreamedTerrain(
   onChange: () => void,
   {
     load = loadTileInWorker,
+    bake = bakeNormalsInWorker,
     skirtCells = SKIRT_CELLS,
     walls = true,
     budget = LAPTOP_TILE_BUDGET,
@@ -218,6 +246,10 @@ export function createStreamedTerrain(
   const ready = new Map<string, Held>();
   let dropped = 0;
   let remade = 0;
+  let remadeAhead = 0;
+  let remaking = 0;
+  /** The workers' way of working normals out again, until it fails once. */
+  let bakeAhead = bake;
   /** Counts the tiles that have arrived. The tiles beside a tile are looked for again only after it has grown. */
   let arrived = 0;
   /** Milliseconds this frame has spent on its tiles: uploading them, and measuring edges again. */
@@ -240,11 +272,48 @@ export function createStreamedTerrain(
     idleWaiters = [];
   };
 
+  /** Gives up the normals a worker is working out for a tile, if one is. */
+  const stopBaking = (held: Held) => {
+    if (!held.baking) return;
+    held.baking.abort();
+    held.baking = undefined;
+    remaking--;
+  };
+
   const release = (held: Held, what: "heights" | "all") => {
+    if (what === "all") stopBaking(held);
     held.tile.release(what);
     held.released = what;
     // Normals that are worked out again start one-sided again.
     if (what === "all") held.mendedAt = -1;
+  };
+
+  /**
+   * Has a worker work out the normals of a tile that lost them. They are
+   * the tile's own again once they are back, and go to the GPU in the next
+   * frame that uses the tile. If the tile is drawn first, that frame works
+   * them out itself and these are dropped.
+   */
+  const startBaking = (held: Held, baker: NormalBaker) => {
+    const controller = new AbortController();
+    held.baking = controller;
+    remaking++;
+    baker(held.tile.heightmap, controller.signal)
+      .then((normals) => {
+        if (held.baking !== controller) return;
+        held.baking = undefined;
+        remaking--;
+        held.tile.heightmap.normals = normals;
+        remadeAhead++;
+      })
+      .catch((error: unknown) => {
+        if (held.baking !== controller) return;
+        held.baking = undefined;
+        remaking--;
+        // Without workers, normals are worked out in the frame that draws the tile, as before.
+        console.warn("Normals could not be worked out off the page's thread.", error);
+        bakeAhead = false;
+      });
   };
 
   /**
@@ -311,8 +380,8 @@ export function createStreamedTerrain(
    * Run once a view, after the tiles it draws have their textures.
    *
    * First, a tile the view uses and has not drawn for a while loses its
-   * heightmap texture, and after a long while its normals. Its heights
-   * stay.
+   * heightmap texture, and after a long while in which it was not even
+   * close to being drawn, its normals. Its heights stay.
    *
    * Then, if the total is over the budget, tiles are dropped until it is
    * not: the one used longest ago first, and of tiles last used together,
@@ -331,7 +400,8 @@ export function createStreamedTerrain(
     for (const held of ready.values()) {
       if (held.lastUsed === frameNumber) {
         const offScreen = frameNumber - held.lastDrawn;
-        if (offScreen > longIdleFrames && held.released !== "all") release(held, "all");
+        const away = frameNumber - held.lastNear;
+        if (away > longIdleFrames && held.released !== "all") release(held, "all");
         else if (offScreen > idleFrames && held.released === "nothing") release(held, "heights");
       }
       total += bytesOf(held);
@@ -343,6 +413,7 @@ export function createStreamedTerrain(
     for (const [key, held] of idle) {
       if (total <= budget) return;
       total -= bytesOf(held);
+      stopBaking(held);
       held.tile.destroy();
       ready.delete(key);
       dropped++;
@@ -422,6 +493,8 @@ export function createStreamedTerrain(
           tile,
           lastUsed: frameNumber,
           lastDrawn: frameNumber,
+          lastNear: frameNumber,
+          baking: undefined,
           easeFrom: 0,
           easeStart: 0,
           fresh: true,
@@ -481,8 +554,10 @@ export function createStreamedTerrain(
       for (const id of selection.draw) {
         const key = tileKey(id);
         const held = ready.get(key) as Held;
-        held.lastDrawn = frameNumber;
-        if (held.released === "all") remade++;
+        held.lastDrawn = held.lastNear = frameNumber;
+        // On screen before a worker had its normals back: `upload` works them out here.
+        if (held.released === "all" && !held.tile.heightmap.normals) remade++;
+        stopBaking(held);
         held.released = "nothing";
         held.fresh = false;
         held.tile.upload();
@@ -505,15 +580,47 @@ export function createStreamedTerrain(
       // four. Otherwise all four would be uploaded in the frame they go on
       // screen, and that frame would be late. A tile the view has stopped
       // asking about is not uploaded at all.
+      // The same goes for normals a worker has worked out again: they go
+      // to the GPU now, so that the frame that draws the tile has only its
+      // heights to upload, and so that its edges are mended by then.
       for (const held of ready.values()) {
-        if (!held.fresh || held.lastUsed !== frameNumber) continue;
-        held.fresh = false;
-        held.tile.upload();
+        if (held.lastUsed !== frameNumber) continue;
+        if (held.fresh) {
+          held.fresh = false;
+          held.tile.upload();
+        } else if (held.released === "all" && held.tile.heightmap.normals) {
+          held.tile.upload("normals");
+          held.released = "heights";
+        }
       }
+      for (const id of selection.soon) (ready.get(tileKey(id)) as Held).lastNear = frameNumber;
       // Then edges are measured again, with what is left of the frame's time for tiles.
       tileWork = performance.now() - uploadsStart;
       const mendingLeft = mend(selection.draw);
       trim();
+      // A tile that may be drawn soon and has lost its normals gets them
+      // back from a worker, if the view's own tiles leave room for them in
+      // the budget: tiles the view has left make way, but past what the
+      // view itself may hold the normals would be freed again at once.
+      if (bakeAhead) {
+        const lacking = selection.soon
+          .map((id) => ready.get(tileKey(id)) as Held)
+          .filter(
+            (held) => held.released === "all" && !held.baking && !held.tile.heightmap.normals,
+          );
+        if (lacking.length > 0) {
+          const bytes = normalBytes(manifest.tileSamples);
+          let inUse = remaking * bytes;
+          for (const held of ready.values()) {
+            if (held.lastUsed === frameNumber) inUse += bytesOf(held);
+          }
+          for (const held of lacking) {
+            inUse += bytes;
+            if (inUse > budget) break;
+            startBaking(held, bakeAhead);
+          }
+        }
+      }
       // Each view replaces the waiting list, so tiles the camera has moved
       // away from are not fetched. One already on its way is given up, which
       // frees its place for a tile this view does want.
@@ -553,6 +660,7 @@ export function createStreamedTerrain(
         ahead: aheadOf.length,
         easing,
         mending: mendingLeft,
+        soon: selection.soon,
         memory: {
           tiles: ready.size,
           bytes,
@@ -562,6 +670,8 @@ export function createStreamedTerrain(
           inUse,
           dropped,
           remade,
+          remadeAhead,
+          remaking,
         },
       };
     },
