@@ -42,13 +42,30 @@ export interface SelectionView {
  * loaded. Selection asks only about tiles the view needs, and the stream
  * relies on that to know which tiles are in use.
  */
-export type LoadedRange = (id: TileId) => readonly [number, number] | undefined;
+type HeightRange = readonly [number, number];
+export type LoadedRange = (id: TileId) => HeightRange | undefined;
+
+/**
+ * How far beyond the edge of the screen a tile is asked for, as a share of
+ * the distance from the middle of the screen to that edge. A tile that
+ * scrolls into view is then loaded before it gets there. Without this a
+ * pan asked for each tile only once it was on screen, and its parent went
+ * back over the sharp tiles beside it until it arrived. The number is
+ * chosen from a measured pan: see "Asked for ahead" in
+ * docs/architecture/renderer/streaming.md.
+ */
+export const AHEAD_MARGIN = 0.25;
 
 export interface Selection {
   /** Loaded tiles that together cover the visible ground once, with no overlap. */
   draw: TileId[];
-  /** Tiles the view wants that are not loaded yet, most important first. */
+  /** Tiles the view needs now that are not loaded yet, most important first. */
   fetch: TileId[];
+  /**
+   * Tiles just off screen that are not loaded yet. Nothing on screen waits
+   * for them, so they are fetched after the ones in `fetch`.
+   */
+  ahead: TileId[];
 }
 
 type Mat16 = readonly [
@@ -79,11 +96,14 @@ function distanceTo(box: Box, point: Point): number {
 }
 
 /**
- * Whether a box is certainly off screen: all eight corners are beyond the
- * same edge of the view, or all behind the camera. A box this does not
- * rule out may still be off screen, which only costs a wasted draw.
+ * Whether a box is certainly beyond one edge of the view: all eight corners
+ * are beyond the same edge, or all behind the camera.
+ *
+ * With a `margin` the view is taken that much wider and higher than the
+ * screen: 0.25 adds a quarter of the half-width beyond the left and the
+ * right edge, and a quarter of the half-height above and below.
  */
-export function isOffScreen(box: Box, viewProjection: Mat4): boolean {
+function isBeyondAnEdge(box: Box, viewProjection: Mat4, margin: number): boolean {
   // Column-major: element (row, column) is at column * 4 + row.
   const [m0, m1, , m3, m4, m5, , m7, m8, m9, , m11, m12, m13, , m15] =
     viewProjection as unknown as Mat16;
@@ -99,13 +119,123 @@ export function isOffScreen(box: Box, viewProjection: Mat4): boolean {
     const clipX = m0 * x + m4 * y + m8 * z + m12;
     const clipY = m1 * x + m5 * y + m9 * z + m13;
     const clipW = m3 * x + m7 * y + m11 * z + m15;
-    if (clipX < -clipW) left++;
-    if (clipX > clipW) right++;
-    if (clipY < -clipW) below++;
-    if (clipY > clipW) above++;
+    const edge = clipW * (1 + margin);
+    if (clipX < -edge) left++;
+    if (clipX > edge) right++;
+    if (clipY < -edge) below++;
+    if (clipY > edge) above++;
     if (clipW <= 0) behind++;
   }
   return left === 8 || right === 8 || below === 8 || above === 8 || behind === 8;
+}
+
+/**
+ * The directions of the four rays along the corners of the view, from the
+ * eye outward. Everything on screen lies between them. Each is where two
+ * of the view's side planes meet, so they come from the matrix's own
+ * numbers with no inverse to lose precision in.
+ */
+function cornerRays(viewProjection: Mat4, margin: number): Point[] {
+  // Column-major: element (row, column) is at column * 4 + row.
+  const [m0, m1, , m3, m4, m5, , m7, m8, m9, , m11] = viewProjection as unknown as Mat16;
+  const reach = 1 + margin;
+  // A point is inside the left edge where reach * w + x is positive, and so on.
+  const side = (sign: number, a: number, b: number, c: number): Point => [
+    reach * m3 + sign * a,
+    reach * m7 + sign * b,
+    reach * m11 + sign * c,
+  ];
+  const sides = [
+    side(1, m0, m4, m8),
+    side(1, m1, m5, m9),
+    side(-1, m0, m4, m8),
+    side(-1, m1, m5, m9),
+  ];
+  return sides.map((a, i) => {
+    const b = sides[(i + 1) % 4] as Point;
+    const ray: Point = [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ];
+    // Of the line's two directions, the one that leads away in front of the camera.
+    const forward = ray[0] * m3 + ray[1] * m7 + ray[2] * m11;
+    return forward >= 0 ? ray : [-ray[0], -ray[1], -ray[2]];
+  });
+}
+
+/** Numbers kept for each direction in `axesOf`: the direction, how far along it the eye is, and which way the view leads. */
+const AXIS_NUMBERS = 5;
+
+/**
+ * The directions along which a box and a view may turn out to be apart,
+ * besides the view's own edges: the three a box's faces look along, and
+ * the twelve square to one of a box's edges and one corner ray. Together
+ * these are all a box and a view can be told apart by, if they can be at
+ * all. The view is taken to start at the eye, not the near plane, and to
+ * have no far end.
+ *
+ * Only a direction along which the whole view leads one way is of use. The
+ * last number of each is 1 if everything in view is at least as far along
+ * it as the eye, and -1 if at most as far.
+ */
+function axesOf(eye: Point, rays: Point[]): Float64Array {
+  const units: Point[] = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ];
+  const directions = [...units];
+  for (const [ux, uy, uz] of units) {
+    for (const [rx, ry, rz] of rays) {
+      directions.push([uy * rz - uz * ry, uz * rx - ux * rz, ux * ry - uy * rx]);
+    }
+  }
+  const along = ([ax, ay, az]: Point, [x, y, z]: Point) => ax * x + ay * y + az * z;
+  const axes: number[] = [];
+  for (const direction of directions) {
+    const onward = rays.every((ray) => along(direction, ray) >= 0);
+    const backward = rays.every((ray) => along(direction, ray) <= 0);
+    if (onward !== backward) axes.push(...direction, along(direction, eye), onward ? 1 : -1);
+  }
+  return new Float64Array(axes);
+}
+
+/**
+ * Whether the whole view is to one side of a box along some direction: the
+ * eye is past the box and no corner ray comes back toward it. A box much
+ * larger than the view, lying past a corner of the screen, has corners
+ * beyond different edges and is not ruled out by the edges alone.
+ */
+function viewMisses({ low, high }: Box, axes: Float64Array): boolean {
+  for (let i = 0; i < axes.length; i += AXIS_NUMBERS) {
+    // Turned so that the view leads onward: then the box's farthest corner counts.
+    const way = axes[i + 4] as number;
+    const x = (axes[i] as number) * way;
+    const y = (axes[i + 1] as number) * way;
+    const z = (axes[i + 2] as number) * way;
+    const reach =
+      x * (x > 0 ? high[0] : low[0]) +
+      y * (y > 0 ? high[1] : low[1]) +
+      z * (z > 0 ? high[2] : low[2]);
+    if ((axes[i + 3] as number) * way > reach) return true;
+  }
+  return false;
+}
+
+/**
+ * A test for one view: whether a box is certainly off screen, or with a
+ * `margin` certainly not within that share of the screen beyond its edges.
+ * A box this does not rule out may still be off screen. That costs a
+ * wasted draw, and where the box is a tile's child that is not loaded, it
+ * holds the tile's other children back until it is.
+ */
+export function offScreenTest(
+  view: Pick<SelectionView, "eye" | "viewProjection">,
+  margin = 0,
+): (box: Box) => boolean {
+  const axes = axesOf(view.eye, cornerRays(view.viewProjection, margin));
+  return (box) => isBeyondAnEdge(box, view.viewProjection, margin) || viewMisses(box, axes);
 }
 
 /**
@@ -115,50 +245,76 @@ export function isOffScreen(box: Box, viewProjection: Mat4): boolean {
  * is loaded. Until then the tile itself stays on screen, so a view is never
  * left with a hole while finer tiles are on their way, and no ground is
  * ever drawn twice.
+ *
+ * Ground within `margin` of the screen's edge is walked the same way, down
+ * to the tiles that would be drawn if it were on screen, but only to ask
+ * for them. Nothing there is drawn, and nothing on screen waits for it.
  */
-export function selectTiles(pyramid: Pyramid, view: SelectionView, loaded: LoadedRange): Selection {
+export function selectTiles(
+  pyramid: Pyramid,
+  view: SelectionView,
+  loaded: LoadedRange,
+  margin = AHEAD_MARGIN,
+): Selection {
   const draw: TileId[] = [];
   const fetch: TileId[] = [];
+  const ahead: TileId[] = [];
+  const offScreen = offScreenTest(view);
+  const outOfReach = margin > 0 ? offScreenTest(view, margin) : () => true;
 
-  const visit = (id: TileId): void => {
-    const range = loaded(id);
-    if (!range) {
-      fetch.push(id);
-      return;
-    }
+  /** `seen` is false for a tile whose parent is itself off screen. */
+  const visit = (id: TileId, range: HeightRange, seen: boolean): void => {
     const footprint = pyramid.footprint(id);
     const box = boxOf(footprint, range, 0);
-    if (isOffScreen(box, view.viewProjection)) return;
+    seen &&= !offScreen(box);
+    if (!seen && outOfReach(box)) return;
 
     const distance = Math.max(distanceTo(box, view.eye), 1e-3);
     const fineEnoughFrom = footprint.spacing * fullDetailDistance(view.pixelsPerRadian);
     if (id.level === 0 || distance >= fineEnoughFrom) {
-      draw.push(id);
+      if (seen) draw.push(id);
       return;
     }
 
     // A child's own height range is not known until it is loaded. Its
     // parent's is close, and one cell of slack covers the samples the
     // parent skips.
-    const children = childrenOf(id).filter((child) => {
-      if (!pyramid.has(child)) return false;
+    const visible: TileId[] = [];
+    const beside: TileId[] = [];
+    let exist = 0;
+    for (const child of childrenOf(id)) {
+      if (!pyramid.has(child)) continue;
+      exist++;
       const childBox = boxOf(pyramid.footprint(child), range, footprint.spacing);
-      return !isOffScreen(childBox, view.viewProjection);
-    });
-    const missing = children.filter((child) => !loaded(child));
-    if (children.length === 0 || missing.length > 0) {
+      if (seen && !offScreen(childBox)) visible.push(child);
+      else if (!outOfReach(childBox)) beside.push(child);
+    }
+    // Every sample of this tile with ground lies in a child the pyramid
+    // has: a tile is left out only if it has none. So if each child is
+    // off screen, the tile is, although its own box as a whole could not
+    // be ruled out, as when it leaves by a corner of the screen. Drawing
+    // it would put a coarser tile on for a frame where finer ones had
+    // just been. With no children at all the tile is what there is.
+    if (visible.length === 0 && exist > 0) seen = false;
+    const visibleRanges = visible.map(loaded);
+    const besideRanges = beside.map(loaded);
+    const before = fetch.length;
+    visible.forEach((child, i) => visibleRanges[i] || fetch.push(child));
+    beside.forEach((child, i) => besideRanges[i] || ahead.push(child));
+    if (seen && (visible.length === 0 || fetch.length > before)) {
       draw.push(id);
-      fetch.push(...missing);
       return;
     }
-    children.forEach(visit);
+    visible.forEach((child, i) => visit(child, visibleRanges[i] as HeightRange, true));
+    beside.forEach((child, i) => besideRanges[i] && visit(child, besideRanges[i], false));
   };
 
   for (const root of pyramid.roots) {
     // Nothing is known about a root's heights before it is loaded, and it
     // is always wanted: it is what is drawn while everything else loads.
-    if (!loaded(root)) fetch.push(root);
-    else visit(root);
+    const range = loaded(root);
+    if (!range) fetch.push(root);
+    else visit(root, range, true);
   }
-  return { draw, fetch };
+  return { draw, fetch, ahead };
 }
