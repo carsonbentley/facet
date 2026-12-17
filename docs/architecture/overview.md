@@ -113,7 +113,7 @@ Far from the camera the vertex shader moves each height toward the shape of the 
 
 Light needs to know which way each bit of ground faces, and the heightmap already holds that. For a sample, the neighbors on either side give the gradient: how fast the ground rises toward the east and toward the north, in meters per meter. On the tile's edge, where a neighbor is missing, it is measured over one step instead of two. The surface normal follows from it, `normalize(-rise east, -rise north, 1)`.
 
-The normals are worked out once, when a tile is loaded, and kept in a texture beside the heightmap ([ADR 020](../adr/020-normals-for-lighting.md)). The decode worker does it, off the page's thread (`client/src/terrain/normals.ts`). The texture holds the east and north parts of each normal as two signed bytes, and one picture for each level of detail the tile can be drawn at. For every pixel, the fragment shader reads the normal blended between the four samples around it, for the level drawn there and for the next coarser one, and mixes the two as the ground does. The slope-angle layer at M4 can take its slope from the same normal.
+The normals are worked out once, when a tile is loaded, and kept in a texture beside the heightmap ([ADR 020](../adr/020-normals-for-lighting.md)). The decode worker does it, off the page's thread (`client/src/terrain/normals.ts`). The texture holds the east and north parts of each normal as two signed bytes, and one picture for each level of detail the tile can be drawn at. A tile has no samples beyond its own edge, so the normals along its edges are measured again once the tile beside it is loaded, with that tile's samples ([slopes across a tile's edge](renderer/streaming.md#slopes-across-a-tiles-edge), `client/src/terrain/edges.ts`). Otherwise the light would differ a little from one side of an edge to the other, which showed as a faint line where tiles meet. For every pixel, the fragment shader reads the normal blended between the four samples around it, for the level drawn there and for the next coarser one, and mixes the two as the ground does. The slope-angle layer at M4 can take its slope from the same normal.
 
 The shading model is small on purpose:
 
@@ -124,7 +124,7 @@ The shading model is small on purpose:
 
 The sun direction is a per-frame uniform next to the camera matrix. Today two sliders set it, and it starts in the north-west at 45 degrees, the convention for shaded relief on maps. At M7 the date and time set it, through the same uniform.
 
-Two things this model does not do yet. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And a tile knows nothing beyond its own edge, so normals on the edge are measured one-sided, which shows as a faint line where tiles meet ([issue 80](https://github.com/carsonbentley/facet/issues/80)).
+Two things this model does not do. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And at the outer edge of the built area there is no ground beyond to measure a slope with, so normals there are measured one-sided.
 
 Lighting is as fine as the heights. A tile is drawn where its cells are between 1 and 2 pixels wide, and every sample has its own normal. Sharper lighting would need finer heights, which is the next level down.
 
