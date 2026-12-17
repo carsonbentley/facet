@@ -56,6 +56,15 @@ export type LoadedRange = (id: TileId) => HeightRange | undefined;
  */
 export const AHEAD_MARGIN = 0.25;
 
+/**
+ * A tile that is too coarse for where it is counts as close to being drawn
+ * from this share on of the distance that draws it: the camera has only to
+ * pull back by a third. The stream has a tile's normals ready from then on
+ * (see "Normals back before they are needed" in
+ * docs/architecture/renderer/streaming.md).
+ */
+export const NEARLY_FINE_ENOUGH = 0.75;
+
 export interface Selection {
   /** Loaded tiles that together cover the visible ground once, with no overlap. */
   draw: TileId[];
@@ -66,6 +75,15 @@ export interface Selection {
    * for them, so they are fetched after the ones in `fetch`.
    */
   ahead: TileId[];
+  /**
+   * Loaded tiles that are not drawn and that a small move of the camera
+   * would put on screen: a tile just off screen that would be drawn there,
+   * a tile with a child just off screen that is not loaded, which a pan
+   * that way puts back over its children, and a tile the camera has
+   * nearly pulled far enough away from (NEARLY_FINE_ENOUGH). A tile can
+   * be here and in `draw`, when it is drawn for another reason.
+   */
+  soon: TileId[];
 }
 
 type Mat16 = readonly [
@@ -259,6 +277,7 @@ export function selectTiles(
   const draw: TileId[] = [];
   const fetch: TileId[] = [];
   const ahead: TileId[] = [];
+  const soon: TileId[] = [];
   const offScreen = offScreenTest(view);
   const outOfReach = margin > 0 ? offScreenTest(view, margin) : () => true;
 
@@ -273,6 +292,7 @@ export function selectTiles(
     const fineEnoughFrom = footprint.spacing * fullDetailDistance(view.pixelsPerRadian);
     if (id.level === 0 || distance >= fineEnoughFrom) {
       if (seen) draw.push(id);
+      else soon.push(id);
       return;
     }
 
@@ -299,8 +319,12 @@ export function selectTiles(
     const visibleRanges = visible.map(loaded);
     const besideRanges = beside.map(loaded);
     const before = fetch.length;
+    const aheadBefore = ahead.length;
     visible.forEach((child, i) => visibleRanges[i] || fetch.push(child));
     beside.forEach((child, i) => besideRanges[i] || ahead.push(child));
+    if (ahead.length > aheadBefore || distance >= NEARLY_FINE_ENOUGH * fineEnoughFrom) {
+      soon.push(id);
+    }
     if (seen && (visible.length === 0 || fetch.length > before)) {
       draw.push(id);
       return;
@@ -316,5 +340,5 @@ export function selectTiles(
     if (!range) fetch.push(root);
     else visit(root, range, true);
   }
-  return { draw, fetch, ahead };
+  return { draw, fetch, ahead, soon };
 }

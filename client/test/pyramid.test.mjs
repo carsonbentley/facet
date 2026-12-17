@@ -1572,9 +1572,16 @@ test("a tile that goes off screen gives up its textures, and is drawn right when
     assert.equal(rested.memory.tiles, tiles, "a tile in use was dropped");
     assert.equal(rested.memory.textured, first.drawn.length);
     const drawnBytes = first.drawn.length * TILE_BYTES;
+    // A tile close to being drawn keeps its normals however long it waits.
+    const close = rested.soon.filter((key) => !first.drawn.includes(key));
     if (name === "normals") {
-      // Only heights are left of the tiles that are not on screen.
-      assert.equal(rested.memory.bytes, drawnBytes + offScreen * BARE_BYTES);
+      // Only heights are left of the other tiles that are not on screen.
+      assert.equal(
+        rested.memory.bytes,
+        drawnBytes +
+          close.length * (TILE_BYTES - BARE_BYTES) +
+          (offScreen - close.length) * BARE_BYTES,
+      );
     } else {
       // The heightmap texture is gone and the normals are still there.
       assert.equal(rested.memory.bytes, drawnBytes + offScreen * (TILE_BYTES - BARE_BYTES));
@@ -1595,9 +1602,63 @@ test("a tile that goes off screen gives up its textures, and is drawn right when
       sameFloats(back.depth, fresh.depth),
       `${name}: the ground differs from a fresh stream's`,
     );
-    // Normals are worked out again only where they had been freed.
-    assert.equal(back.memory.remade, name === "normals" ? returned.length : 0);
+    // Normals are worked out again only where they had been freed. The
+    // camera got here in one jump, so no worker had them back in time.
+    const freed = returned.filter((key) => !close.includes(key));
+    assert.ok(freed.length >= 1, "every tile that came back had kept its normals");
+    assert.equal(back.memory.remade, name === "normals" ? freed.length : 0);
+    assert.equal(back.memory.remadeAhead, 0);
   }
+});
+
+test("a tile that lost its normals has them back from a worker before it is drawn again", async () => {
+  const near = SPOTS.west;
+  const far = highAbove(near);
+  const { frame: fresh } = await draw("ahead-fresh", far, { session: "idle-fresh" });
+  // Pulling back toward the far view, the last view that does not draw the
+  // far view's tiles yet: they are close to being drawn there.
+  let nearly;
+  for (let distance = far.distance * 0.97; !nearly; distance *= 0.97) {
+    assert.ok(distance > near.distance, "the far view's tiles are drawn from everywhere");
+    const camera = { ...far, distance };
+    const { frame } = await draw("ahead-search", camera, { session: "ahead-search" });
+    if (fresh.drawn.some((key) => frame.drawn.includes(key))) continue;
+    for (const key of fresh.drawn) assert.ok(frame.soon.includes(key), `${key} is not close`);
+    nearly = camera;
+  }
+
+  const bytes = {};
+  for (const bakeAhead of [true, false]) {
+    const options = { session: `ahead-${bakeAhead}`, idleFrames: 1, longIdleFrames: 3, bakeAhead };
+    let rested;
+    for (let i = 0; i < 6; i++) rested = (await draw("ahead-near", near, options)).frame;
+    for (const key of fresh.drawn) {
+      assert.ok(rested.live.includes(key) && !rested.drawn.includes(key));
+      assert.ok(!rested.soon.includes(key), `${key} is close to being drawn from the near view`);
+    }
+    assert.equal(rested.memory.textured, rested.drawn.length);
+
+    // Close to the far view, a worker is asked for the normals, and the
+    // view at rest has them.
+    const { frame: close } = await draw("ahead-nearly", nearly, options);
+    assert.equal(close.memory.remaking, 0);
+    if (bakeAhead) assert.ok(close.memory.remadeAhead >= fresh.drawn.length);
+    else assert.equal(close.memory.remadeAhead, 0);
+    bytes[bakeAhead] = close.memory.bytes;
+
+    // In the far view the tiles are on screen in the same frame, with the
+    // picture of a stream that has drawn nothing else.
+    const { frame: back } = await draw(`ahead-far-${bakeAhead}`, far, options);
+    assert.equal(back.rounds, 0, "the far view had to wait for a tile");
+    assert.deepEqual(back.drawn, fresh.drawn);
+    assert.ok(back.rgba.equals(fresh.rgba), "the picture differs from a fresh stream's");
+    assert.ok(sameFloats(back.depth, fresh.depth), "the ground differs from a fresh stream's");
+    // Without the workers the page works them out, as it did before.
+    const onPage = back.memory.remade - close.memory.remade;
+    assert.equal(onPage, bakeAhead ? 0 : fresh.drawn.length);
+  }
+  // Normals a worker gave back are counted: a normal texture for each tile.
+  assert.ok(bytes.true - bytes.false >= fresh.drawn.length * 770 * 520 * 2);
 });
 
 test("a view that passes the budget with its textures fits it without those it does not draw", async () => {
@@ -1750,6 +1811,67 @@ test("flying out and back fetches the ground behind again, and no more than that
   // Six kilometers back, about what the budget keeps behind this view.
   const afterTurn = outAndBack.steps[turn + 12];
   assert.equal(afterTurn.dropped, atTurn.dropped, "tiles were dropped just after turning back");
+});
+
+test("flying, zooming out and turning at ordinary speeds work no normals out on the page's thread", async () => {
+  const budgets = await callProbe(harness.page, "budgets", []);
+  // Ground speed of a fast drag, a wheel turned steadily, and a slow orbit.
+  const shoulder = FLIGHTS["over the shoulder"];
+  const flight = Array.from({ length: 2000 }, (_, i) => ({
+    ...shoulder,
+    target: [2000, -10_000 + 10 * i, 2400],
+  }));
+  // Both of the others first skim along for 700 frames, long enough for
+  // the coarse tiles above the view to lose their normals.
+  const skim = (camera) =>
+    Array.from({ length: 700 }, (_, i) => ({ ...camera, target: [2000 + i, 0, 2400] }));
+  const over = { target: [2700, 0, 2400], elevation: 45 * DEGREES, azimuth: 0, distance: 300 };
+  const zoomOut = (rate) => {
+    const path = skim(over);
+    for (let distance = 300; distance < 80_000; distance *= rate) path.push({ ...over, distance });
+    return path;
+  };
+  const low = { target: [2700, 0, 2400], elevation: 15 * DEGREES, azimuth: 0, distance: 1500 };
+  const turn = skim(low);
+  // A degree a frame: all the way round in six seconds.
+  for (let degrees = 0; degrees <= 360; degrees++) {
+    turn.push({ ...low, azimuth: degrees * DEGREES });
+  }
+
+  const counts = [];
+  for (const [device, [width, height]] of Object.entries(SCREENS)) {
+    const fly = async (path, bakeFrames) => {
+      const log = await callProbe(harness.page, "fly", RANGE_MANIFEST, {
+        width,
+        height,
+        budget: budgets[device],
+        path,
+        roundsPerStep: 1,
+        bakeFrames,
+      });
+      assert.deepEqual(log.faults, []);
+      return log.steps.at(-1);
+    };
+    // A worker has a tile's normals back three frames after it is asked.
+    const paths = { flight, "zoom out": zoomOut(1.02), turn };
+    for (const [name, path] of Object.entries(paths)) {
+      const end = await fly(path, 3);
+      assert.equal(end.remade, 0, `${device}, ${name}`);
+      counts.push(`${device}, ${name}: ${end.remadeAhead} from a worker`);
+    }
+    // The same zoom out with no worker to ask: the page works them out.
+    const onPage = await fly(zoomOut(1.02), 0);
+    assert.ok(onPage.remade >= 10, `${device}: ${onPage.remade} worked out on the page`);
+    assert.equal(onPage.remadeAhead, 0);
+    // A zoom out too fast for the workers, 300 m to 80 km in under half a
+    // second, still draws every tile it needs: the page fills in.
+    const fast = await fly(zoomOut(1.25), 3);
+    assert.ok(fast.remade > 0 && fast.remade < onPage.remade, `${device}: ${fast.remade}`);
+    counts.push(
+      `${device}, fast zoom out: ${fast.remade} on the page, ${onPage.remade} with no workers`,
+    );
+  }
+  console.log(counts.join("\n"));
 });
 
 // Tiles asked for before they are on screen (issue 86).
