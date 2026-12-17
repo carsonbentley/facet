@@ -46,7 +46,7 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 
 **Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
 
-**Group 1, the tile.** One 48-byte buffer and two textures per tile, written when the tile is first drawn. Only `coarseness` is written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
+**Group 1, the tile.** One 128-byte buffer and two textures per tile, written when the tile is first drawn. Only `coarseness` and `beyond` are written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
@@ -60,6 +60,7 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 36 | `coarseness` | `f32` | The least number of levels coarser than its own samples the tile is drawn. 0 except while a tile that arrived late is [eased in](streaming.md#a-tile-that-arrives-late) |
 | 40 | `floor` | `f32` | The height a vertex with no data stands at, and the foot of the [walls](streaming.md#walls-where-the-ground-ends) |
 | 44 | `walls` | `u32` | Bits 0 to 3: the north, east, south and west edge has no tile beside it, so its skirt is [the wall the coarser tile draws there](streaming.md#the-wall-on-a-tiles-open-edge). Bit 4: ground that ends inside the tile ends in a wall. 0 leaves the ground open |
+| 48 | `beyond` | `array<vec4f, 5>` | The ground past the tile's north-east and south-west corner, ten heights in meters each, for [a wall that ends at an inside corner of the built area](streaming.md#an-inside-corner-of-the-built-area). -100,000 where there is none |
 
 The first texture is the heightmap itself: `r16uint`, the 16-bit number the tile's file holds for each sample ([ADR 010](../../adr/010-tile-addressing-and-encoding.md)), read with `textureLoad` so no sampler or filtering is involved. The shader turns one into meters as `base + stored × step`. A stored 65,535 means no data, which the shader reads as missing: the vertex stands on the floor.
 

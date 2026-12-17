@@ -46,7 +46,18 @@ struct Tile {
   // the tile, ground that has samples with no data beside it ends in a
   // wall too. 0 for none: the ground then just ends.
   walls: u32,
+  // The ground past two of the tile's corners, in meters: BEYOND_COUNT
+  // heights east of its north-east corner, along the line of its north
+  // row, and then as many west of its south-west corner, along the line
+  // of its south row, at 1, 2, 4 and so on samples from the corner. They
+  // are edge samples of the tile across that corner. NO_DATA_HEIGHT where
+  // there is no ground, or none is known. See `beyond_at`.
+  beyond: array<vec4f, 5>,
 }
+
+// How many heights the tile knows past each of those corners: enough for
+// a tile of 513 samples a side, out to the far corner of the tile across.
+const BEYOND_COUNT = 10;
 
 const WALL_INSIDE = 16u;
 
@@ -82,13 +93,52 @@ const NO_DATA = 65535u;
 const NO_DATA_HEIGHT = -100000.0;
 const NO_DATA_LIMIT = -50000.0;
 
-// A sample's height in meters. A place outside the tile has no data: a
-// wall on the tile's open edge asks for those.
+// The height of a place outside the tile, which a wall on the tile's open
+// edge asks for. It has no data, with one exception.
+//
+// Where the built area has an inside corner on the tile's corner, the tile
+// across that corner has ground along the line the wall's last cell runs
+// up to. The coarser tile that holds the corner inside it has those
+// samples, and its wall there ends on them and not on the floor.
+//
+// Cells are split along the south-west to north-east diagonal. If the
+// quarter with no ground lies north-east or south-west of the corner, that
+// diagonal runs from the corner out into it. Each of the two tiles then
+// has both ground corners of one of the coarser tile's two triangles, and
+// draws that one as it is. Its other triangle goes to the floor where the
+// coarser tile has ground, and so lies inside what the tile across draws.
+//
+// If the quarter lies north-west or south-east, the diagonal joins the two
+// tiles' edges: one triangle is ground between the corner and a sample of
+// each tile, and the wall hangs from the diagonal. Neither tile has both
+// samples. So the tile whose east or west edge ends at the corner is told
+// the other's (`Tile.beyond`, corners.ts), and draws both triangles. That
+// corner is its north-east one if the open edge is its east, and its
+// south-west one if it is its west. The other tile is told nothing, and
+// its wall there lies inside the first tile's.
+//
+// Only the places a power of two of samples out are known. Each level's
+// wall asks for one and two of its own cells out, which those are.
+fn beyond_at(sample: vec2i, last: i32) -> f32 {
+  let east = sample.y == 0 && sample.x > last;
+  let west = sample.y == last && sample.x < 0;
+  let out = select(-sample.x, sample.x - last, east);
+  let level = i32(firstTrailingBit(u32(max(out, 1))));
+  if (!(east || west) || out != (1 << u32(level)) || level >= BEYOND_COUNT) {
+    return NO_DATA_HEIGHT;
+  }
+  let at = select(BEYOND_COUNT, 0, east) + level;
+  return tile.beyond[at / 4][at % 4];
+}
+
+// A sample's height in meters.
 fn height_at(sample: vec2i) -> f32 {
   let last = vec2i(i32(tile.size) - 1);
-  let stored = textureLoad(heightmap, clamp(sample, vec2i(0), last), 0).r;
-  let outside = any(sample < vec2i(0)) || any(sample > last);
-  return select(tile.base + f32(stored) * tile.step, NO_DATA_HEIGHT, outside || stored == NO_DATA);
+  if (any(sample < vec2i(0)) || any(sample > last)) {
+    return beyond_at(sample, last.x);
+  }
+  let stored = textureLoad(heightmap, sample, 0).r;
+  return select(tile.base + f32(stored) * tile.step, NO_DATA_HEIGHT, stored == NO_DATA);
 }
 
 fn has_data(height: f32) -> bool {
