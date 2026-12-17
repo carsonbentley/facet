@@ -25,6 +25,9 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | 017 | OSM data separation | ODbL run and lift files kept apart from scores and conditions | Proposed | M5 |
 | [018](018-storage-and-compute-host.md) | Storage and compute host | Data on Cloudflare R2, jobs on GitHub Actions, client on GitHub Pages | Accepted | M2 |
 | [019](019-station-data-source.md) | Station data source | Public sources (SNOTEL, NWS API) as the base; Synoptic optional if approved | Accepted | M6 |
+| 024 | Weather archive | Every hourly station and weather pull is kept from the first run, in files that are never rewritten; nothing keeps only the latest | Decided | M6 |
+| 025 | Modelled snowpack | SLF SNOWPACK run as a separate program by a scheduled job, for stations and virtual slopes; shown as modelled layers, never as stability | Decided | M11 |
+| 026 | Offline copy on a phone | How the day's tiles and conditions are saved on the phone, how much, and when they are thrown away | Open | M12 |
 | [020](020-normals-for-lighting.md) | Normals for lighting | Worked out by the client from each tile's own heights, one picture per level in a texture; the pipeline publishes none | Accepted | M3 |
 | [021](021-easing-in-late-tiles.md) | Late tiles | Eased in over a quarter second from the shape of the tile they replace; the view at rest is unchanged | Accepted | M3 |
 | [022](022-edge-normals-from-loaded-tiles.md) | Slopes on a tile's edge | Measured across the edge with samples of the tile beside it that the page already holds; the tile format is unchanged | Accepted | M3 |

@@ -23,7 +23,7 @@ The app has two modes over the same terrain:
 | A Wasatch box of about 100 km by 50 km at 1 m | Coverage outside the Wasatch |
 | Wasatch resorts, in-bounds runs and lifts from OpenStreetMap | Ranking backcountry terrain |
 | Snow, wind and sun as data layers with a time slider | An avalanche forecast or travel advice |
-| Desktop, plus a lower-detail mobile profile | Browsers without WebGPU (they get a clear unsupported screen) |
+| Desktop, and a phone layout with touch controls and the day's data saved for use without signal | Browsers without WebGPU (they get a clear unsupported screen) |
 | Anonymous, read-only use | Accounts, payments, user-generated content |
 
 ## System diagram
@@ -71,7 +71,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | Terrain pipeline | Mosaic and reproject lidar, build the heightmap quadtree, precompute slope, aspect and horizon data per tile | Offline, rarely | USGS 3DEP 1 m, UGRC lidar, NAIP imagery, NLCD tree canopy | Terrain tile pyramid and its manifest |
 | Resort pipeline | Pull runs and lifts per resort, split runs into segments, attach terrain stats to each segment | Weekly | OpenStreetMap piste and aerialway tags, terrain tiles | Per-resort run and lift files, run overlay tiles |
-| Conditions pipeline | Ingest snow and weather, resample onto the terrain grid, write timestamped snapshots | Hourly in storms, daily otherwise | SNODAS, SNOTEL, NWS gridded forecast, HRRR | Snow and wind tiles per snapshot, snapshot index |
+| Conditions pipeline | Ingest snow and weather, resample onto the terrain grid, write timestamped snapshots | Hourly in storms, daily otherwise | SNODAS, SNOTEL, NWS gridded forecast, HRRR | Snow and wind tiles per snapshot, snapshot index, and an archive of every hourly pull |
 | Scoring engine | Compute the powder score per run segment with its factor breakdown | With each conditions run | Resort files, conditions snapshot, status files, weights config | Per-resort score file per snapshot |
 | Status adapters | Read open lifts and runs from one resort's site, where its terms allow | Every few minutes in season, per resort, optional | Resort websites | Per-resort status file, or nothing |
 | Client | Stream and render terrain, draw layers, pick runs, show scores over time | In the browser | Every published file | Pixels |
