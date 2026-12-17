@@ -71,6 +71,31 @@ const WALL_INSIDE = 16u;
 // loaded (src/terrain/normals.ts): one picture for each level of detail.
 @group(1) @binding(2) var normals: texture_2d<f32>;
 
+// What a layer is told about the ground under a pixel (ADR 012). Height
+// and normal are the ones drawn here, with the level of detail already
+// applied, so a layer changes level as smoothly as the ground does.
+struct Surface {
+  // Meters east, north and up.
+  world: vec3f,
+  // Unit vector out of the ground.
+  normal: vec3f,
+  // Where the pixel is in its tile, in samples east and south of the
+  // north-west one.
+  grid: vec2f,
+}
+
+// What a layer is told about itself (src/layers/layer.ts).
+struct LayerValues {
+  // x: how strongly the layer is laid over the ground, 0 for off to 1.
+  strength: vec4f,
+  // The layer's own numbers.
+  values: array<vec4f, 4>,
+}
+
+// The layers' pieces of shader are put here when the page starts
+// (composeShader in src/layers/layer.ts), and called from `fs`.
+// LAYERS: declarations
+
 struct VertexOut {
   @builtin(position) position: vec4f,
   @location(0) height: f32,
@@ -464,7 +489,7 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
 
   let span = max(tile.height_range.y - tile.height_range.x, 1.0);
   let t = clamp((in.height - tile.height_range.x) / span, 0.0, 1.0);
-  let ground = mix(LOW_COLOR, HIGH_COLOR, t);
+  var ground = mix(LOW_COLOR, HIGH_COLOR, t);
 
   // The normal comes from the tile's normal texture and follows the same
   // rule as the height: the level this distance calls for, changing into
@@ -478,6 +503,15 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   // The texture holds the east and north parts. The up part is what is
   // left of the unit length.
   let normal = normalize(vec3f(leaning, sqrt(max(1.0 - dot(leaning, leaning), 0.0))));
+
+  let surface = Surface(
+    vec3f(tile.north_west + vec2f(in.grid.x, -in.grid.y) * tile.spacing, in.height),
+    normal,
+    in.grid,
+  );
+  // Layers that color the ground itself, before it is lit.
+  // LAYERS: ground
+
   let sun = SUN_LIGHT * max(dot(normal, frame.sun_direction), 0.0);
   let sky = SKY_LIGHT * (0.5 + 0.5 * normal.z);
   var color = ground * (sun + sky);
@@ -487,6 +521,8 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   let pixels_from_line = abs(fract(level - 0.5) - 0.5) / max(fwidth(level), 1e-6);
   let line = 1.0 - clamp(pixels_from_line, 0.0, 1.0);
   color = mix(color, color * 0.4, line * 0.6);
+  // Layers drawn over the lit ground.
+  // LAYERS: ink
   // A wall is a cut through the ground and not a slope: one color all
   // over. Ground that is a wall one level coarser turns into one over the
   // far part of the band, as its shape does.
