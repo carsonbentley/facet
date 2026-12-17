@@ -74,6 +74,13 @@ export interface TerrainTile {
    * about 3 ms on the page's thread.
    */
   release(what: "heights" | "all"): void;
+  /**
+   * Draws the tile at least this many levels coarser than its own samples,
+   * however near the camera is: 1 is its parent's shape, 0.5 halfway there,
+   * 0 the tile as distance alone has it. Kept until it is set again. A tile
+   * that arrived late is eased in with it (ease.ts).
+   */
+  ease(coarseness: number): void;
   /** Frees everything. The tile must not be drawn again. */
   destroy(): void;
 }
@@ -94,6 +101,8 @@ const EYE_OFFSET = 80;
 const INVERSE_FULL_DETAIL_DISTANCE_OFFSET = 92;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
 const TILE_UNIFORM_SIZE = 40;
+/** Where a tile's coarseness is in that block. It is the one part that changes after the tile is made. */
+const COARSENESS_OFFSET = 36;
 /** Bytes a height takes in the heightmap texture: the 16-bit number the tile's file holds. */
 const HEIGHT_TEXEL_BYTES = Uint16Array.BYTES_PER_ELEMENT;
 
@@ -231,6 +240,7 @@ export function createTerrainRenderer(
     uniforms: GPUBuffer | undefined;
     bindGroup: GPUBindGroup | undefined;
     grid: Grid;
+    coarseness: number;
   }
 
   const uploadHeights = ({ size, stored }: Heightmap): GPUTexture => {
@@ -276,7 +286,11 @@ export function createTerrainRenderer(
     return texture;
   };
 
-  const uploadUniforms = (heightmap: Heightmap, options: TileOptions): GPUBuffer => {
+  const uploadUniforms = (
+    heightmap: Heightmap,
+    options: TileOptions,
+    coarseness: number,
+  ): GPUBuffer => {
     const [low, high] = options.colorRange ?? [heightmap.minHeight, heightmap.maxHeight];
     const data = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
     data.setFloat32(0, heightmap.west, true);
@@ -288,6 +302,7 @@ export function createTerrainRenderer(
     data.setFloat32(24, options.skirt ?? 0, true);
     data.setFloat32(28, heightmap.base, true);
     data.setFloat32(32, heightmap.step, true);
+    data.setFloat32(COARSENESS_OFFSET, coarseness, true);
     const uniforms = device.createBuffer({
       label: "tile uniforms",
       size: TILE_UNIFORM_SIZE,
@@ -307,6 +322,7 @@ export function createTerrainRenderer(
         uniforms: undefined,
         bindGroup: undefined,
         grid: gridFor(size),
+        coarseness: 0,
         get gpuBytes() {
           return (
             (tile.heights ? size * size * HEIGHT_TEXEL_BYTES : 0) +
@@ -318,7 +334,7 @@ export function createTerrainRenderer(
           if (tile.bindGroup) return;
           tile.heights = uploadHeights(heightmap);
           tile.normals ??= uploadNormals(heightmap);
-          tile.uniforms ??= uploadUniforms(heightmap, options);
+          tile.uniforms ??= uploadUniforms(heightmap, options, tile.coarseness);
           tile.bindGroup = device.createBindGroup({
             label: "tile",
             layout: tileLayout,
@@ -339,6 +355,17 @@ export function createTerrainRenderer(
           tile.uniforms?.destroy();
           tile.uniforms = undefined;
           heightmap.normals = undefined;
+        },
+        ease(coarseness) {
+          if (coarseness === tile.coarseness) return;
+          tile.coarseness = coarseness;
+          // A tile with no uniform block yet is given the number when it gets one.
+          if (!tile.uniforms) return;
+          device.queue.writeBuffer(
+            tile.uniforms,
+            COARSENESS_OFFSET,
+            new Float32Array([coarseness]),
+          );
         },
         destroy() {
           tile.release("all");

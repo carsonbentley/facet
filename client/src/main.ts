@@ -41,8 +41,12 @@ interface Terrain {
   extent: Parameters<typeof defaultViewOf>[0];
   /** Ground height at a world position, where it is known. */
   heightAt: GroundHeight;
-  /** The tiles to draw for a view, and a line on what is being drawn. */
-  frame(view: SelectionView): { tiles: TerrainTile[]; status: string };
+  /**
+   * The tiles to draw for a view, and a line on what is being drawn.
+   * `easing` is true while the same view will draw differently a moment
+   * later, because a tile that arrived late is still being eased in.
+   */
+  frame(view: SelectionView): { tiles: TerrainTile[]; status: string; easing: boolean };
   /** Shown in the corner: what is on screen and whose data it is. */
   caption: string;
 }
@@ -80,7 +84,7 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
       heightAt: streamed.heightAt,
       frame(view) {
         const frame = streamed.frame(view);
-        return { tiles: frame.tiles, status: describe(frame) };
+        return { tiles: frame.tiles, status: describe(frame), easing: frame.easing };
       },
       caption: `${built.title ?? "Terrain"}. Bare-earth lidar from the USGS 3D Elevation Program. ${license}`,
     };
@@ -91,7 +95,7 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
     return {
       extent: heightmap,
       heightAt: (x, y) => heightAt(heightmap, x, y),
-      frame: () => ({ tiles, status: "" }),
+      frame: () => ({ tiles, status: "", easing: false }),
       caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
     };
   }
@@ -123,8 +127,10 @@ async function start(): Promise<void> {
   let terrain: Terrain | undefined;
   let camera: OrbitCamera | undefined;
 
-  // Nothing animates on its own, so a frame is drawn only when the size,
-  // the camera or the sun changes, or a tile arrives.
+  // A frame is drawn only when the size, the camera or the sun changes, or
+  // a tile arrives. One thing moves by itself: a tile that arrived late is
+  // eased in over a quarter of a second, and frames follow one another
+  // until it is done.
   let frameRequested = false;
   const requestFrame = () => {
     if (frameRequested || !terrain || !camera) return;
@@ -140,7 +146,11 @@ async function start(): Promise<void> {
       const matrix = viewProjection(camera, canvas.width / canvas.height);
       const eye = cameraPosition(camera);
       const pixelsPerRadian = canvas.height / (2 * Math.tan(camera.fovY / 2));
-      const { tiles, status } = terrain.frame({ eye, viewProjection: matrix, pixelsPerRadian });
+      const { tiles, status, easing } = terrain.frame({
+        eye,
+        viewProjection: matrix,
+        pixelsPerRadian,
+      });
       renderer.render(
         targets.current(),
         {
@@ -153,6 +163,7 @@ async function start(): Promise<void> {
         tiles,
       );
       showNote("#status", status);
+      if (easing) requestFrame();
     });
   };
 

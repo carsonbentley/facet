@@ -31,6 +31,12 @@ struct Tile {
   // stored 0, and the meters each whole number above it adds (ADR 010).
   base: f32,
   step: f32,
+  // The least number of levels coarser than its own samples the tile is
+  // drawn, however near the camera is. 0 except while a tile that arrived
+  // late is eased in (src/terrain/ease.ts): it starts in the shape of the
+  // tile it replaced, 1 for its parent, and comes down to 0 over a few
+  // frames. The part after the point is how far into the next level.
+  coarseness: f32,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -127,7 +133,16 @@ fn morph_at(bands: f32, size: i32) -> Morph {
   let level = min(u32(floor(log2(max(bands, 1.0)))), coarsest);
   let within = bands / exp2(f32(level));
   let t = clamp((within - MORPH_START) / (2.0 - MORPH_START), 0.0, 1.0);
-  return Morph(level, select(t, 0.0, level == coarsest));
+  let by_distance = Morph(level, select(t, 0.0, level == coarsest));
+  // A tile being eased in is drawn at least `coarseness` levels up. Where
+  // distance already calls for more, distance decides, as it always does
+  // once the tile has come down to 0.
+  let least = min(tile.coarseness, f32(coarsest));
+  if (least <= f32(by_distance.level) + by_distance.t) {
+    return by_distance;
+  }
+  let eased_level = u32(floor(least));
+  return Morph(eased_level, least - f32(eased_level));
 }
 
 // The samples a level's morph is worked out from: the three corners of the
