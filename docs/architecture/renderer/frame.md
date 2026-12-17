@@ -46,7 +46,7 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 
 **Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
 
-**Group 1, the tile.** One 40-byte buffer and two textures per tile, written when the tile is first drawn. Only `coarseness` is written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
+**Group 1, the tile.** One 48-byte buffer and two textures per tile, written when the tile is first drawn. Only `coarseness` is written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
@@ -58,14 +58,16 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 28 | `base` | `f32` | The height of a stored 0, in meters |
 | 32 | `step` | `f32` | Meters per stored unit |
 | 36 | `coarseness` | `f32` | The least number of levels coarser than its own samples the tile is drawn. 0 except while a tile that arrived late is [eased in](streaming.md#a-tile-that-arrives-late) |
+| 40 | `floor` | `f32` | The height a vertex with no data stands at, and the foot of the [walls](streaming.md#walls-where-the-ground-ends) |
+| 44 | `walls` | `u32` | Bits 0 to 3: the north, east, south and west edge has no tile beside it, so its skirt goes down to the floor. Bit 4: ground that ends inside the tile ends in a wall. 0 leaves the ground open |
 
-The first texture is the heightmap itself: `r16uint`, the 16-bit number the tile's file holds for each sample ([ADR 010](../../adr/010-tile-addressing-and-encoding.md)), read with `textureLoad` so no sampler or filtering is involved. The shader turns one into meters as `base + stored × step`. A stored 65,535 means no data, which the shader reads as missing.
+The first texture is the heightmap itself: `r16uint`, the 16-bit number the tile's file holds for each sample ([ADR 010](../../adr/010-tile-addressing-and-encoding.md)), read with `textureLoad` so no sampler or filtering is involved. The shader turns one into meters as `base + stored × step`. A stored 65,535 means no data, which the shader reads as missing: the vertex stands on the floor.
 
 The second is the tile's normals: `rg8snorm`, the east and north parts of the unit normal at each sample, for each level of detail the tile can be drawn at. A 513-sample tile's is 770 by 520 texels. It is read through the sampler. See [changing level without a pop](streaming.md#changing-level-without-a-pop) for how it is laid out and [ADR 020](../../adr/020-normals-for-lighting.md) for why it exists.
 
 ## The draw call
 
-For each tile, `drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal, then the skirt's triangles. Vertex `n` is heightmap sample `(n % size, n / size)`, and the vertices after the last sample are the skirt's. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height from the texture, and moves it toward the shape of the coarser levels by how far the vertex is from the camera. It outputs the clip position, the height, the place in the tile's grid, the distance in bands and whether there is ground. The fragment shader drops triangles that touch missing ground, reads the normal for the level drawn at that pixel from the tile's normal texture and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
+For each tile, `drawIndexed` over the grid's index buffer: two triangles per cell, split along the south-west to north-east diagonal, then the skirt's triangles. Vertex `n` is heightmap sample `(n % size, n / size)`, and the vertices after the last sample are the skirt's. The vertex shader (`shaders/terrain.wgsl`) turns that into a world position, reads the height from the texture, and moves it toward the shape of the coarser levels by how far the vertex is from the camera. It outputs the clip position, the height, the place in the tile's grid, the distance in bands and how much ground there is, at the level drawn and at the next coarser one. The fragment shader drops triangles with no ground at any corner, gives triangles with ground at some corners the wall's color, and for the rest reads the normal for the level drawn at that pixel from the tile's normal texture and applies the lighting model described in the [overview](../overview.md#how-the-terrain-is-lit).
 
 ## When something goes wrong
 

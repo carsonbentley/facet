@@ -179,13 +179,27 @@ Selection asks the stream about exactly these tiles and no others, so each quest
 
 ## Drawing many tiles
 
-The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns its heightmap texture, its normal texture and a 40-byte uniform block, from the frame before it is first drawn and for [as long as it stays near the screen](#the-memory-budget). See [Frame](frame.md) for the layout.
+The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns its heightmap texture, its normal texture and a 48-byte uniform block, from the frame before it is first drawn and for [as long as it stays near the screen](#the-memory-budget). See [Frame](frame.md) for the layout.
 
 **One color scale.** The height tint runs over the whole pyramid's height range, from the manifest, and not each tile's own. A height is the same color in every tile, so colors meet at the seams.
 
-**Missing ground.** A sample with no data is uploaded as a height far below any real one. The vertex shader flags such a vertex, and the fragment shader discards every triangle that has one at a corner. Slopes beside missing ground are measured one-sided, from the side that has ground, and a missing sample is given the average normal of its neighbors, so that the ground beside a hole is not lit as if the hole were level.
+**Missing ground.** A sample with no data is uploaded as a number no height is stored as. The vertex shader stands such a vertex on the floor, and the fragment shader discards every triangle that has no ground at any corner. A triangle with ground at some corners is a [wall](#walls-where-the-ground-ends). Slopes beside missing ground are measured one-sided, from the side that has ground, and a missing sample is given the average normal of its neighbors, so that the ground beside a hole is not lit as if the hole were level.
 
 **Seams between levels.** Two neighbors of the same level share their edge samples exactly. A coarser neighbor has only every second one. Morphing, below, makes both draw the same edge. One thing is left: the fine tile has a vertex in the middle of each of the coarse tile's edge cells, and the rounding of two meshes that meet that way can leave a single pixel of sky. Each tile therefore hangs a **skirt** from its four edges: a wall four cells deep, colored like the edge above it. From above it is hidden behind the neighbor, and where there is a pixel of sky it fills it with ground color. The skirt's vertices need no data: they are numbered after the grid's own, and the shader places each one under its edge sample. The skirt also covers the larger gap beside a tile that is still on screen closer than its level allows, because its children have not arrived.
+
+### Walls where the ground ends
+
+The ground is a sheet with nothing under it, and its underside is not drawn. Where it ends, a camera low over the ground would look under it, at sky where there should be mountain and at the skirts between tiles from the wrong side. So where the ground ends, a wall closes it down to a floor ([ADR 023](../../adr/023-walls-where-the-ground-ends.md)). The floor is one height for the whole pyramid: a tenth of its height range below its lowest ground (`FLOOR_BELOW` in `stream.ts`). The built area is drawn as a solid block on a base.
+
+The wall is made from the mesh as it is:
+
+- **Inside a tile**, a vertex with no data stands on the floor, so the triangles between it and the ground slope from the ground's edge to the floor one cell out. At 1 m that is a meter of run for a hundred or more of fall.
+- **On an edge with no tile beside it in the pyramid**, the tile's skirt goes down to the floor in place of four cells. The stream tells each tile which of its edges those are.
+- No skirt hangs below the floor.
+
+A wall is one plain color, `(0.11, 0.14, 0.17)` in linear light, with no light and no contour lines on it. It is a cut through the ground and not a slope. A pixel is wall if the triangle it is in has a corner with no ground. The vertex shader passes down how much ground each vertex has, 1 or 0, and the value blended across a triangle is below 1 exactly on those triangles.
+
+A tile made without walls is drawn with the ground left open, as it was: the triangles that would be wall are discarded.
 
 ## Changing level without a pop
 
@@ -216,25 +230,25 @@ A tile is 512 cells wide, and on that frame band 1 starts 309 cells away, so one
 
 **Normals, from the tile's normal texture.** The light on a pixel comes from the normal of the ground under it. The normal follows the same rule as the height: the coarser tile's normals at the four samples around the pixel, blended, and mixed with the next level's over the second half of the band. The texture therefore holds one picture of normals for each level: the tile's own 513 by 513, then 257 by 257 for every second sample, and so on down to 2 by 2. A coarser picture is measured over the coarser spacing, as the coarser tile measures its own, so a tile and its parent read the same normals for the same level. The pictures sit side by side in one texture of 770 by 520 texels, the tile's own level in the north-west corner and the others in a column to its east. A pixel costs two filtered reads. Before [ADR 020](../../adr/020-normals-for-lighting.md) the fragment shader worked the slopes out from the heightmap, up to 30 reads a pixel.
 
-**Missing ground.** A triangle of the coarser level with a corner that has no data is left out by the coarser tile. The morphing tile leaves the same ground out from the moment it starts to change, so the edge of the data does not jump either.
+**Missing ground and walls.** A corner with no data stands on the floor in the coarser level as it does in the tile's own. The shape one level coarser at a vertex is then the same blend of two or three coarser samples whether they are ground or floor, so a triangle of the coarser level with a corner on the floor is that level's [wall](#walls-where-the-ground-ends), and the finer tile draws the same wall. Whether a pixel is wall follows the level too: ground that is wall one level coarser sinks to the floor and takes the wall's color over the far part of the band, and is that level's wall by the end of it. The edge of the ground does not jump. Before the walls, such ground was left out from the moment the change began.
 
-**Skirts.** A skirt is as deep as the level drawn at that spot needs: four cells of the tile's own up close, twice that one level up. Otherwise the wall at the edge of the built area would halve in one frame.
+**Skirts.** A skirt is as deep as the level drawn at that spot needs: four cells of the tile's own up close, twice that one level up. A skirt of one depth would halve in one frame wherever it shows.
 
-**How much is left.** The render test finds four level changes, closes in on each to a tenth of a millimeter of camera travel, and compares the frame before with the frame after, 768 by 512 pixels. A pixel has changed clearly if a color channel moved by more than 8 of its 255 steps. The written threshold is **at most 0.1% of the pixels changed clearly, and at most 0.5 steps on average**. It was 0.2% until [slopes on a tile's edge were measured across it](#slopes-across-a-tiles-edge), and the first column was 0.05% to 0.09% then.
+**How much is left.** The render test finds four level changes, closes in on each to a tenth of a millimeter of camera travel, and compares the frame before with the frame after, 768 by 512 pixels. A pixel has changed clearly if a color channel moved by more than 8 of its 255 steps. The written threshold is **at most 0.06% of the pixels changed clearly, and at most 0.5 steps on average**. It was 0.2% until [slopes on a tile's edge were measured across it](#slopes-across-a-tiles-edge), and 0.1% until [the ground's edge had a wall](#walls-where-the-ground-ends): the second view measured 0.09% then.
 
 | Change | Pixels changed clearly, morphed | Without morphing | Average change, morphed | Without |
 | --- | ---: | ---: | ---: | ---: |
 | An 8 m tile to four 4 m tiles, from above | 0.04% | 5.61% | 0.21 steps | 2.50 |
-| The same tile, low over the ground, with the skirt at the edge of the area against the sky | 0.09% | 2.31% | 0.15 steps | 1.50 |
+| The same tile, low over the ground, with the edge of the area against the sky | 0.05% | 1.92% | 0.09 steps | 0.81 |
 | A 4 m tile to four 2 m tiles, low over the ground | 0.04% | 1.65% | 0.07 steps | 0.63 |
 | A 2 m tile to four 1 m tiles, opening angle | 0.05% | 1.56% | 0.09 steps | 0.92 |
 
 Along the edges between drawn tiles of different levels, the fine tile's edge is within 0.008 cells of its coarser neighbor's. Unmorphed it is up to 0.52 cells away, about a pixel.
 
-**What is left, and why.** The line along the new tiles' edges, which used to be one of the things left, [is gone](#slopes-across-a-tiles-edge). The pixels that still change are of two kinds, and a third case is outside what morphing can do.
+**What is left, and why.** The line along the new tiles' edges, which used to be one of the things left, [is gone](#slopes-across-a-tiles-edge). The patch under the edge of the built area, which was another, [is gone too](#walls-where-the-ground-ends). The pixels that still change are of two kinds, and a third case is outside what morphing can do.
 
 - **Contour lines flicker by a few steps.** A line is one pixel wide and its edge is worked out from how fast height changes between pixels. The rasterizer blends height across a large triangle and across four small ones with slightly different rounding.
-- **A skirt against the sky can change depth.** In the second view above, 144 of the 336 pixels that change clearly are one patch: the wall at the corner of the built area hangs about five pixels lower after the change than before. It is why that view measures twice the others ([issue 91](https://github.com/carsonbentley/facet/issues/91)).
+- **A wall can move where a tile's edge is the edge of the data.** The finer tile's wall is upright under its edge, and the wall of the coarser tile that takes its place slopes out by one of its cells. Seen along the wall, 0.14% of the pixels changed at one such change, between 2 m and 1 m tiles on the north edge of the test area. None of the four views above has one ([issue 94](https://github.com/carsonbentley/facet/issues/94)).
 - **A tile that arrives late.** If the children load after the camera has come closer than band 1.5 of theirs, distance has nothing left to hide them with. Morphing hides a swap made at the distance selection asks for. It cannot hide a download. Such a tile is eased in over time, below.
 
 ## Slopes across a tile's edge
@@ -347,7 +361,7 @@ The camera orbits a target point, and panning slides that point over the ground 
 - The opening camera has the whole built area in frame, and the ground fills at least a quarter of it.
 - Each drawn tile is fine enough for its distance, none is finer than needed, no two overlap, and zooming in brings finer levels down to 1 m.
 - While tiles arrive, every intermediate picture matches a CPU ray cast of the tiles on screen. With every tile finer than level 2 failing, the view settles on level 2 and stays whole.
-- Frames of mixed levels match the ray cast in depth and the shading model in color, and missing ground is sky.
+- Frames of mixed levels match the ray cast in depth and the shading model in color, and with the ground left open, missing ground is sky.
 - A tile's counted cost is its 16-bit heights twice over and its normal texture, and the count equals the tiles the renderer has made and not freed.
 - A tile the view uses and does not draw loses its heightmap texture after the set number of frames, and its normals after the longer one, and the bytes counted are exactly what is left. When the camera pulls away, the coarse tiles that lost them are on screen in the same frame, and the picture and the depth are those of a stream that has drawn nothing else, byte for byte. Normals are worked out again once for each tile that had lost them, and not at all for a tile that had lost only its heightmap texture.
 - A view given a budget with room for the textures of its drawn tiles and the heights of the rest fits it exactly, with no tile dropped and the same picture.
@@ -361,7 +375,8 @@ The camera orbits a target point, and panning slides that point over the ground 
 - No pixel of sky has ground above and below it. The same views do show such slivers when the skirts are turned off, which the test also checks, so the check is known to see them.
 - Every picture is checked against a second copy of the morphing rule, written for the test on the CPU (`test/morph.mjs`): depth against a ray cast of the morphed tiles, and color against the shading model with the normal the rule calls for, rounded to bytes and blended as the texture is, which half the compared pixels match exactly and 95% to within one step.
 - Far ground is drawn in the morphed shape: the depth buffer is at least three times closer to a ray cast of the morphed tiles than to one of the tiles as decoded.
-- Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the skirt at the edge of the built area against the sky. Drawn without morphing, the same pairs differ by fifteen times the threshold or more, so the check is known to see a pop.
+- Across four level changes, at 8 m, 4 m and 2 m, the frame before and the frame after differ by less than the written threshold. One of them has the edge of the built area against the sky. Drawn without morphing, the same pairs differ by twenty-five times the threshold or more, so the check is known to see a pop. At each change at most 20 pixels turn from sky to ground or back. With the ground left open, 142 do in the view at the edge of the area, and it fails the threshold.
+- Seen from low down outside the built area, from two sides, the lowest thing drawn in every column of the picture is at the floor. With the ground left open, in no column is it. The pixels that differ between the two pictures are all the one wall color, and no wall goes below the floor.
 - After each of those changes, the pixels on the new tiles' edges differ from the frame before by less than a step on average. With edge normals left one-sided they differ by three steps or more, so the check is known to see the line.
 - A tile drawn alone and the four finer tiles under it drawn alone, from where selection may draw either, differ by less than the same threshold: 0.004% to 0.04% of the pixels at 2 m against 1 m and 4 m against 2 m. Drawn from their own samples they differ by 1% to 5%. Along the middle of the coarse tile, where the four fine tiles meet, there is no line, and there is one with edge normals left one-sided.
 - Made-up rough ground cut into four small tiles: a tile's normals, mended with the tiles beside it, are those of the ground worked out as one piece, at every sample of every level. On its own it differs along the shared edges and nowhere else. With only the tile above it to go by, every level but its own is mended, and its own level when the neighbors come. A corner keeps what one edge gave it when the other is mended after the first neighbor has gone, and an edge with a hole is written around the hole.

@@ -24,6 +24,13 @@ const MAX_FETCHES = 6;
  * skipped samples differ from a straight line, which is well under this.
  */
 export const SKIRT_CELLS = 4;
+
+/**
+ * How far below the pyramid's lowest ground the floor is, as a share of
+ * the height between its lowest and its highest. Where the ground ends, a
+ * wall closes it down to the floor.
+ */
+export const FLOOR_BELOW = 0.1;
 /**
  * A tile the view uses but does not draw is a coarser one above the tiles
  * on screen. After this many frames off screen its heightmap texture is
@@ -121,6 +128,8 @@ export interface StreamOptions {
   load?: TileLoader;
   /** Skirt depth in cells, in place of SKIRT_CELLS. */
   skirtCells?: number;
+  /** False leaves the ground open where it ends, with no wall down to the floor. */
+  walls?: boolean;
   /** The most the loaded tiles may take, in bytes. See budget.ts. */
   budget?: number;
   /** Frames off screen before a tile in use loses its heightmap texture, in place of IDLE_FRAMES. */
@@ -192,6 +201,7 @@ export function createStreamedTerrain(
   {
     load = loadTileInWorker,
     skirtCells = SKIRT_CELLS,
+    walls = true,
     budget = LAPTOP_TILE_BUDGET,
     idleFrames = IDLE_FRAMES,
     longIdleFrames = LONG_IDLE_FRAMES,
@@ -204,6 +214,7 @@ export function createStreamedTerrain(
 ): StreamedTerrain {
   const { manifest } = pyramid;
   const colorRange = [manifest.minHeight, manifest.maxHeight] as const;
+  const floor = manifest.minHeight - FLOOR_BELOW * (manifest.maxHeight - manifest.minHeight);
   const ready = new Map<string, Held>();
   let dropped = 0;
   let remade = 0;
@@ -390,7 +401,19 @@ export function createStreamedTerrain(
         // A tile given up is not kept, even if it arrived all the same.
         if (controller.signal.aborted) return;
         const skirt = skirtCells * heightmap.spacing;
-        const tile = renderer.createTile(heightmap, { colorRange, skirt });
+        const { level, column, row } = id;
+        // North, east, south, west: whether the pyramid has no tile there.
+        const open = [
+          { level, column, row: row - 1 },
+          { level, column: column + 1, row },
+          { level, column, row: row + 1 },
+          { level, column: column - 1, row },
+        ].map((beside) => !pyramid.has(beside));
+        const tile = renderer.createTile(heightmap, {
+          colorRange,
+          skirt,
+          walls: walls ? { floor, open } : undefined,
+        });
         // The latest view asked for it, so it counts as used by that view.
         // Its textures are made in the next frame that asks about it.
         arrived++;

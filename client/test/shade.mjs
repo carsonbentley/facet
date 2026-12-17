@@ -9,12 +9,17 @@ const HIGH_COLOR = [0.94, 0.96, 0.98];
 const SUN_LIGHT = 0.8;
 const SKY_LIGHT = 0.2;
 export const CONTOUR_INTERVAL = 50;
+/** A wall that closes the ground's edge, in linear light. WALL_COLOR in terrain.wgsl. */
+const WALL_LINEAR = [0.11, 0.14, 0.17];
 
 /** Linear light (0 to 1) to an 8-bit sRGB value. */
 function toSrgb8(linear) {
   const encoded = linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055;
   return Math.round(Math.min(1, Math.max(0, encoded)) * 255);
 }
+
+/** The 8-bit color of a wall that closes the ground's edge: the same all over. */
+export const WALL_COLOR = WALL_LINEAR.map(toSrgb8);
 
 /**
  * The 8-bit color of ground at `height` whose surface rises by `gradient`
