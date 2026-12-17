@@ -101,6 +101,10 @@ NEAR = 200  # meters: bare ground this close to the snow is the control
 ABOVE = 0.25
 ABOVE_AT_MOST = 0.10
 WORTH = 0.25
+# The satellite's snow line is drawn on 20 m squares and the snow does not stop
+# at it. A replacement grows this many squares past the line, into squares
+# where the 2020 survey still stands more than ABOVE over the older one.
+GROW = 3
 SNOW_FLOOR = 2000  # as in flight_dates.py
 PERCENTILES = (5, 25, 50, 75, 95)
 
@@ -219,6 +223,7 @@ class Survey:
         self.snow_northing: list[np.ndarray] = []
         self.control_northing: list[np.ndarray] = []
         self.covered = None  # 20 m mask of the box: snow squares this survey has data for
+        self.above = None  # 20 m grid of the box: median of 2020 minus this survey per square
         self.newest = max(flown) if flown else ""
 
     def add(self, entry, old, new, box, masks, west, north):
@@ -233,6 +238,7 @@ class Survey:
             return
         control = both & grid(masks["control"])
         difference = new - old
+        self.squares(difference, both, box, west, north)
         self.control.append(difference[control])
         self.control_northing.append(north - (np.nonzero(control)[0] + 0.5) * self.spacing)
         self.snow.append(difference[snow])
@@ -253,6 +259,36 @@ class Survey:
         self.files.append(
             {**entry, "snowSquareKm": round(float(snow.sum()) * self.spacing**2 / 1e6, 3)}
         )
+
+    def squares(self, difference, both, box, west, north):
+        """Median difference of each 20 m square more than half of whose samples have one."""
+        if self.above is None:
+            self.above = np.full(
+                (
+                    (box["north"] - box["south"]) // FINE,
+                    (box["east"] - box["west"]) // FINE,
+                ),
+                np.nan,
+                dtype=np.float32,
+            )
+        y, x = np.nonzero(both)
+        row = (((box["north"] - north) + (y + 0.5) * self.spacing) // FINE).astype(np.int64)
+        column = (((west - box["west"]) + (x + 0.5) * self.spacing) // FINE).astype(np.int64)
+        inside = (
+            (row >= 0)
+            & (row < self.above.shape[0])
+            & (column >= 0)
+            & (column < self.above.shape[1])
+        )
+        key = row[inside] * self.above.shape[1] + column[inside]
+        values = difference[both][inside]
+        order = np.lexsort((values, key))
+        key, values = key[order], values[order]
+        first = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+        count = np.diff(np.r_[first, len(key)])
+        enough = count > (FINE / self.spacing) ** 2 / 2
+        middle = (values[first + (count - 1) // 2] + values[first + count // 2]) / 2
+        self.above.flat[key[first][enough]] = middle[enough]
 
     def report(self, box: dict, masks: dict) -> dict | None:
         if not self.files:
@@ -446,9 +482,7 @@ def main() -> None:
         )
         with ThreadPoolExecutor(6) as pool:
             for tile, old, new, west, north in pool.map(state, tiles):
-                survey.add(
-                    {"tile": tile["tile"], "url": tile["url"]}, old, new, box, masks, west, north
-                )
+                survey.add(tile, old, new, box, masks, west, north)
         surveys[product["survey"]] = survey
 
     reports = [r for r in (s.report(box, masks) for s in surveys.values()) if r]
@@ -477,12 +511,22 @@ def main() -> None:
             south, north = next((s, n) for name, s, n in STRETCHES if name == stretch["name"])
             rows = slice((box["north"] - north) // FINE, (box["north"] - south) // FINE)
             marks[rows][covered[rows]] = number
+            # Past the satellite's snow line: squares the 2020 survey flew in
+            # the same days and where it still stands over the older survey.
+            above = surveys[report["survey"]].above[rows] - stretch["offset"]
+            may = (above > ABOVE) & masks["ours"][rows] & masks["early"][rows]
+            grown = 0
+            for _ in range(GROW):
+                more = spread(marks[rows] == number, 1) & may & (marks[rows] == 0)
+                marks[rows][more] = number
+                grown += int(more.sum())
             stretches.append(
                 {
                     "name": stretch["name"],
                     "south": south,
                     "north": north,
                     "offset": stretch["offset"],
+                    "grownSquareKm": round(grown * square_km, 2),
                 }
             )
         replacements.append(
@@ -490,6 +534,7 @@ def main() -> None:
                 "number": number,
                 "survey": report["survey"],
                 "spacingMeters": report["spacingMeters"],
+                "flown": report["flown"],
                 "stretches": stretches,
                 "files": report["files"],
             }
@@ -525,6 +570,7 @@ def main() -> None:
             "olderStandsAboveBy": ABOVE,
             "onAtMost": ABOVE_AT_MOST,
             "medianDepthAtLeast": WORTH,
+            "growsPastTheSnowLineBySquares": GROW,
         },
         "marks": {
             "file": "snow-2020.png",

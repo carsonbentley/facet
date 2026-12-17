@@ -38,7 +38,8 @@
   "rule": {
     "olderStandsAboveBy": 0.25,
     "onAtMost": 0.1,
-    "medianDepthAtLeast": 0.25
+    "medianDepthAtLeast": 0.25,
+    "growsPastTheSnowLineBySquares": 3
   },
   "marks": {
     "file": "snow-2020.png",
@@ -47,402 +48,694 @@
     "north": 4588000,
     "values": "0 no snow, 1 snow that stays in the terrain, 2 and up the number of the replacement",
     "staysSquareKm": 4.42,
-    "replacedSquareKm": 3.7
+    "replacedSquareKm": 4.03
   },
   "replacements": [
     {
       "number": 2,
       "survey": "Utah 2006, Wasatch Front 2 m",
       "spacingMeters": 2,
+      "flown": [
+        "2006-10-14",
+        "2007-05-15"
+      ],
       "stretches": [
         {
           "name": "Mount Ogden, from Weber Canyon to Ogden Canyon",
           "south": 4553000,
           "north": 4566000,
-          "offset": -0.2
+          "offset": -0.2,
+          "grownSquareKm": 0.13
         },
         {
           "name": "Bountiful Peak to Thurston Peak and on to Weber Canyon",
           "south": 4530000,
           "north": 4553000,
-          "offset": -0.16
+          "offset": -0.16,
+          "grownSquareKm": 0.06
         }
       ],
       "files": [
         {
           "tile": "12TVK360860",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK360860.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4486000,
+          "north": 4488000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVK360880",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK360880.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4488000,
+          "north": 4490000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVK380880",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK380880.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4488000,
+          "north": 4490000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVK380920",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK380920.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4492000,
+          "north": 4494000,
           "snowSquareKm": 0.01
         },
         {
           "tile": "12TVK380940",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK380940.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4494000,
+          "north": 4496000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVK400920",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK400920.zip",
+          "west": 440000,
+          "east": 442000,
+          "south": 4492000,
+          "north": 4494000,
           "snowSquareKm": 0.011
         },
         {
           "tile": "12TVK420920",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK420920.zip",
+          "west": 442000,
+          "east": 444000,
+          "south": 4492000,
+          "north": 4494000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVK420940",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK420940.zip",
+          "west": 442000,
+          "east": 444000,
+          "south": 4494000,
+          "north": 4496000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL240600",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL240600.zip",
+          "west": 424000,
+          "east": 426000,
+          "south": 4560000,
+          "north": 4562000,
           "snowSquareKm": 0.045
         },
         {
           "tile": "12TVL240620",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL240620.zip",
+          "west": 424000,
+          "east": 426000,
+          "south": 4562000,
+          "north": 4564000,
           "snowSquareKm": 0.023
         },
         {
           "tile": "12TVL260460",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260460.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4546000,
+          "north": 4548000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL260480",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260480.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4548000,
+          "north": 4550000,
           "snowSquareKm": 0.112
         },
         {
           "tile": "12TVL260500",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260500.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4550000,
+          "north": 4552000,
           "snowSquareKm": 0.014
         },
         {
           "tile": "12TVL260520",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260520.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4552000,
+          "north": 4554000,
           "snowSquareKm": 0.009
         },
         {
           "tile": "12TVL260560",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260560.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4556000,
+          "north": 4558000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "12TVL260580",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260580.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4558000,
+          "north": 4560000,
           "snowSquareKm": 0.264
         },
         {
           "tile": "12TVL260600",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260600.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4560000,
+          "north": 4562000,
           "snowSquareKm": 0.494
         },
         {
           "tile": "12TVL260620",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260620.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4562000,
+          "north": 4564000,
           "snowSquareKm": 0.013
         },
         {
           "tile": "12TVL280360",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280360.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4536000,
+          "north": 4538000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "12TVL280400",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280400.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4540000,
+          "north": 4542000,
           "snowSquareKm": 0.016
         },
         {
           "tile": "12TVL280420",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280420.zip",
+          "west": 428000,
+          "east": 429937,
+          "south": 4542000,
+          "north": 4544000,
           "snowSquareKm": 0.025
         },
         {
           "tile": "12TVL280440",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280440.zip",
+          "west": 428000,
+          "east": 429523,
+          "south": 4544000,
+          "north": 4546000,
           "snowSquareKm": 0.032
         },
         {
           "tile": "12TVL280460",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280460.zip",
+          "west": 428000,
+          "east": 428737,
+          "south": 4546000,
+          "north": 4548000,
           "snowSquareKm": 0.039
         },
         {
           "tile": "12TVL280480",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280480.zip",
+          "west": 428000,
+          "east": 428539,
+          "south": 4548000,
+          "north": 4550000,
           "snowSquareKm": 0.048
         },
         {
           "tile": "12TVL280500",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280500.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4550000,
+          "north": 4552000,
           "snowSquareKm": 0.052
         },
         {
           "tile": "12TVL280520",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280520.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4552000,
+          "north": 4554000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL280580",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280580.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4558000,
+          "north": 4560000,
           "snowSquareKm": 0.009
         },
         {
           "tile": "12TVL300320",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300320.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4532000,
+          "north": 4534000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL300340",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300340.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4534000,
+          "north": 4536000,
           "snowSquareKm": 0.256
         },
         {
           "tile": "12TVL300360",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300360.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4536000,
+          "north": 4538000,
           "snowSquareKm": 0.026
         },
         {
           "tile": "12TVL300380",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300380.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4538000,
+          "north": 4540000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL300400",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300400.zip",
+          "west": 430000,
+          "east": 431003,
+          "south": 4540000,
+          "north": 4541424,
           "snowSquareKm": 0.022
         },
         {
           "tile": "12TVL320200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320200.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL320240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320240.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4524000,
+          "north": 4526000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "12TVL320280",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320280.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4528000,
+          "north": 4530000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL320300",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320300.zip",
+          "west": 432000,
+          "east": 433407,
+          "south": 4530000,
+          "north": 4532000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL320340",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320340.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4534285,
+          "north": 4536000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL340200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340200.zip",
+          "west": 434000,
+          "east": 436000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL340220",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340220.zip",
+          "west": 434000,
+          "east": 436000,
+          "south": 4522000,
+          "north": 4524000,
           "snowSquareKm": 0.078
         },
         {
           "tile": "12TVL340240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340240.zip",
+          "west": 434000,
+          "east": 436000,
+          "south": 4524000,
+          "north": 4526000,
           "snowSquareKm": 0.128
         },
         {
           "tile": "12TVL340260",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340260.zip",
+          "west": 434000,
+          "east": 435841,
+          "south": 4526000,
+          "north": 4528000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVL340280",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340280.zip",
+          "west": 434000,
+          "east": 434633,
+          "south": 4528000,
+          "north": 4529402,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL360200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL360200.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL360220",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL360220.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4522000,
+          "north": 4524000,
           "snowSquareKm": 0.316
         },
         {
           "tile": "12TVL360240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL360240.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4524000,
+          "north": 4524919,
           "snowSquareKm": 0.061
         },
         {
           "tile": "12TVL380020",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380020.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4502000,
+          "north": 4504000,
           "snowSquareKm": 0.041
         },
         {
           "tile": "12TVL380200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380200.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.024
         },
         {
           "tile": "12TVL380220",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380220.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4522000,
+          "north": 4524000,
           "snowSquareKm": 0.08
         },
         {
           "tile": "12TVL380240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380240.zip",
+          "west": 438000,
+          "east": 439320,
+          "south": 4524000,
+          "north": 4524576,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL400020",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL400020.zip",
+          "west": 440000,
+          "east": 442000,
+          "south": 4502000,
+          "north": 4504000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL400200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL400200.zip",
+          "west": 440000,
+          "east": 442000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL420020",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL420020.zip",
+          "west": 442000,
+          "east": 444000,
+          "south": 4502000,
+          "north": 4504000,
           "snowSquareKm": 0.067
         },
         {
           "tile": "12TVL440040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL440040.zip",
+          "west": 444000,
+          "east": 446000,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVL440060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL440060.zip",
+          "west": 444000,
+          "east": 446000,
+          "south": 4506000,
+          "north": 4508000,
           "snowSquareKm": 0.008
         },
         {
           "tile": "12TVL460040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL460040.zip",
+          "west": 446000,
+          "east": 448000,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVL460060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL460060.zip",
+          "west": 446000,
+          "east": 448000,
+          "south": 4506000,
+          "north": 4508000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL480040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL480040.zip",
+          "west": 448000,
+          "east": 450000,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.009
         },
         {
           "tile": "12TVL480060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL480060.zip",
+          "west": 448000,
+          "east": 450000,
+          "south": 4506000,
+          "north": 4508000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL480100",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL480100.zip",
+          "west": 448000,
+          "east": 448830,
+          "south": 4510000,
+          "north": 4512000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL500040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL500040.zip",
+          "west": 450000,
+          "east": 450906,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.003
         },
         {
           "tile": "12TVL500060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL500060.zip",
+          "west": 450000,
+          "east": 450838,
+          "south": 4506000,
+          "north": 4507246,
           "snowSquareKm": 0.0
         }
       ],
-      "squareKm": 1.51
+      "squareKm": 1.7
     },
     {
       "number": 3,
       "survey": "Utah 2011, Ogden Valley",
       "spacingMeters": 1,
+      "flown": [
+        "2011-09-23",
+        "2011-09-23"
+      ],
       "stretches": [
         {
           "name": "Willard Peak and Ben Lomond, north of North Ogden Pass",
           "south": 4573000,
           "north": 4588000,
-          "offset": -0.25
+          "offset": -0.25,
+          "grownSquareKm": 0.14
         }
       ],
       "files": [
         {
           "tile": "OgdenValley_000002",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000002.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4586000,
+          "north": 4588000,
           "snowSquareKm": 0.027
         },
         {
           "tile": "OgdenValley_000008",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000008.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4584000,
+          "north": 4586000,
           "snowSquareKm": 0.155
         },
         {
           "tile": "OgdenValley_000015",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000015.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4582000,
+          "north": 4584000,
           "snowSquareKm": 1.45
         },
         {
           "tile": "OgdenValley_000016",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000016.zip",
+          "west": 420000,
+          "east": 422000,
+          "south": 4582000,
+          "north": 4584000,
           "snowSquareKm": 0.005
         },
         {
           "tile": "OgdenValley_000021",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000021.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4582000,
+          "north": 4584000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "OgdenValley_000024",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000024.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4580000,
+          "north": 4582000,
           "snowSquareKm": 0.537
         },
         {
           "tile": "OgdenValley_000025",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000025.zip",
+          "west": 420000,
+          "east": 422000,
+          "south": 4580000,
+          "north": 4582000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "OgdenValley_000054",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000054.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4570000,
+          "north": 4572000,
           "snowSquareKm": 0.0
         }
       ],
-      "squareKm": 2.03
+      "squareKm": 2.16
     },
     {
       "number": 4,
       "survey": "UT_Northern_QL1_2018",
       "spacingMeters": 1,
+      "flown": [
+        "2018-04-25",
+        "2018-08-03"
+      ],
       "stretches": [
         {
           "name": "Willard Peak and Ben Lomond, north of North Ogden Pass",
           "south": 4573000,
           "north": 4588000,
-          "offset": 0.01
+          "offset": 0.01,
+          "grownSquareKm": 0.0
         }
       ],
       "files": [
@@ -493,12 +786,17 @@
       "number": 5,
       "survey": "UT_Central_QL1_B1_2018",
       "spacingMeters": 1,
+      "flown": [
+        "2018-08-10",
+        "2018-08-25"
+      ],
       "stretches": [
         {
           "name": "Mill Creek, the Cottonwoods and south",
           "south": 4465000,
           "north": 4515000,
-          "offset": -0.03
+          "offset": -0.03,
+          "grownSquareKm": 0.0
         }
       ],
       "files": [
@@ -673,306 +971,550 @@
         {
           "tile": "12TVK360860",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK360860.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4486000,
+          "north": 4488000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVK360880",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK360880.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4488000,
+          "north": 4490000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVK380880",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK380880.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4488000,
+          "north": 4490000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVK380920",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK380920.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4492000,
+          "north": 4494000,
           "snowSquareKm": 0.01
         },
         {
           "tile": "12TVK380940",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK380940.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4494000,
+          "north": 4496000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVK400920",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK400920.zip",
+          "west": 440000,
+          "east": 442000,
+          "south": 4492000,
+          "north": 4494000,
           "snowSquareKm": 0.011
         },
         {
           "tile": "12TVK420920",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK420920.zip",
+          "west": 442000,
+          "east": 444000,
+          "south": 4492000,
+          "north": 4494000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVK420940",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVK420940.zip",
+          "west": 442000,
+          "east": 444000,
+          "south": 4494000,
+          "north": 4496000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL240600",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL240600.zip",
+          "west": 424000,
+          "east": 426000,
+          "south": 4560000,
+          "north": 4562000,
           "snowSquareKm": 0.045
         },
         {
           "tile": "12TVL240620",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL240620.zip",
+          "west": 424000,
+          "east": 426000,
+          "south": 4562000,
+          "north": 4564000,
           "snowSquareKm": 0.023
         },
         {
           "tile": "12TVL260460",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260460.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4546000,
+          "north": 4548000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL260480",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260480.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4548000,
+          "north": 4550000,
           "snowSquareKm": 0.112
         },
         {
           "tile": "12TVL260500",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260500.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4550000,
+          "north": 4552000,
           "snowSquareKm": 0.014
         },
         {
           "tile": "12TVL260520",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260520.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4552000,
+          "north": 4554000,
           "snowSquareKm": 0.009
         },
         {
           "tile": "12TVL260560",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260560.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4556000,
+          "north": 4558000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "12TVL260580",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260580.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4558000,
+          "north": 4560000,
           "snowSquareKm": 0.264
         },
         {
           "tile": "12TVL260600",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260600.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4560000,
+          "north": 4562000,
           "snowSquareKm": 0.494
         },
         {
           "tile": "12TVL260620",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL260620.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4562000,
+          "north": 4564000,
           "snowSquareKm": 0.013
         },
         {
           "tile": "12TVL280360",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280360.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4536000,
+          "north": 4538000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "12TVL280400",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280400.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4540000,
+          "north": 4542000,
           "snowSquareKm": 0.016
         },
         {
           "tile": "12TVL280420",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280420.zip",
+          "west": 428000,
+          "east": 429937,
+          "south": 4542000,
+          "north": 4544000,
           "snowSquareKm": 0.025
         },
         {
           "tile": "12TVL280440",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280440.zip",
+          "west": 428000,
+          "east": 429523,
+          "south": 4544000,
+          "north": 4546000,
           "snowSquareKm": 0.032
         },
         {
           "tile": "12TVL280460",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280460.zip",
+          "west": 428000,
+          "east": 428737,
+          "south": 4546000,
+          "north": 4548000,
           "snowSquareKm": 0.039
         },
         {
           "tile": "12TVL280480",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280480.zip",
+          "west": 428000,
+          "east": 428539,
+          "south": 4548000,
+          "north": 4550000,
           "snowSquareKm": 0.048
         },
         {
           "tile": "12TVL280500",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280500.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4550000,
+          "north": 4552000,
           "snowSquareKm": 0.052
         },
         {
           "tile": "12TVL280520",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280520.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4552000,
+          "north": 4554000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL280580",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL280580.zip",
+          "west": 428000,
+          "east": 430000,
+          "south": 4558000,
+          "north": 4560000,
           "snowSquareKm": 0.009
         },
         {
           "tile": "12TVL300320",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300320.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4532000,
+          "north": 4534000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL300340",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300340.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4534000,
+          "north": 4536000,
           "snowSquareKm": 0.256
         },
         {
           "tile": "12TVL300360",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300360.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4536000,
+          "north": 4538000,
           "snowSquareKm": 0.026
         },
         {
           "tile": "12TVL300380",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300380.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4538000,
+          "north": 4540000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL300400",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL300400.zip",
+          "west": 430000,
+          "east": 431003,
+          "south": 4540000,
+          "north": 4541424,
           "snowSquareKm": 0.022
         },
         {
           "tile": "12TVL320200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320200.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL320240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320240.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4524000,
+          "north": 4526000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "12TVL320280",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320280.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4528000,
+          "north": 4530000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL320300",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320300.zip",
+          "west": 432000,
+          "east": 433407,
+          "south": 4530000,
+          "north": 4532000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL320340",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL320340.zip",
+          "west": 432000,
+          "east": 434000,
+          "south": 4534285,
+          "north": 4536000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL340200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340200.zip",
+          "west": 434000,
+          "east": 436000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL340220",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340220.zip",
+          "west": 434000,
+          "east": 436000,
+          "south": 4522000,
+          "north": 4524000,
           "snowSquareKm": 0.078
         },
         {
           "tile": "12TVL340240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340240.zip",
+          "west": 434000,
+          "east": 436000,
+          "south": 4524000,
+          "north": 4526000,
           "snowSquareKm": 0.128
         },
         {
           "tile": "12TVL340260",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340260.zip",
+          "west": 434000,
+          "east": 435841,
+          "south": 4526000,
+          "north": 4528000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVL340280",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL340280.zip",
+          "west": 434000,
+          "east": 434633,
+          "south": 4528000,
+          "north": 4529402,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL360200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL360200.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL360220",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL360220.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4522000,
+          "north": 4524000,
           "snowSquareKm": 0.316
         },
         {
           "tile": "12TVL360240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL360240.zip",
+          "west": 436000,
+          "east": 438000,
+          "south": 4524000,
+          "north": 4524919,
           "snowSquareKm": 0.061
         },
         {
           "tile": "12TVL380020",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380020.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4502000,
+          "north": 4504000,
           "snowSquareKm": 0.041
         },
         {
           "tile": "12TVL380200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380200.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.024
         },
         {
           "tile": "12TVL380220",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380220.zip",
+          "west": 438000,
+          "east": 440000,
+          "south": 4522000,
+          "north": 4524000,
           "snowSquareKm": 0.08
         },
         {
           "tile": "12TVL380240",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL380240.zip",
+          "west": 438000,
+          "east": 439320,
+          "south": 4524000,
+          "north": 4524576,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL400020",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL400020.zip",
+          "west": 440000,
+          "east": 442000,
+          "south": 4502000,
+          "north": 4504000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL400200",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL400200.zip",
+          "west": 440000,
+          "east": 442000,
+          "south": 4520000,
+          "north": 4522000,
           "snowSquareKm": 0.0
         },
         {
           "tile": "12TVL420020",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL420020.zip",
+          "west": 442000,
+          "east": 444000,
+          "south": 4502000,
+          "north": 4504000,
           "snowSquareKm": 0.067
         },
         {
           "tile": "12TVL440040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL440040.zip",
+          "west": 444000,
+          "east": 446000,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVL440060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL440060.zip",
+          "west": 444000,
+          "east": 446000,
+          "south": 4506000,
+          "north": 4508000,
           "snowSquareKm": 0.008
         },
         {
           "tile": "12TVL460040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL460040.zip",
+          "west": 446000,
+          "east": 448000,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.006
         },
         {
           "tile": "12TVL460060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL460060.zip",
+          "west": 446000,
+          "east": 448000,
+          "south": 4506000,
+          "north": 4508000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "12TVL480040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL480040.zip",
+          "west": 448000,
+          "east": 450000,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.009
         },
         {
           "tile": "12TVL480060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL480060.zip",
+          "west": 448000,
+          "east": 450000,
+          "south": 4506000,
+          "north": 4508000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL480100",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL480100.zip",
+          "west": 448000,
+          "east": 448830,
+          "south": 4510000,
+          "north": 4512000,
           "snowSquareKm": 0.001
         },
         {
           "tile": "12TVL500040",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL500040.zip",
+          "west": 450000,
+          "east": 450906,
+          "south": 4504000,
+          "north": 4506000,
           "snowSquareKm": 0.003
         },
         {
           "tile": "12TVL500060",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/wasatch-front-2006/WasatchFront-2m-2006/12TVL500060.zip",
+          "west": 450000,
+          "east": 450838,
+          "south": 4506000,
+          "north": 4507246,
           "snowSquareKm": 0.0
         }
       ]
@@ -1065,41 +1607,73 @@
         {
           "tile": "OgdenValley_000002",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000002.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4586000,
+          "north": 4588000,
           "snowSquareKm": 0.027
         },
         {
           "tile": "OgdenValley_000008",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000008.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4584000,
+          "north": 4586000,
           "snowSquareKm": 0.155
         },
         {
           "tile": "OgdenValley_000015",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000015.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4582000,
+          "north": 4584000,
           "snowSquareKm": 1.45
         },
         {
           "tile": "OgdenValley_000016",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000016.zip",
+          "west": 420000,
+          "east": 422000,
+          "south": 4582000,
+          "north": 4584000,
           "snowSquareKm": 0.005
         },
         {
           "tile": "OgdenValley_000021",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000021.zip",
+          "west": 430000,
+          "east": 432000,
+          "south": 4582000,
+          "north": 4584000,
           "snowSquareKm": 0.002
         },
         {
           "tile": "OgdenValley_000024",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000024.zip",
+          "west": 418000,
+          "east": 420000,
+          "south": 4580000,
+          "north": 4582000,
           "snowSquareKm": 0.537
         },
         {
           "tile": "OgdenValley_000025",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000025.zip",
+          "west": 420000,
+          "east": 422000,
+          "south": 4580000,
+          "north": 4582000,
           "snowSquareKm": 0.004
         },
         {
           "tile": "OgdenValley_000054",
           "url": "https://storage.googleapis.com/state-of-utah-sgid-downloads/lidar/ugs-2011/OgdenValley-2011/OgdenValley_000054.zip",
+          "west": 426000,
+          "east": 428000,
+          "south": 4570000,
+          "north": 4572000,
           "snowSquareKm": 0.0
         }
       ]
