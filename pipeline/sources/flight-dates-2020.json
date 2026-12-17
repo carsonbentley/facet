@@ -19,24 +19,26 @@
     ]
   },
   "flownOverSnow": {
+    "nearestSceneSquareKm": 8.12,
+    "nearestSceneAbove2750": 1.88,
     "atMostSquareKm": 9.27,
     "atLeastSquareKm": 3.05,
     "atMostAbove2750": 2.42,
-    "alsoFlownBareInJuly": 0.13,
+    "alsoFlownInJuly": 0.13,
     "heights": [
-      2526,
-      2687,
-      2992
+      2524,
+      2685,
+      2833
     ],
     "facing": {
-      "N": 0.28,
-      "NE": 0.37,
+      "N": 0.27,
+      "NE": 0.38,
       "E": 0.19,
       "SE": 0.03,
       "S": 0.01,
-      "SW": 0.01,
+      "SW": 0.0,
       "W": 0.02,
-      "NW": 0.1
+      "NW": 0.09
     }
   },
   "days": [
@@ -286,6 +288,7 @@
         "June 12 to 14": 2.54,
         "July 19 to 23": 0.01
       },
+      "snowNearestScene": 0.0,
       "snowAtMost": 0.0,
       "snowAtLeast": 0.0
     },
@@ -298,6 +301,7 @@
         "June 12 to 14": 176.74,
         "July 19 to 23": 2.37
       },
+      "snowNearestScene": 0.0,
       "snowAtMost": 0.0,
       "snowAtLeast": 0.0
     },
@@ -310,6 +314,7 @@
         "June 12 to 14": 312.15,
         "July 19 to 23": 9.16
       },
+      "snowNearestScene": 0.0,
       "snowAtMost": 0.0,
       "snowAtLeast": 0.0
     },
@@ -322,6 +327,7 @@
         "June 12 to 14": 316.0,
         "July 19 to 23": 20.03
       },
+      "snowNearestScene": 0.02,
       "snowAtMost": 0.02,
       "snowAtLeast": 0.02
     },
@@ -334,6 +340,7 @@
         "June 12 to 14": 153.65,
         "July 19 to 23": 36.3
       },
+      "snowNearestScene": 0.26,
       "snowAtMost": 0.28,
       "snowAtLeast": 0.09
     },
@@ -346,6 +353,7 @@
         "June 12 to 14": 29.63,
         "July 19 to 23": 53.54
       },
+      "snowNearestScene": 5.97,
       "snowAtMost": 6.55,
       "snowAtLeast": 2.1
     },
@@ -358,6 +366,7 @@
         "June 12 to 14": 1.87,
         "July 19 to 23": 42.5
       },
+      "snowNearestScene": 1.85,
       "snowAtMost": 1.97,
       "snowAtLeast": 0.8
     },
@@ -370,6 +379,7 @@
         "June 12 to 14": 0.0,
         "July 19 to 23": 13.11
       },
+      "snowNearestScene": 0.02,
       "snowAtMost": 0.41,
       "snowAtLeast": 0.02
     },
@@ -382,8 +392,79 @@
         "June 12 to 14": 0.0,
         "July 19 to 23": 1.55
       },
+      "snowNearestScene": 0.0,
       "snowAtMost": 0.05,
       "snowAtLeast": 0.0
+    }
+  ],
+  "stretches": [
+    {
+      "name": "Willard Peak and Ben Lomond, north of North Ogden Pass",
+      "south": 4573000,
+      "north": 4588000,
+      "snowSquareKm": 2.2,
+      "flown": [
+        "2020-05-29",
+        "2020-06-02"
+      ]
+    },
+    {
+      "name": "Ogden Canyon to North Ogden Pass",
+      "south": 4566000,
+      "north": 4573000,
+      "snowSquareKm": 0.0,
+      "flown": [
+        "2020-05-31",
+        "2020-06-01"
+      ]
+    },
+    {
+      "name": "Mount Ogden, from Weber Canyon to Ogden Canyon",
+      "south": 4553000,
+      "north": 4566000,
+      "snowSquareKm": 0.85,
+      "flown": [
+        "2020-05-31",
+        "2020-06-01",
+        "2020-06-02",
+        "2020-06-13"
+      ]
+    },
+    {
+      "name": "Bountiful Peak to Thurston Peak and on to Weber Canyon",
+      "south": 4530000,
+      "north": 4553000,
+      "snowSquareKm": 3.82,
+      "flown": [
+        "2020-06-01",
+        "2020-06-02",
+        "2020-06-03"
+      ]
+    },
+    {
+      "name": "Sessions Mountains, City Creek to Bountiful Peak",
+      "south": 4515000,
+      "north": 4530000,
+      "snowSquareKm": 1.05,
+      "flown": [
+        "2020-06-02",
+        "2020-06-03",
+        "2020-06-05",
+        "2020-06-14"
+      ]
+    },
+    {
+      "name": "Mill Creek, the Cottonwoods and south",
+      "south": 4465000,
+      "north": 4515000,
+      "snowSquareKm": 0.19,
+      "flown": [
+        "2020-06-03",
+        "2020-06-13",
+        "2020-06-14",
+        "2020-07-19",
+        "2020-07-20"
+      ]
     }
   ],
   "places": [
@@ -401,7 +482,7 @@
       "flown": [
         "2020-05-31"
       ],
-      "snowNearbySquareKm": 0.63
+      "snowNearbySquareKm": 0.25
     },
     {
       "name": "Thurston Peak",

@@ -76,8 +76,9 @@ LOCAL = datetime.timedelta(hours=-6)
 # Satellite scenes that are clear over the box, as Sentinel-2 names them. A
 # flight is compared with the last one on or before its day and the first one
 # on or after. From late May the snow only melts, apart from a storm on June
-# 8 and 9 that had melted off again by the 11th at every station, so the
-# earlier scene is the most snow there can have been and the later the least.
+# 6 to 9 whose snow was gone from every station by the morning of the 12th. So
+# the earlier scene is the most snow there can have been under a flight and
+# the later is the least.
 SCENES = ["20200527", "20200601", "20200611", "20200621", "20200706", "20200721"]
 SNOW_INDEX = 0.4
 SNOW_NEAR_INFRARED = 1100  # reflectance of 0.11, in the files' units
@@ -109,6 +110,16 @@ PLACES = {
     "Reynolds Peak": (40.6627, -111.6457),
     "Kessler Peak": (40.6267, -111.6695),
 }
+
+# The crest of the range in stretches, by northing, to say where the snow was.
+STRETCHES = [
+    ("Willard Peak and Ben Lomond, north of North Ogden Pass", 4_573_000, 4_588_000),
+    ("Ogden Canyon to North Ogden Pass", 4_566_000, 4_573_000),
+    ("Mount Ogden, from Weber Canyon to Ogden Canyon", 4_553_000, 4_566_000),
+    ("Bountiful Peak to Thurston Peak and on to Weber Canyon", 4_530_000, 4_553_000),
+    ("Sessions Mountains, City Creek to Bountiful Peak", 4_515_000, 4_530_000),
+    ("Mill Creek, the Cottonwoods and south", 4_465_000, 4_515_000),
+]
 
 # SNOTEL stations in or beside the box above 2,300 m that were running in 2020.
 STATIONS = ["332", "474", "971", "596", "856", "628", "814", "366", "766", "820", "634"]
@@ -424,10 +435,17 @@ def main() -> None:
     days = []
     most = np.zeros(ours.shape, dtype=bool)  # snow in the scene before the flight
     least = np.zeros(ours.shape, dtype=bool)  # snow in the scene after
+    nearest = np.zeros(ours.shape, dtype=bool)  # snow in whichever of the two is closer in time
     for day, mask in flown.items():
         compact = day.replace("-", "")
         before = max(scene for scene in SCENES if scene <= compact)
         after = min((scene for scene in SCENES if scene >= compact), default=None)
+        closest = min(
+            (scene for scene in (before, after) if scene),
+            key=lambda scene: abs(
+                datetime.date.fromisoformat(scene_label(scene)) - datetime.date.fromisoformat(day)
+            ),
+        )
         entry = {
             "day": day,
             "swaths": swath_count[day],
@@ -443,6 +461,8 @@ def main() -> None:
             snow, hidden = scenes[scene]
             under = mask & snow & countable
             total |= under
+            if scene == closest:
+                nearest |= under
             entry[key] = {
                 "day": scene_label(scene),
                 "snowSquareKm": area(under),
@@ -479,6 +499,7 @@ def main() -> None:
                     name: area(here & (period == number))
                     for number, (name, _, _) in enumerate(PERIODS, 1)
                 },
+                "snowNearestScene": area(here & nearest),
                 "snowAtMost": area(here & most),
                 "snowAtLeast": area(here & least),
             }
@@ -488,7 +509,23 @@ def main() -> None:
     down, across = np.gradient(np.nan_to_num(high, nan=0.0), FINE)
     facing = (np.degrees(np.arctan2(-across, down)) + 22.5) % 360 // 45
     compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-    aspect = {name: round(float((facing[most] == at).mean()), 2) for at, name in enumerate(compass)}
+    aspect = {
+        name: round(float((facing[nearest] == at).mean()), 2) for at, name in enumerate(compass)
+    }
+
+    stretches = []
+    for name, south, north in STRETCHES:
+        rows = slice((box["north"] - north) // FINE, (box["north"] - south) // FINE)
+        days_here = sorted(day for day, mask in flown.items() if (mask[rows] & nearest[rows]).any())
+        stretches.append(
+            {
+                "name": name,
+                "south": south,
+                "north": north,
+                "snowSquareKm": area(nearest[rows]),
+                "flown": days_here,
+            }
+        )
 
     places = []
     for name, (latitude, longitude) in PLACES.items():
@@ -509,7 +546,7 @@ def main() -> None:
                 "name": name,
                 "height": int(mine[top_row, top_column]),
                 "flown": [day for day, mask in flown.items() if mask[near][top_row, top_column]],
-                "snowNearbySquareKm": area(most[near]),
+                "snowNearbySquareKm": area(nearest[near]),
             }
         )
 
@@ -531,25 +568,29 @@ def main() -> None:
             "scenes": [scene_label(scene) for scene in SCENES],
         },
         "flownOverSnow": {
+            "nearestSceneSquareKm": area(nearest),
+            "nearestSceneAbove2750": area(nearest & (high > 2750)),
             "atMostSquareKm": area(most),
             "atLeastSquareKm": area(least),
             "atMostAbove2750": area(most & (high > 2750)),
-            "alsoFlownBareInJuly": area(most & (period < 3) & flown_in(flown, "2020-07")),
-            "heights": [int(v) for v in np.nanpercentile(high[most], [5, 50, 95])],
+            "alsoFlownInJuly": area(nearest & (period < 3) & flown_in(flown, "2020-07")),
+            "heights": [int(v) for v in np.nanpercentile(high[nearest], [5, 50, 95])],
             "facing": aspect,
         },
         "days": days,
         "bands": bands,
+        "stretches": stretches,
         "places": places,
         "stations": station_depths(list(flown)),
     }
     (HERE / "flight-dates-2020.json").write_text(json.dumps(result, indent=2) + "\n")
     print(
-        f"flown over snow: {result['flownOverSnow']['atLeastSquareKm']} to"
-        f" {result['flownOverSnow']['atMostSquareKm']} km2"
+        f"flown over snow: {result['flownOverSnow']['nearestSceneSquareKm']} km2 by the nearest"
+        f" scene, between {result['flownOverSnow']['atLeastSquareKm']} and"
+        f" {result['flownOverSnow']['atMostSquareKm']}"
     )
     if arguments.picture:
-        picture(arguments.picture, height, ours, period, most)
+        picture(arguments.picture, height, ours, period, nearest)
 
 
 def flown_in(flown: dict[str, np.ndarray], month: str) -> np.ndarray:
