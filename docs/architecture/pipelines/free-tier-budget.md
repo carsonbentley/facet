@@ -30,7 +30,7 @@ The Worker also keeps most requests from reaching the bucket at all:
 
 - **Cloudflare's cache answers first.** A tile that the data center has seen is served from its cache and the bucket is not asked. A missing tile is remembered for five minutes.
 - **No query strings.** A random `?x=` on the end is how someone asks for one file a million times past a cache. The page never sends one, so the Worker refuses them.
-- **Only `/terrain/`.** Any other path, the ledger included, is refused without asking the bucket.
+- **Only `/terrain/` and `/resorts/`.** Any other path, the ledger and the weather archive included, is refused without asking the bucket.
 - **Only GET and HEAD.** The Worker has no code that writes or deletes.
 - **Only Facet's pages may read from a browser.** Cross-origin permission is given to `https://carsonbentley.github.io` and `http://localhost:5173`.
 
