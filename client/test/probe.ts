@@ -45,6 +45,7 @@ import {
 } from "../src/terrain/renderer";
 import { LAYERS } from "../src/layers";
 import type { Layer } from "../src/layers/layer";
+import { runsPainter, strokesOf, type RunsFile, type Stroke } from "../src/layers/runs";
 import { attachLayerControls } from "../src/layers/controls";
 import {
   createPyramid,
@@ -166,6 +167,8 @@ interface ProbeLayerSwitch {
   checked: boolean;
   strength: number;
   legendShown: boolean;
+  /** True if the switch cannot be used: the layer has not got what it shows. */
+  disabled: boolean;
   legend: { color: string; label: string }[];
 }
 
@@ -173,9 +176,11 @@ interface ProbeLayerSwitch {
  * Takes the layers panel out of the app's own index.html, attaches the
  * app's switches to it over a renderer of its own, and clicks the switches
  * named in `clicks` one after another the way a person would. Returns what
- * the panel shows before the first click and after each.
+ * the panel shows before the first click and after each. The layers in
+ * `waiting` start as not available. A click named "+id" is not a click:
+ * it tells the panel the layer is available, and "-id" that it is not.
  */
-export async function clickLayerSwitches(clicks: string[]) {
+export async function clickLayerSwitches(clicks: string[], waiting: string[] = []) {
   const html = await (await fetch("/index.html")).text();
   const panel = new DOMParser().parseFromString(html, "text/html").querySelector("#layers");
   if (!(panel instanceof HTMLElement)) throw new Error("index.html has no #layers panel");
@@ -193,7 +198,7 @@ export async function clickLayerSwitches(clicks: string[]) {
 
   const renderer = createTerrainRenderer(await getDevice(), COLOR_FORMAT, LAYERS);
   let changes = 0;
-  attachLayerControls(panel, renderer, () => changes++);
+  const controls = attachLayerControls(panel, renderer, () => changes++, waiting);
   const read = (): ProbeLayerSwitch[] =>
     [...panel.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((box) => {
       const id = box.dataset.layer ?? "";
@@ -205,6 +210,7 @@ export async function clickLayerSwitches(clicks: string[]) {
         checked: box.checked,
         strength: renderer.layerStrength(id),
         legendShown: getComputedStyle(legend).display !== "none",
+        disabled: box.disabled,
         legend: [...legend.querySelectorAll("li")].map((entry) => ({
           color: entry.querySelector<HTMLElement>(".swatch")?.style.background ?? "",
           label: entry.textContent ?? "",
@@ -214,9 +220,13 @@ export async function clickLayerSwitches(clicks: string[]) {
 
   const states = [read()];
   for (const id of clicks) {
-    const box = panel.querySelector<HTMLInputElement>(`input[data-layer="${id}"]`);
-    if (!box) throw new Error(`The layers panel has no switch for ${id}`);
-    box.click();
+    if (id.startsWith("+") || id.startsWith("-")) {
+      controls.setAvailable(id.slice(1), id.startsWith("+"));
+    } else {
+      const box = panel.querySelector<HTMLInputElement>(`input[data-layer="${id}"]`);
+      if (!box) throw new Error(`The layers panel has no switch for ${id}`);
+      box.click();
+    }
     states.push(read());
   }
   const result = { hiddenInPage, panelHidden: panel.hidden, states, changes };
@@ -788,6 +798,26 @@ export interface PyramidShotOptions {
    * their way, and without this the next frame may or may not have them.
    */
   landed?: boolean;
+  /** How strongly each layer is on for this frame, by id. Left out, none is. */
+  layers?: Record<string, number>;
+  /**
+   * Runs and lifts for the runs layer to draw, as the resort pipeline's
+   * file has them. The stream gives each tile its picture of them as the
+   * page does. Give a `session` with it: a stream keeps its lines.
+   */
+  runs?: RunsFile;
+  /**
+   * True holds the lines back until the view's tiles are loaded and then
+   * has the stream paint them again, as the page does when the lines come
+   * after the tiles.
+   */
+  runsLate?: boolean;
+}
+
+/** What paints the runs layer's picture of a tile from `strokes`, as the page does it. */
+function paintRuns(tile: TerrainTile, strokes: readonly Stroke[]): void {
+  const { west, north, size, spacing } = tile.heightmap;
+  tile.paint("runs", runsPainter(strokes, { west, north, reach: (size - 1) * spacing }));
 }
 
 export interface PyramidFrame extends ProbeFrame {
@@ -829,6 +859,8 @@ interface WatchedStream {
   eased: Map<string, number>;
   /** The clock the stream eases by, in milliseconds. It moves only when a frame asks it to. */
   clock: { now: number };
+  /** The runs and lifts the stream's tiles are painted with, once it has them. */
+  lines: { strokes: Stroke[] | undefined };
 }
 
 /**
@@ -899,6 +931,7 @@ function watchedStream(
     const fetched: string[] = [];
     const eased = new Map<string, number>();
     const clock = { now: 0 };
+    const lines: { strokes: Stroke[] | undefined } = { strokes: undefined };
     const made = createStreamedTerrain(
       pyramid,
       watchTiles(renderer, nameIn(pyramid), live, eased),
@@ -916,6 +949,9 @@ function watchedStream(
         now: () => clock.now,
         // Tiles are asked for only where the camera is, whatever the test's clock does.
         tileMs: 0,
+        paint: (tile) => {
+          if (lines.strokes) paintRuns(tile, lines.strokes);
+        },
         bake: options.bakeAhead === false ? false : undefined,
         // The app's own loader: the decode workers.
         load: (from, id, signal) => {
@@ -926,7 +962,7 @@ function watchedStream(
         },
       },
     );
-    watched = { stream: made, live, fetched, eased, clock };
+    watched = { stream: made, live, fetched, eased, clock, lines };
     streams.set(streamKey, watched);
   }
   return watched;
@@ -1003,12 +1039,21 @@ export async function renderPyramid(
   let memory: TileMemory | undefined;
   let watched: WatchedStream | undefined;
 
+  const layered = await getRenderer(await getDevice());
+  const strengths = Object.entries(options.layers ?? {});
+  for (const [id, strength] of strengths) layered.setLayer(id, strength);
   const frame = await capture(shot, async (renderer) => {
     watched = watchedStream(name, pyramid, renderer, options);
-    const { stream } = watched;
+    const { stream, lines } = watched;
     lastStream = stream;
     watched.clock.now += options.waitMs ?? 0;
     if (options.landed) await stream.idle();
+    const view = selectionViewOf(camera, width, height);
+    if (options.runs && !lines.strokes) {
+      if (options.runsLate) await settle(stream, view, options.rounds, options.rest !== false);
+      lines.strokes = strokesOf(options.runs);
+      stream.repaint();
+    }
     const settled = await settle(
       stream,
       selectionViewOf(camera, width, height),
@@ -1029,6 +1074,7 @@ export async function renderPyramid(
     memory = picked.memory;
     return picked.tiles;
   });
+  for (const [id] of strengths) layered.setLayer(id, 0);
   if (!memory || !watched) throw new Error("The frame was not drawn");
   return {
     ...frame,
@@ -1064,8 +1110,10 @@ export async function renderTiles(
   options: Pick<PyramidShotOptions, "sun" | "morph" | "mendEdges"> & {
     /** How strongly each layer is on for this frame, by id. Left out, none is. */
     layers?: Record<string, number>;
+    /** Runs and lifts for the runs layer to draw on these tiles. */
+    runs?: RunsFile;
   } = {},
-): Promise<ProbeFrame> {
+): Promise<ProbeFrame & { pictureBytes: number[] }> {
   const pyramid = await getPyramid(name);
   const { manifest } = pyramid;
   const shot = {
@@ -1076,6 +1124,8 @@ export async function renderTiles(
     morph: options.morph !== false,
   };
   const made: TerrainTile[] = [];
+  const strokes = options.runs ? strokesOf(options.runs) : undefined;
+  let pictureBytes: number[] = [];
   const layered = await getRenderer(await getDevice());
   const strengths = Object.entries(options.layers ?? {});
   for (const [id, strength] of strengths) layered.setLayer(id, strength);
@@ -1083,9 +1133,11 @@ export async function renderTiles(
     for (const key of keys) {
       const [level, column, row] = key.split("/").map(Number) as [number, number, number];
       const heightmap = await loadPyramidTile(pyramid, { level, column, row });
-      made.push(
-        renderer.createTile(heightmap, { colorRange: [manifest.minHeight, manifest.maxHeight] }),
-      );
+      const tile = renderer.createTile(heightmap, {
+        colorRange: [manifest.minHeight, manifest.maxHeight],
+      });
+      if (strokes) paintRuns(tile, strokes);
+      made.push(tile);
     }
     if (options.mendEdges !== false) {
       const side = manifest.tileSamples - 1;
@@ -1110,11 +1162,16 @@ export async function renderTiles(
         tile.mendEdges(beside);
       }
     }
+    // What each tile holds on the GPU beyond a bare tile: its layers' pictures.
+    pictureBytes = made.map((tile) => {
+      tile.upload();
+      return tile.gpuBytes - tileGpuBytes(tile.heightmap.size);
+    });
     return made;
   });
   for (const [id] of strengths) layered.setLayer(id, 0);
   for (const tile of made) tile.destroy();
-  return frame;
+  return { ...frame, pictureBytes };
 }
 
 /**

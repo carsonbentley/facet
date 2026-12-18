@@ -65,9 +65,9 @@ test("the page's layers make a sound shader and each has a legend", async () => 
 test("the page has a switch for every layer, each works alone, and a layer that is on shows its legend", async () => {
   const { layers } = await callProbe(harness.page, "layerInfo");
   const ids = layers.map((layer) => layer.id);
-  assert.deepEqual(ids, ["elevation", "slope", "aspect"]);
+  assert.deepEqual(ids, ["elevation", "slope", "aspect", "runs"]);
   // On one at a time, then off in another order, so every pair is on together once.
-  const clicks = ["slope", "elevation", "aspect", "slope", "aspect", "elevation"];
+  const clicks = ["slope", "elevation", "aspect", "runs", "slope", "aspect", "runs", "elevation"];
   const { hiddenInPage, panelHidden, states, changes } = await callProbe(
     harness.page,
     "clickLayerSwitches",
@@ -118,6 +118,37 @@ test("a mistake in a layer's shader is reported with the layer's name", async ()
     errors.every((error) => error.startsWith('layer "broken": ')),
     `not named: ${errors.join(" | ")}`,
   );
+});
+
+test("a layer that has not got what it shows cannot be switched on, and is switched off when it loses it", async () => {
+  const steps = ["runs", "+runs", "runs", "-runs", "runs", "+runs"];
+  const { states, changes } = await callProbe(harness.page, "clickLayerSwitches", steps, ["runs"]);
+  const runs = states.map((state) => state.find((entry) => entry.id === "runs"));
+  const read = ({ checked, strength, legendShown, disabled }) => ({
+    checked,
+    strength,
+    legendShown,
+    disabled,
+  });
+  const off = { checked: false, strength: 0, legendShown: false };
+  const on = { checked: true, strength: 1, legendShown: true };
+  assert.deepEqual(runs.map(read), [
+    // Waiting for its lines.
+    { ...off, disabled: true },
+    // A click on a switch that cannot be used does nothing.
+    { ...off, disabled: true },
+    // The lines arrive. The layer is not switched on for the reader.
+    { ...off, disabled: false },
+    { ...on, disabled: false },
+    // The lines are lost while it is on.
+    { ...off, disabled: true },
+    { ...off, disabled: true },
+    { ...off, disabled: false },
+  ]);
+  // The one click that worked, and the layer being switched off under the reader.
+  assert.equal(changes, 2);
+  // The other layers' switches were never held back.
+  for (const entry of states[0]) assert.equal(entry.disabled, entry.id === "runs", entry.id);
 });
 
 test("the hills are colored by elevation as the model says", async () => {
