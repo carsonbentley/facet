@@ -6,9 +6,10 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { loadTerrain, openHarness, renderPyramid, renderTiles } from "./browser.mjs";
+import { callProbe, loadTerrain, openHarness, renderPyramid, renderTiles } from "./browser.mjs";
 import { colorDistance } from "./checks.mjs";
-import { groundAt, pixelAt, writePng } from "./image.mjs";
+import { groundAt, pixelAt, project, writePng } from "./image.mjs";
+import { heightAt } from "./raycast.mjs";
 
 const WIDTH = 512;
 const HEIGHT = 384;
@@ -23,6 +24,8 @@ const PICTURE = 512;
 const EASY = [46, 160, 67];
 const INTERMEDIATE = [31, 111, 235];
 const LIFT = [207, 34, 46];
+/** The color round a picked run. */
+const PICKED = [255, 214, 10];
 /** How much of an open slope's color covers the ground, as a canvas keeps it in 8 bits. */
 const AREA_COVER = Math.round(0.3 * 255) / 255;
 
@@ -193,6 +196,84 @@ test("a tile no run or lift comes near has no picture and is drawn as it was", a
   const frame = await drawTile("runs-tile-far", { layers: { runs: 1 }, runs: far });
   assert.deepEqual(frame.pictureBytes, [0]);
   assert.ok(frame.rgba.equals(plain.rgba), "the two frames differ");
+});
+
+/** The pixel of a frame that shows the ground at a place on the map. */
+function pixelOf(frame, east, north) {
+  const [x, y] = project(frame, [east, north, heightAt(tile, east, north)]);
+  return [x, y];
+}
+
+test("a click picks the run or lift under it, and bare ground and sky pick nothing", async () => {
+  const frame = await drawTile("runs-tile", { layers: { runs: 1 }, runs: lines });
+  const { area } = place;
+  const onRun = pixelOf(frame, place.runEast, tile.north - 120);
+  const onLift = pixelOf(frame, tile.west + 350, place.liftNorth);
+  const inSlope = pixelOf(frame, (area.west + area.east) / 2, (area.north + area.south) / 2);
+  const clicks = {
+    onRun,
+    // 6 pixels off the line is still a hit, and 14 is a miss.
+    nearRun: [onRun[0] + 6, onRun[1]],
+    offRun: [onRun[0] + 14, onRun[1]],
+    onLift,
+    inSlope,
+    onSlopeEdge: pixelOf(frame, area.east, (area.north + area.south) / 2),
+    bare: pixelOf(frame, tile.west + 60, tile.north - 60),
+    sky: [5, 5],
+  };
+  const picked = await callProbe(
+    harness.page,
+    "pickOnTile",
+    PYRAMID,
+    TILE,
+    lines,
+    overTile(),
+    WIDTH,
+    HEIGHT,
+    Object.values(clicks),
+  );
+  const byName = Object.fromEntries(
+    Object.keys(clicks).map((name, index) => [name, picked[index]]),
+  );
+  assert.deepEqual(byName, {
+    onRun: { osm: 1, says: "Straight Down. Easy run, Test Hill, 1.8 km" },
+    nearRun: { osm: 1, says: "Straight Down. Easy run, Test Hill, 1.8 km" },
+    offRun: null,
+    onLift: { osm: 3, says: "Across. Chair lift, Test Hill, 470 m" },
+    inSlope: { osm: 2, says: "The Square. Intermediate open slope, Test Hill, 400 m" },
+    onSlopeEdge: { osm: 2, says: "The Square. Intermediate open slope, Test Hill, 400 m" },
+    bare: null,
+    sky: null,
+  });
+});
+
+test("a picked run has a bright color round it, and nothing else changes", async () => {
+  const before = await drawTile("runs-tile", { layers: { runs: 1 }, runs: lines });
+  const frame = await drawTile("runs-tile-picked", { layers: { runs: 1 }, runs: lines, picked: 1 });
+  const counts = { round: 0, line: 0, same: 0 };
+  for (const { column, row, east, north } of groundPixels(frame)) {
+    const drawn = pixelAt(frame, column, row).slice(0, 3);
+    const was = pixelAt(before, column, row).slice(0, 3);
+    const fromRun = Math.abs(east - place.runEast);
+    const fromLift = Math.abs(north - place.liftNorth);
+    const where = `pixel (${column}, ${row}) at ${east.toFixed(1)} E, ${north.toFixed(1)} N`;
+    if (fromLift < 8) continue;
+    if (fromRun > 2.9 && fromRun < 3.5) {
+      // Beside the 3 m line, in the middle of the 3 m of color either side of it.
+      counts.round += 1;
+      assert.ok(colorDistance(drawn, PICKED) <= 24, `${where}, beside the run: drawn ${drawn}`);
+    } else if (fromRun < 0.5) {
+      counts.line += 1;
+      assert.ok(colorDistance(drawn, EASY) <= 24, `${where}, on the run: drawn ${drawn}`);
+    } else if (fromRun > 8) {
+      counts.same += 1;
+      assert.deepEqual(drawn, was, `${where}, away from the run`);
+    }
+  }
+  if (process.env.RENDER_TEST_VERBOSE) console.log(counts);
+  assert.ok(counts.round >= 100, `only ${counts.round} pixels beside the run were compared`);
+  assert.ok(counts.line >= 150, `only ${counts.line} pixels on the run were compared`);
+  assert.ok(counts.same >= 50000, `only ${counts.same} pixels away from it were compared`);
 });
 
 /** Low over the run from the south: fine tiles near the camera and coarser ones up the valley. */

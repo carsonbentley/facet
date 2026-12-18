@@ -45,7 +45,14 @@ import {
 } from "../src/terrain/renderer";
 import { LAYERS } from "../src/layers";
 import type { Layer } from "../src/layers/layer";
-import { runsPainter, strokesOf, type RunsFile, type Stroke } from "../src/layers/runs";
+import { pickRun } from "../src/layers/pick";
+import {
+  describeStroke,
+  runsPainter,
+  strokesOf,
+  type RunsFile,
+  type Stroke,
+} from "../src/layers/runs";
 import { attachLayerControls } from "../src/layers/controls";
 import {
   createPyramid,
@@ -815,9 +822,38 @@ export interface PyramidShotOptions {
 }
 
 /** What paints the runs layer's picture of a tile from `strokes`, as the page does it. */
-function paintRuns(tile: TerrainTile, strokes: readonly Stroke[]): void {
+function paintRuns(tile: TerrainTile, strokes: readonly Stroke[], picked?: Stroke): void {
   const { west, north, size, spacing } = tile.heightmap;
-  tile.paint("runs", runsPainter(strokes, { west, north, reach: (size - 1) * spacing }));
+  const ground = { west, north, reach: (size - 1) * spacing };
+  tile.paint("runs", runsPainter(strokes, ground, picked));
+}
+
+/**
+ * What a click at each of `points` picks, with the page's own picking: the
+ * points are pixels from the top left of a view `width` by `height`, seen
+ * with the camera `renderTiles` gives the same overrides, over one tile of
+ * a pyramid as the only ground. For each, the OpenStreetMap number of the
+ * run or lift and the line the page shows for it, or null.
+ */
+export async function pickOnTile(
+  name: string,
+  key: string,
+  runs: RunsFile,
+  overrides: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+  points: [number, number][],
+) {
+  const pyramid = await getPyramid(name);
+  const [level, column, row] = key.split("/").map(Number) as [number, number, number];
+  const heightmap = await loadPyramidTile(pyramid, { level, column, row });
+  const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+  const strokes = strokesOf(runs);
+  const ground = (x: number, y: number) => heightAt(heightmap, x, y);
+  return points.map(([x, y]) => {
+    const stroke = pickRun(strokes, camera, { width, height }, x, y, ground);
+    return stroke ? { osm: stroke.osm, says: describeStroke(stroke) } : null;
+  });
 }
 
 export interface PyramidFrame extends ProbeFrame {
@@ -1112,6 +1148,8 @@ export async function renderTiles(
     layers?: Record<string, number>;
     /** Runs and lifts for the runs layer to draw on these tiles. */
     runs?: RunsFile;
+    /** The OpenStreetMap number of the one of them that is picked. */
+    picked?: number;
   } = {},
 ): Promise<ProbeFrame & { pictureBytes: number[] }> {
   const pyramid = await getPyramid(name);
@@ -1136,7 +1174,13 @@ export async function renderTiles(
       const tile = renderer.createTile(heightmap, {
         colorRange: [manifest.minHeight, manifest.maxHeight],
       });
-      if (strokes) paintRuns(tile, strokes);
+      if (strokes) {
+        paintRuns(
+          tile,
+          strokes,
+          strokes.find(({ osm }) => osm === options.picked),
+        );
+      }
       made.push(tile);
     }
     if (options.mendEdges !== false) {
