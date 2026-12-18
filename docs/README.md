@@ -9,7 +9,7 @@ Facet is designed in the open. These docs are written before the code they descr
 | [`architecture/pipelines/`](architecture/pipelines/terrain-sources.md) | Terrain, resort, conditions and status-adapter pipelines, starting with the Wasatch box and its lidar sources |
 | `architecture/scoring.md` | Powder score factors, weights and validation |
 | `adr/` | Architecture decision records, one file per decision |
-| [`benchmarks/`](benchmarks/tile-encoding.md) | Measurements that decisions rest on, starting with tile encoding and tile size |
+| [`benchmarks/`](benchmarks/tile-encoding.md) | Measurements that decisions rest on, starting with tile encoding and tile size. [SNODAS against SNOTEL](benchmarks/snodas-against-snotel.md) is the snow grid checked at the stations for one day |
 | `roadmap.md` | Milestones M0 to M12 with exit criteria |
 
 Sections appear as they are written. A path in this table without a file behind it is planned work, tracked as an issue.
