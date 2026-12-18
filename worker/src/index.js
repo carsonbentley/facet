@@ -9,8 +9,8 @@
 /** The pages allowed to read tiles from a browser. */
 const ALLOWED_ORIGINS = new Set(["https://carsonbentley.github.io", "http://localhost:5173"]);
 
-/** The only folder of the bucket that is public. */
-const PUBLIC_PREFIX = "/terrain/";
+/** The only folders of the bucket that are public. */
+const PUBLIC_PREFIXES = ["/terrain/", "/resorts/"];
 
 const SAFE_PATH = /^[A-Za-z0-9._\/-]{1,200}$/;
 const NOT_FOUND_CACHE = "public, max-age=300";
@@ -32,6 +32,14 @@ function plain(status, text, request, extra = {}) {
   return new Response(text, { status, headers });
 }
 
+// Tiles are stored already compressed, and say so in Content-Encoding.
+// "manual" sends those bytes as they are, where the default would compress
+// them a second time. A file stored plain, such as JSON, is left to
+// Cloudflare to compress for the browser.
+function encodingOf(headers) {
+  return headers.has("Content-Encoding") ? "manual" : "automatic";
+}
+
 /** Reads one object from the bucket. This is the request R2 bills for. */
 async function fromBucket(env, key) {
   const object = await env.BUCKET.get(key);
@@ -47,9 +55,7 @@ async function fromBucket(env, key) {
   object.writeHttpMetadata(headers);
   if (!headers.has("Cache-Control")) headers.set("Cache-Control", DEFAULT_CACHE);
   headers.set("ETag", object.httpEtag);
-  // Tiles are stored already compressed. "manual" sends those bytes as they
-  // are, where the default would compress them a second time.
-  return new Response(object.body, { headers, encodeBody: "manual" });
+  return new Response(object.body, { headers, encodeBody: encodingOf(headers) });
 }
 
 export default {
@@ -72,7 +78,7 @@ export default {
     }
     // Anything outside the public folder is refused without asking the bucket.
     if (
-      !url.pathname.startsWith(PUBLIC_PREFIX) ||
+      !PUBLIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix)) ||
       !SAFE_PATH.test(url.pathname) ||
       url.pathname.endsWith("/")
     ) {
@@ -98,6 +104,6 @@ export default {
       return new Response(null, { status: 304, headers });
     }
     const body = request.method === "HEAD" ? null : stored.body;
-    return new Response(body, { status: stored.status, headers, encodeBody: "manual" });
+    return new Response(body, { status: stored.status, headers, encodeBody: encodingOf(headers) });
   },
 };

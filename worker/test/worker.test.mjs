@@ -50,6 +50,14 @@ beforeEach(() => {
       },
     },
     "_budget/ledger.json": { body: "{}" },
+    "weather/2026/12/17.json.xz": { body: "x" },
+    "resorts/wasatch-1/runs.json": {
+      body: '{"runs":[]}',
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": "application/json",
+      },
+    },
   });
   const stored = new Map();
   cache = {
@@ -178,4 +186,18 @@ test("a file uploaded without cache headers still gets the long one", async () =
   bucket = makeBucket({ "terrain/x.bin": { body: "x" } });
   const response = await ask("/terrain/x.bin");
   assert.equal(response.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+});
+
+test("the runs file is served from its own folder", async () => {
+  const response = await ask("/resorts/wasatch-1/runs.json", {
+    headers: { Origin: "https://carsonbentley.github.io" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), '{"runs":[]}');
+  assert.equal(response.headers.get("Content-Type"), "application/json");
+  assert.equal(response.headers.get("Content-Encoding"), null);
+  assert.equal(
+    response.headers.get("Access-Control-Allow-Origin"),
+    "https://carsonbentley.github.io",
+  );
 });
