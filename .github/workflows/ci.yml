@@ -34,8 +34,8 @@ jobs:
           python-version: "3.13"
       - name: Install numpy and pytest
         run: pip install "numpy>=2.0" "pytest>=8"
-      - name: Test the mosaic and pyramid arithmetic, the upload guard and the weather pull
-        run: python -m pytest pipeline/mosaic pipeline/pyramid pipeline/publish pipeline/weather
+      - name: Test the mosaic and pyramid arithmetic, the upload guard, the weather pull and the resort pipeline
+        run: python -m pytest pipeline/mosaic pipeline/pyramid pipeline/publish pipeline/weather pipeline/resorts
 
   worker:
     name: Tile Worker

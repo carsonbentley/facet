@@ -1,0 +1,74 @@
+name: Publish runs and lifts
+
+# Pulls every resort's runs and lifts from OpenStreetMap, puts them on the
+# terrain's grid (pipeline/resorts) and uploads the one file the page's runs
+# layer reads. Started by hand, never by a push or a clock: OpenStreetMap's
+# servers are a shared free service, and an upload spends from the free
+# allowance.
+#
+# The upload goes through pipeline/publish/publish.py and no other way
+# (docs/architecture/pipelines/free-tier-budget.md). A dry run, which is
+# the default, builds the file and says what an upload would cost.
+#
+# The file is published once under its version folder and never changed
+# there, so a browser can keep it for good. Lines that have changed go out
+# under a new version, and the page is pointed at it (RUNS_URL in
+# client/src/main.ts).
+#
+# Needs the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version folder to publish under, such as wasatch-1. Changed lines need a new one."
+        required: true
+        default: wasatch-1
+      upload:
+        description: "Upload for real. Left off, the run is a dry run."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# The same group as the terrain upload and the weather archive: two uploads
+# at once would each count the bucket without the other.
+concurrency:
+  group: publish-terrain
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pipeline/publish/requirements.txt
+      - name: Check the version's name
+        run: |
+          case "$VERSION" in
+            *[!a-z0-9-]*|"") echo "::error::The version may hold small letters, digits and hyphens only."; exit 1 ;;
+          esac
+      - run: pip install -r pipeline/publish/requirements.txt
+      - name: Ask OpenStreetMap and build the file
+        run: python pipeline/resorts/runs.py --out "resorts/$VERSION/runs.json" --report runs-report.json
+      - name: Keep the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: resorts-${{ inputs.version }}
+          path: runs-report.json
+      - name: Publish
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          DRY_RUN: ${{ inputs.upload && '' || '--dry-run' }}
+        run: python pipeline/publish/publish.py "resorts/$VERSION" --prefix "resorts/$VERSION" $DRY_RUN
