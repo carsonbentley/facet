@@ -56,9 +56,37 @@ A "run" here is one way in OpenStreetMap. A long run is often several ways end t
 
 Three places are not public ski resorts in the usual sense: Wasatch Peaks Ranch is private, and Utah Olympic Park and Soldier Hollow are training venues. They are in the file because OpenStreetMap has them, and what the page shows is a later choice.
 
+## What the terrain says about each run
+
+A line from OpenStreetMap has no heights. `stats.py` walks every run and lift over the published terrain and writes what it finds into the same file. The arithmetic is `run_stats.py`, and `terrain.py` reads heights out of the tile pyramid.
+
+| For a run | What it is |
+| --- | --- |
+| `length`, `top`, `bottom`, `fall` | Meters. Fall is from its top end to its bottom end |
+| `pitch` | Degrees. How steeply the line itself goes down: its fall over its length |
+| `slope` | Degrees. How steep the ground under it is, whichever way the ground tips: the middle value along the run |
+| `steepest` | Degrees. Where the steepest tenth of the run starts |
+| `aspect` | The way the ground faces, one of eight, or nothing on ground flatter than 5 degrees |
+| `pieces` | The same for each piece of about 100 m, from the top down |
+
+- **Pitch and slope are both kept because they differ.** A cat track across a steep face has a gentle pitch and a steep slope. The return track from Blackjack at Alta drops 173 m in 1.2 km, a pitch of 8 degrees, across ground that is 28 degrees steep. A skier feels the first. The snow lies on the second, and the powder score will read that one.
+- **A run is measured from its top**, whichever way it was drawn on the map.
+- **A piece has an id that scores can be keyed by:** the run's OpenStreetMap number and the piece's place from the top, such as `10133310/0`. A run is cut into equal pieces of about 100 m. The id holds as long as the map's line does. If a mapper redraws a run, its pieces move with it.
+- **It is measured every 10 m on the 4 m level of the pyramid.** That is about a hundred tiles for the whole box, read once each, where the 1 m level would be over a thousand. Every tile read through the Worker counts against its free allowance of requests.
+- **A lift** gets its length, the heights of its two ends and its rise.
+- **An open slope is not measured.** It is an outline and has no way down. A run with less than four fifths of its length on built ground is not measured either.
+
+**Checked on Alta**, where the test tiles served with the page cover the base area and the lower runs:
+
+- **Heights against a second source.** At both ends of the Transfer Tow and of the Snowpine lift, the tiles and the USGS point elevation service agree to 0.3 m: 2,602.5 m against 2,602.5, 2,635.3 against 2,635.1, 2,621.3 against 2,621.4, 2,645.9 against 2,646.2. The lowest point of any measured run is 2,595 m, and Alta gives its base as 8,530 ft, which is 2,600 m.
+- **4 m against 1 m.** The 21 runs on the test tiles were measured again on the 1 m level. Fall differs by a meter at most, slope by under a degree, the steepest tenth by under 2 degrees, and the aspect of none.
+- **What it says is what the hill is.** Rustler Four: falls 278 m in 507 m, ground of 36 degrees and 47 at its steepest, facing north-west. Regal Chute: 38 degrees. Corkscrew, a blue: 15 degrees.
+
+The whole box is measured when the file is published, which needs the terrain on the storage host first.
+
 ## Publishing it
 
-The page's runs layer ([layers](../renderer/layers.md)) reads the file from the storage bucket, through the same Worker as the terrain. `.github/workflows/publish-resorts.yml` asks OpenStreetMap, builds the file and uploads it as `resorts/<version>/runs.json`.
+The page's runs layer ([layers](../renderer/layers.md)) reads the file from the storage bucket, through the same Worker as the terrain. `.github/workflows/publish-resorts.yml` asks OpenStreetMap, builds the file, measures it against a published terrain version and uploads it as `resorts/<version>/runs.json`.
 
 - **Started by hand.** OpenStreetMap's query servers are a shared free service, and runs change a few times a year.
 - **A dry run unless told to upload**, like the terrain's workflow.
