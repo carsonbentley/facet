@@ -1,0 +1,223 @@
+{
+  "what": "Counts of the runs and lifts in pipeline/resorts/data/runs.json. Written by runs.py.",
+  "osmDataAsOf": "2026-12-18T01:00:36Z",
+  "credit": "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+  "resorts": {
+    "Alta Ski Area": {
+      "runs": 140,
+      "runsNamed": 126,
+      "runAreas": 14,
+      "runKm": 70.4,
+      "byDifficulty": {
+        "easy": 13,
+        "intermediate": 29,
+        "advanced": 87,
+        "expert": 3,
+        "unrated": 8
+      },
+      "lifts": 11,
+      "liftKm": 8.8
+    },
+    "Brighton Resort": {
+      "runs": 89,
+      "runsNamed": 75,
+      "runAreas": 0,
+      "runKm": 44.9,
+      "byDifficulty": {
+        "easy": 21,
+        "intermediate": 39,
+        "advanced": 23,
+        "expert": 6
+      },
+      "lifts": 8,
+      "liftKm": 7.3
+    },
+    "Deer Valley Resort": {
+      "runs": 382,
+      "runsNamed": 297,
+      "runAreas": 2,
+      "runKm": 190.0,
+      "byDifficulty": {
+        "easy": 102,
+        "intermediate": 143,
+        "advanced": 69,
+        "expert": 11,
+        "unrated": 57
+      },
+      "lifts": 34,
+      "liftKm": 36.3
+    },
+    "Nordic Valley": {
+      "runs": 42,
+      "runsNamed": 41,
+      "runAreas": 0,
+      "runKm": 23.0,
+      "byDifficulty": {
+        "easy": 11,
+        "intermediate": 13,
+        "advanced": 14,
+        "expert": 3,
+        "unrated": 1
+      },
+      "lifts": 6,
+      "liftKm": 3.2
+    },
+    "Park City Mountain Resort": {
+      "runs": 483,
+      "runsNamed": 412,
+      "runAreas": 0,
+      "runKm": 261.3,
+      "byDifficulty": {
+        "easy": 43,
+        "intermediate": 225,
+        "advanced": 103,
+        "expert": 71,
+        "freeride": 2,
+        "unrated": 39
+      },
+      "lifts": 42,
+      "liftKm": 47.2
+    },
+    "Powder Mountain Ski Resort": {
+      "runs": 234,
+      "runsNamed": 224,
+      "runAreas": 0,
+      "runKm": 191.3,
+      "byDifficulty": {
+        "novice": 1,
+        "easy": 39,
+        "intermediate": 57,
+        "advanced": 120,
+        "expert": 12,
+        "freeride": 4,
+        "unrated": 1
+      },
+      "lifts": 15,
+      "liftKm": 16.4
+    },
+    "Snowbasin Resort": {
+      "runs": 186,
+      "runsNamed": 158,
+      "runAreas": 4,
+      "runKm": 95.3,
+      "byDifficulty": {
+        "easy": 17,
+        "intermediate": 73,
+        "advanced": 75,
+        "expert": 13,
+        "freeride": 7,
+        "unrated": 1
+      },
+      "lifts": 13,
+      "liftKm": 17.4
+    },
+    "Snowbird": {
+      "runs": 230,
+      "runsNamed": 215,
+      "runAreas": 7,
+      "runKm": 101.6,
+      "byDifficulty": {
+        "novice": 1,
+        "easy": 22,
+        "intermediate": 60,
+        "advanced": 84,
+        "expert": 54,
+        "extreme": 2,
+        "unrated": 7
+      },
+      "lifts": 14,
+      "liftKm": 13.9
+    },
+    "Soldier Hollow": {
+      "runs": 0,
+      "runsNamed": 0,
+      "runAreas": 0,
+      "runKm": 0.0,
+      "byDifficulty": {},
+      "lifts": 1,
+      "liftKm": 0.2
+    },
+    "Solitude Mountain Resort": {
+      "runs": 95,
+      "runsNamed": 95,
+      "runAreas": 6,
+      "runKm": 49.6,
+      "byDifficulty": {
+        "easy": 5,
+        "intermediate": 42,
+        "advanced": 27,
+        "expert": 15,
+        "freeride": 6
+      },
+      "lifts": 9,
+      "liftKm": 7.4
+    },
+    "Sundance Resort": {
+      "runs": 95,
+      "runsNamed": 85,
+      "runAreas": 0,
+      "runKm": 35.2,
+      "byDifficulty": {
+        "novice": 1,
+        "easy": 19,
+        "intermediate": 36,
+        "advanced": 32,
+        "expert": 7
+      },
+      "lifts": 10,
+      "liftKm": 6.7
+    },
+    "Utah Olympic Park": {
+      "runs": 15,
+      "runsNamed": 12,
+      "runAreas": 0,
+      "runKm": 8.7,
+      "byDifficulty": {
+        "intermediate": 4,
+        "advanced": 11
+      },
+      "lifts": 5,
+      "liftKm": 2.0
+    },
+    "Wasatch Peaks Ranch": {
+      "runs": 64,
+      "runsNamed": 61,
+      "runAreas": 0,
+      "runKm": 45.1,
+      "byDifficulty": {
+        "easy": 5,
+        "intermediate": 22,
+        "advanced": 31,
+        "expert": 6
+      },
+      "lifts": 7,
+      "liftKm": 9.1
+    },
+    "Woodward": {
+      "runs": 9,
+      "runsNamed": 9,
+      "runAreas": 0,
+      "runKm": 3.0,
+      "byDifficulty": {
+        "easy": 6,
+        "intermediate": 3
+      },
+      "lifts": 4,
+      "liftKm": 0.8
+    }
+  },
+  "outside": {
+    "runs": 15,
+    "runsNamed": 2,
+    "runAreas": 0,
+    "runKm": 4.7,
+    "byDifficulty": {
+      "easy": 4,
+      "intermediate": 5,
+      "advanced": 5,
+      "extreme": 1
+    },
+    "lifts": 4,
+    "liftKm": 1.4
+  }
+}
