@@ -74,7 +74,7 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          DRY_RUN: ${{ inputs.upload && '' || '--dry-run' }}
+          DRY_RUN: ${{ !inputs.upload && '--dry-run' || '' }}
         run: |
           python pipeline/publish/publish.py "pipeline/pyramid/data/terrain/$VERSION" \
             --prefix "terrain/$VERSION" --content-encoding br $DRY_RUN

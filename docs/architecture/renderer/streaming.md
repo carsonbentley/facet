@@ -2,7 +2,7 @@
 
 How the client draws ground it has only part of: which tiles it fetches, which it draws, and how tiles of different detail meet. File names are under `client/src/terrain/`.
 
-This is the first slice of M3. It streams the Alta test area, 21 square kilometers, from the files served with the page. What is still to come is listed at the end.
+The page streams the whole range, Powder Mountain to Sundance, from the storage bucket ([where the tiles come from](#where-the-tiles-come-from)). Most of this page was worked out and is tested on the Alta test area, 21 square kilometers, which is still served with the page as a fallback. What is still to come is listed at the end.
 
 ![The Alta test area drawn from eight tiles at two levels of detail](alta-streamed.png)
 
@@ -14,13 +14,26 @@ The pipeline publishes terrain as a quadtree of tiles ([ADR 010](../../adr/010-t
 
 `manifest.json` lists the tiles that exist. The client reads it once (`pyramid.ts`) and from then on knows every tile's address, its place in the world and its URL without asking the server anything. A manifest in a format the client does not know is refused, and the page falls back to the stand-in hills.
 
+## Where the tiles come from
+
+The page looks for a pyramid in two places, in order (`PYRAMID_URLS` in `main.ts`), and uses the first whose manifest loads.
+
+1. **The whole range, through the tile Worker.** The tiles are in a private Cloudflare R2 bucket ([ADR 018](../../adr/018-storage-and-compute-host.md)). A small Worker reads them out at `/terrain/<version>/` and lets only the page's origin read them ([ADR 027](../../adr/027-tiles-through-a-worker.md), [the free-tier budget](../pipelines/free-tier-budget.md)). The version is `wasatch-2`: 30,308 tiles, 3.30 GB, [built and uploaded by one workflow](../pipelines/terrain-box.md#publishing-it).
+2. **The Alta test area, served with the page.** The Worker answers a fixed number of requests a day on the free plan. On a day when it has none left, or when it cannot be reached, the page still shows real ground.
+
+If neither loads, the page falls back to the stand-in hills.
+
+**Nothing is added to a tile's address.** The Worker refuses a query string, so every file has one address and a browser or a cache holds it once. A version's files never change, and are sent with a year's cache lifetime. Changed terrain is a new version folder and a one-line change to the page.
+
+**The page opens on Little Cottonwood Canyon.** The whole range is 131 km from end to end, and a view that framed all of it would show nothing. `openingViewOf` in `view.ts` opens 9 km from a point between Alta and Snowbird when the pyramid holds that point, and frames the whole pyramid when it does not, as for the test area. The camera's target is kept inside the rectangle of built ground (`Pyramid.bounds`), which for the range is tall and narrow.
+
 ## One tile, from bytes to heights
 
 `fht1.ts` decodes a tile in one pass, [in a worker](#off-the-pages-thread): join the low and high bytes of each value, undo the sign fold, and add back the running sums along the row and down the column. The 16-bit numbers are kept as they are, with the tile's base and step beside them: a height in meters is `base + stored × step`, and a stored 65,535 means "no data here". The camera's ground lookup and the vertex shader both do that sum when they read a sample, so neither holds the heights as floats. The test area's coarse tiles are mostly that, because a level 8 tile is 131 km wide and only 4.6 km of it was built.
 
 **Ground that never was 16 bits is made so.** The stand-in hills of the render test are worked out as floats. `storeHeights` in `heightmap.ts` rounds such ground to 16 bits over its own range: the base is its lowest height and the step is its range over 65,534, which moves a height by half a step at most, 5 mm for the hills. There is then one kind of heightmap, one texture format and one shader, and the hills test the path real tiles take. A second, float path was the other choice, and it would have been drawn by nothing but tests.
 
-**Compression depends on the host.** ADR 010 stores tiles with brotli and lets the storage host undo it with a `Content-Encoding` header, which page code cannot do. GitHub Pages cannot send that header for a stored file. The copy served with the page is therefore built with the gzip fallback the ADR names (`pyramid.py --compression gzip`, 16.8 MB against 14.9 MB), and the loader undoes gzip itself with the browser's `DecompressionStream`, which works in a worker too. It looks at the first bytes to tell which it was handed, so the same client reads both hosts.
+**Compression depends on the host.** ADR 010 stores tiles with brotli and lets the storage host undo it with a `Content-Encoding` header, which page code cannot do. The Worker sends that header, so the whole range arrives as brotli and the browser undoes it. GitHub Pages cannot send that header for a stored file. The test area's copy served with the page is therefore built with the gzip fallback the ADR names (`pyramid.py --compression gzip`, 16.8 MB against 14.9 MB), and the loader undoes gzip itself with the browser's `DecompressionStream`, which works in a worker too. It looks at the first bytes to tell which it was handed, so the same client reads both hosts.
 
 ## Choosing tiles
 
@@ -544,4 +557,3 @@ Each check was made to fail once by breaking the line it guards.
 These remain in M3:
 
 - **Whole frame times on a real GPU.** The frame-time budget is checked for the page's thread only. On a laptop GPU and a phone the page was checked by eye on December 17, 2026 and looked right ([issue 76](https://github.com/carsonbentley/facet/issues/76)). No frame was timed there, and the page has no frame-time readout yet.
-- **The storage host.** Tiles for the whole range will come from Cloudflare R2 ([ADR 018](../../adr/018-storage-and-compute-host.md)), with brotli.

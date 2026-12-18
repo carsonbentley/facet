@@ -76,7 +76,7 @@ import {
   selectTiles,
   type SelectionView,
 } from "../src/terrain/select";
-import { defaultViewOf } from "../src/terrain/view";
+import { defaultViewOf, openingViewOf } from "../src/terrain/view";
 
 export interface ProbeFrame {
   width: number;
@@ -718,6 +718,28 @@ export async function pyramidInfo(name: string) {
     camera: defaultViewOf(extent),
     footprints: Object.fromEntries(all.map((id) => [tileKey(id), pyramid.footprint(id)])),
     urls: Object.fromEntries(all.map((id) => [tileKey(id), pyramid.url(id)])),
+  };
+}
+
+/**
+ * How the page opens on a pyramid, from its manifest alone: the camera,
+ * the ground its target is kept inside, and where `settleOnGround` puts
+ * each of `targets` when no ground is known.
+ */
+export function openingOf(manifest: PyramidManifest, targets: [number, number][] = []) {
+  const pyramid = createPyramid(manifest, "nowhere/");
+  const camera = openingViewOf(pyramid);
+  const kept = targets.map(([x, y]) => {
+    const moved = { ...camera, target: [x, y, camera.target[2]] as OrbitCamera["target"] };
+    settleOnGround(moved, pyramid.bounds, () => undefined);
+    return moved.target.slice(0, 2);
+  });
+  return {
+    camera,
+    whole: defaultViewOf(pyramid.extent),
+    bounds: pyramid.bounds,
+    worldOrigin: pyramid.worldOrigin,
+    kept,
   };
 }
 
@@ -2505,9 +2527,8 @@ export async function settled(name: string, start: OrbitCamera) {
   const stream = lastStream;
   if (!stream) throw new Error("Draw a pyramid frame first, so that tiles are loaded");
   const camera = { ...start, target: [...start.target] as OrbitCamera["target"] };
-  const { west, north, size, spacing } = pyramid.extent;
   const ground = (x: number, y: number) => stream.heightAt(x, y);
-  settleOnGround(camera, { west, north, side: (size - 1) * spacing }, ground);
+  settleOnGround(camera, pyramid.bounds, ground);
   const eye = cameraPosition(camera);
   return {
     camera,

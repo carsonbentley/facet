@@ -2,6 +2,7 @@
 
 import { createOrbitCamera, type OrbitCamera } from "../camera/orbit";
 import type { Heightmap } from "./heightmap";
+import type { Pyramid } from "./pyramid";
 
 const DEGREES = Math.PI / 180;
 
@@ -25,4 +26,28 @@ export function defaultViewOf(
     azimuth: 20 * DEGREES,
     elevation: 28 * DEGREES,
   };
+}
+
+/**
+ * Where the page opens on the whole range: the head of Little Cottonwood
+ * Canyon, with Alta and Snowbird in view. Map coordinates (UTM 12N) and
+ * how far back the camera stands, in meters.
+ */
+export const OPENING_PLACE = { easting: 445_000, northing: 4_493_000, distance: 9_000 };
+
+/**
+ * The camera a pyramid opens with. A small pyramid is framed whole. The
+ * whole range is not: seen whole it is a strip 123 km long drawn from its
+ * coarsest tiles, which shows nothing a skier would know. It opens on one
+ * canyon instead, close enough to see the runs.
+ */
+export function openingViewOf(pyramid: Pyramid): OrbitCamera {
+  const { west, east, south, north } = pyramid.bounds;
+  const x = OPENING_PLACE.easting - pyramid.worldOrigin.easting;
+  const y = OPENING_PLACE.northing - pyramid.worldOrigin.northing;
+  const inside = x > west && x < east && y > south && y < north;
+  const roomy = Math.min(east - west, north - south) > 3 * OPENING_PLACE.distance;
+  const whole = defaultViewOf(pyramid.extent);
+  if (!inside || !roomy) return whole;
+  return { ...whole, target: [x, y, whole.target[2]], distance: OPENING_PLACE.distance };
 }
