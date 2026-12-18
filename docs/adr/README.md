@@ -22,7 +22,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | 014 | Time model | Immutable snapshots keyed by UTC time, with one index file | Proposed | M6 |
 | 015 | Shadow technique | Horizon maps per tile or cascaded shadow maps | Open | M7 |
 | 016 | Scoring model and weights | Weighted sum with hand-set, versioned weights; open status as a gate | Proposed | M8 |
-| 017 | OSM data separation | ODbL run and lift files kept apart from scores and conditions | Proposed | M5 |
+| [017](017-openstreetmap-data-kept-apart.md) | OSM data separation | ODbL run and lift files kept apart from scores and conditions, joined by OpenStreetMap's own number; the page credits OpenStreetMap | Accepted | M5 |
 | [018](018-storage-and-compute-host.md) | Storage and compute host | Data on Cloudflare R2, jobs on GitHub Actions, client on GitHub Pages | Accepted | M2 |
 | [019](019-station-data-source.md) | Station data source | Public sources (SNOTEL, NWS API) as the base; Synoptic optional if approved | Accepted | M6 |
 | [024](024-weather-archive.md) | Weather archive | Every hourly station pull is kept as it was received, in files that are never rewritten, in the storage bucket; nothing keeps only the latest | Accepted | M6 |
