@@ -191,6 +191,12 @@ body {
   margin: 0;
 }
 
+/* A layer that has not got what it shows. */
+#layers label:has(input:disabled) {
+  color: #6e7681;
+  cursor: default;
+}
+
 #layers .legend {
   display: grid;
   gap: 0.15rem;

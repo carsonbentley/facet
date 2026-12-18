@@ -27,18 +27,41 @@ function legendOf(layer: Layer): HTMLUListElement {
   return list;
 }
 
+/** What the page can do to the switches after they are made. */
+export interface LayerPanel {
+  /**
+   * Says whether a layer has what it shows. A layer that has not is
+   * switched off and its switch cannot be used: the runs layer until its
+   * file of lines has arrived, and for good if it never does.
+   */
+  setAvailable(id: string, available: boolean): void;
+}
+
 /**
  * Fills `panel` with a switch for each of the renderer's layers and shows
  * it. A layer's legend is shown while the layer is on. Each switch works
  * alone: any of the layers can be on together. `onChange` is called after
- * every change. With no layers the panel stays hidden.
+ * every change. With no layers the panel stays hidden. The layers named
+ * in `waiting` start as not available.
  */
 export function attachLayerControls(
   panel: HTMLElement,
   renderer: LayerSwitches,
   onChange: () => void,
-): void {
-  if (renderer.layers.length === 0) return;
+  waiting: readonly string[] = [],
+): LayerPanel {
+  const boxes = new Map<string, { box: HTMLInputElement; legend: HTMLElement }>();
+  const setAvailable = (id: string, available: boolean) => {
+    const found = boxes.get(id);
+    if (!found) return;
+    found.box.disabled = !available;
+    if (available || !found.box.checked) return;
+    found.box.checked = false;
+    found.legend.hidden = true;
+    renderer.setLayer(id, 0);
+    onChange();
+  };
+  if (renderer.layers.length === 0) return { setAvailable };
   for (const layer of renderer.layers) {
     const box = document.createElement("input");
     box.type = "checkbox";
@@ -54,6 +77,9 @@ export function attachLayerControls(
       onChange();
     });
     panel.append(label, legend);
+    boxes.set(layer.id, { box, legend });
+    if (waiting.includes(layer.id)) setAvailable(layer.id, false);
   }
   panel.hidden = false;
+  return { setAvailable };
 }
