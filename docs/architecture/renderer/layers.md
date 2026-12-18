@@ -7,7 +7,7 @@ A layer is a color laid over the ground: elevation now, slope and aspect next, t
 - **A layer is one file.** It declares a name and a legend, one shader function, and a few numbers. `client/src/layers/elevation.ts` is the whole elevation layer, about 50 lines.
 - **The renderer joins the layers' shader functions to its own once, when the page starts.** There is one pipeline and the ground is drawn once, however many layers are on.
 - **On and off is one number per layer.** Nothing is rebuilt. With every layer off, the frame is bit for bit the one drawn before layers existed, and a test checks it.
-- **Elevation, slope and aspect exist so far, and the page has no switch for them yet.** They can be turned on from the tests. The switches and the legend are [issue 107](https://github.com/carsonbentley/facet/issues/107).
+- **Elevation, slope and aspect exist so far.** Each has a switch on the page and shows its legend while it is on. Any of them can be on together.
 
 ## What a layer declares
 
@@ -74,6 +74,19 @@ Which way a slope faces, in eight sectors of 45 degrees: blues for the north sid
 - **A sector's color covers 70% of the ground's own**, before the light.
 - **It also went in as one file and one line.**
 
+## The switches and the legend
+
+![The layers panel over the Alta test area with the slope layer on](layer-switches.jpg)
+
+*The panel in the page's top left corner, under the sun's sliders, with the slope layer on. The ground behind it is a test frame, put there for the picture.*
+
+Each layer has a switch on the page, and a layer that is on shows its legend under its switch. `client/src/layers/controls.ts` is the whole of it.
+
+- **The panel is made from the renderer's list of layers.** The page itself holds an empty panel. A switch and a legend are made for each layer from its title and its legend, so a new layer needs no change to the page or to this file.
+- **Each switch works alone.** Any of the layers can be on together. They are laid over the ground in the order of the list: elevation first, then slope, then aspect, so with all three on the later ones show most.
+- **A switch sets one number**, the layer's strength, to 1 or 0, and asks for one new frame. Nothing is compiled or uploaded.
+- **Everything starts off**, so the page opens showing the ground as it is.
+
 ## How it is tested
 
 `client/test/layers.test.mjs` draws frames in the test browser with the layer on. `client/test/shade.mjs`, the CPU copy of the shading, has a copy of the layer's colors.
@@ -91,6 +104,12 @@ For the slope layer:
 - **The real tile fits too**: half of the compared pixels within 4 steps.
 - **No change of band at a level change.** A 2 m tile and the four 1 m tiles under it are drawn from where either may be on screen. 0.2% of the pixels differ clearly with the layer on. Drawn from their own samples without morphing, 19% do.
 
+For the switches:
+
+- **The app's own panel is clicked.** The test takes the panel out of the page's `index.html`, loads the page's stylesheet, attaches the app's switches over a real renderer and clicks them one after another, so that every pair of layers is on together once.
+- **After each click** every switch, the renderer's strength for its layer and whether its legend can be seen all agree, for all three layers, and each legend is the layer's own, color for color.
+- Seen to fail with every switch wired to the first layer, and with the stylesheet rule that hides a legend taken out.
+
 For the aspect layer:
 
 - **Slopes of known direction get their sector.** The hills are round, so they face every way. From above, flat ground and all eight sectors are among the compared pixels, and every one is within 8 steps of the model. Pixels within 4 degrees of the line between two sectors are left out.
@@ -100,6 +119,7 @@ For the aspect layer:
 ## What is not built yet
 
 - **Layers with files.** The contract in ADR 012 gives a layer its own texture per tile, fetched and thrown away with the tile. Nothing needs it until runs (M5) and snow (M6), and it is built with the first layer that does.
-- **Switches and the legend on the page** ([issue 107](https://github.com/carsonbentley/facet/issues/107)). Until then no layer can be seen on the live page.
+- **The real page with a layer on has not been looked at.** The test browser cannot show the page's own canvas, so the switches are tested on the panel and the layers on test frames. A person has to look at the two together.
+- **Strength between off and on.** The contract takes any strength from 0 to 1 and the page offers only the two ends. A slider for each layer can come when a layer needs one.
 - **The 45 degree and steeper band is not checked on a known slope.** The made-up hills stop at 41 degrees. The real tile has such ground and fits the model there, pixel by pixel less exactly.
 - **The cost of several layers on a real GPU.** Not measured. One layer adds a comparison and a few multiplications a pixel.

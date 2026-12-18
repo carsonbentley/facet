@@ -14,6 +14,7 @@ import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid } from "./terrain/pyramid";
 import { LAYERS } from "./layers";
+import { attachLayerControls } from "./layers/controls";
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
 import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
@@ -133,7 +134,7 @@ async function start(): Promise<void> {
 
   const { device, context, format } = gpu;
   const targets = createCanvasTargets(device, context);
-  // Every layer starts switched off, so the ground is drawn as it was without them.
+  // Every layer starts switched off. The switches on the page turn them on.
   const renderer = createTerrainRenderer(device, format, LAYERS);
   const maxSize = device.limits.maxTextureDimension2D;
   const sun = createDefaultSun();
@@ -188,6 +189,8 @@ async function start(): Promise<void> {
   attachOrbitControls(canvas, camera, requestFrame);
   const sunPanel = document.querySelector<HTMLElement>("#sun");
   if (sunPanel) attachSunControls(sunPanel, sun, requestFrame);
+  const layersPanel = document.querySelector<HTMLElement>("#layers");
+  if (layersPanel) attachLayerControls(layersPanel, renderer, requestFrame);
   requestFrame();
 
   // WebGPU validation errors do not throw. Without a listener they can pass

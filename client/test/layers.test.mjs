@@ -62,6 +62,50 @@ test("the page's layers make a sound shader and each has a legend", async () => 
   }
 });
 
+test("the page has a switch for every layer, each works alone, and a layer that is on shows its legend", async () => {
+  const { layers } = await callProbe(harness.page, "layerInfo");
+  const ids = layers.map((layer) => layer.id);
+  assert.deepEqual(ids, ["elevation", "slope", "aspect"]);
+  // On one at a time, then off in another order, so every pair is on together once.
+  const clicks = ["slope", "elevation", "aspect", "slope", "aspect", "elevation"];
+  const { hiddenInPage, panelHidden, states, changes } = await callProbe(
+    harness.page,
+    "clickLayerSwitches",
+    clicks,
+  );
+  // The panel is empty and hidden in the page itself, and shown once it has switches.
+  assert.equal(hiddenInPage, true);
+  assert.equal(panelHidden, false);
+  assert.equal(changes, clicks.length);
+  assert.equal(states.length, clicks.length + 1);
+
+  const on = new Set();
+  for (const [step, state] of states.entries()) {
+    if (step > 0) {
+      const id = clicks[step - 1];
+      if (!on.delete(id)) on.add(id);
+    }
+    assert.deepEqual(
+      state.map((entry) => entry.id),
+      ids,
+    );
+    for (const [index, entry] of state.entries()) {
+      const where = `after ${step} clicks, ${entry.id}`;
+      assert.equal(entry.title, layers[index].title, where);
+      assert.equal(entry.checked, on.has(entry.id), where);
+      assert.equal(entry.strength, on.has(entry.id) ? 1 : 0, where);
+      assert.equal(entry.legendShown, on.has(entry.id), where);
+      // The legend is the layer's own, color for color.
+      assert.deepEqual(
+        entry.legend.map(({ color, label }) => ({ color: color.replaceAll(",", ""), label })),
+        layers[index].legend,
+        where,
+      );
+    }
+  }
+  assert.equal(on.size, 0);
+});
+
 test("a mistake in a layer's shader is reported with the layer's name", async () => {
   const errors = await callProbe(
     harness.page,
