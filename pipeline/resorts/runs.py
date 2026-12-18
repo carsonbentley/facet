@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import core  # noqa: E402
+import resort_core as core  # noqa: E402
 
 HERE = Path(__file__).parent
 BOX = json.loads((HERE.parent / "sources" / "wasatch.json").read_text())

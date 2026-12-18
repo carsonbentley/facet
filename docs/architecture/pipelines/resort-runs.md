@@ -58,7 +58,7 @@ Three places are not public ski resorts in the usual sense: Wasatch Peaks Ranch 
 
 ## How it is tested
 
-`pipeline/resorts/test_core.py`, with no network:
+`pipeline/resorts/test_resort_core.py`, with no network:
 
 - **The grid matches PROJ to the millimeter** at three points across the box. The projection is written out in the code, about twenty lines, so the pipeline needs nothing installed.
 - **A run keeps its piste name over the name of the road it follows,** and its line comes out in meters.

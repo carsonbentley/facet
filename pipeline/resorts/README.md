@@ -4,9 +4,9 @@ Pulls every resort's runs and lifts from OpenStreetMap and puts them on the terr
 
 | File | What it is |
 | --- | --- |
-| `core.py` | The arithmetic: which ways are runs and lifts, their lines in grid meters, and which resort each belongs to. No network and no files |
+| `resort_core.py` | The arithmetic: which ways are runs and lifts, their lines in grid meters, and which resort each belongs to. No network and no files |
 | `runs.py` | The command. Asks OpenStreetMap, builds, and writes the two files below |
-| `test_core.py` | Tests for the arithmetic. They run in CI |
+| `test_resort_core.py` | Tests for the arithmetic. They run in CI |
 | `results/runs-report.json` | Counts and lengths for each resort. Holds none of OpenStreetMap's lines |
 
 ## Run it

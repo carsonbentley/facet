@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-import core  # noqa: E402
+import resort_core as core  # noqa: E402
 
 # Latitude and longitude with their UTM 12N meters, worked out with PROJ (EPSG:26912).
 KNOWN = (
