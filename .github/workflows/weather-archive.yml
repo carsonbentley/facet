@@ -1,0 +1,81 @@
+name: Weather archive
+
+# Every hour: asks the National Weather Service and SNOTEL for the stations
+# in the box and adds what they answer to the weather archive in the storage
+# bucket, under weather/ (ADR 024). The weather service keeps seven days,
+# so a reading this job never saved is gone.
+#
+# The upload goes through pipeline/publish/publish.py and no other way, so
+# it is counted against the free-tier budget like every other upload
+# (docs/architecture/pipelines/free-tier-budget.md).
+#
+# Needs the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
+
+on:
+  schedule:
+    # Not on the hour, when GitHub is busiest and scheduled runs start latest.
+    - cron: "43 * * * *"
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "How many hours back to ask. Left empty, it is worked out from the last run that succeeded."
+        required: false
+      dry_run:
+        description: "Pull, and say what an upload would cost, but upload nothing."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+# The same group as the terrain upload: two uploads at once would each
+# count the bucket without the other.
+concurrency:
+  group: publish-terrain
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    name: Pull the stations and add to the archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pipeline/publish/requirements.txt
+      - run: pip install -r pipeline/publish/requirements.txt
+      - name: Work out how far back to ask
+        id: window
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.hours }}
+        # Three hours when the last run was an hour ago. More when runs were
+        # missed, for whatever reason: everything since the last run that
+        # succeeded, and two hours more. The pull itself stops at seven days.
+        run: |
+          hours="$ASKED"
+          if [ -z "$hours" ]; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/weather-archive.yml/runs?status=success&per_page=1" \
+              --jq '.workflow_runs[0].run_started_at // empty' || true)
+            if [ -n "$last" ]; then
+              hours=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 3600 + 2 ))
+            else
+              hours=24
+            fi
+            if [ "$hours" -lt 3 ]; then hours=3; fi
+          fi
+          echo "Asking for the last $hours hours."
+          echo "hours=$hours" >> "$GITHUB_OUTPUT"
+      - name: Pull
+        run: python pipeline/weather/archive.py --out archive --hours "${{ steps.window.outputs.hours }}"
+      - name: Add to the archive
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python pipeline/publish/publish.py archive --prefix weather $DRY_RUN
