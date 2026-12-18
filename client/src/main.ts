@@ -15,6 +15,7 @@ import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid } from "./terrain/pyramid";
 import { LAYERS } from "./layers";
 import { attachLayerControls } from "./layers/controls";
+import { runs, runsPainter, strokesOf, type RunsFile, type Stroke } from "./layers/runs";
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
 import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
@@ -37,6 +38,12 @@ function resizeToDisplay(canvas: HTMLCanvasElement, maxSize: number): boolean {
  * pipeline/pyramid. BASE_URL is "/" in dev and "/facet/" when deployed.
  */
 const PYRAMID_URL = `${import.meta.env.BASE_URL}tiles/alta-dev/`;
+/**
+ * The runs and lifts of the box, from the resort pipeline: one file, read
+ * through the same Worker as the terrain (ADR 027). A new folder each time
+ * the file changes, so a browser can keep it for good.
+ */
+const RUNS_URL = "https://facet-tiles.carsonbentley7.workers.dev/resorts/wasatch-1/runs.json";
 
 interface Terrain {
   /** The square of ground the opening view frames. */
@@ -57,6 +64,8 @@ interface Terrain {
   };
   /** Shown in the corner: what is on screen and whose data it is. */
   caption: string;
+  /** Gives every loaded tile its layers' pictures again, after what they are made from has arrived. */
+  repaint(): void;
 }
 
 /** "12 tiles, 1 m to 8 m between samples, 3 more loading. 41 tiles in memory, 86 MB of 384 MB". */
@@ -78,14 +87,18 @@ function describe({ drawnByLevel, tiles, waiting, memory }: StreamedFrame): stri
  * one. The caption says which of the two is on screen, so made-up hills
  * are never mistaken for a real place.
  */
-async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Promise<Terrain> {
+async function loadTerrain(
+  renderer: TerrainRenderer,
+  onChange: () => void,
+  paint: (tile: TerrainTile) => void,
+): Promise<Terrain> {
   try {
     const pyramid = await loadPyramid(PYRAMID_URL);
     const budget = tileBudgetFor({
       deviceMemory: (navigator as { deviceMemory?: number }).deviceMemory,
       coarsePointer: window.matchMedia("(pointer: coarse)").matches,
     });
-    const streamed = createStreamedTerrain(pyramid, renderer, onChange, { budget });
+    const streamed = createStreamedTerrain(pyramid, renderer, onChange, { budget, paint });
     const { built, license } = pyramid.manifest;
     return {
       extent: pyramid.extent,
@@ -100,6 +113,7 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
         };
       },
       caption: `${built.title ?? "Terrain"}. Bare-earth lidar from the USGS 3D Elevation Program. ${license}`,
+      repaint: streamed.repaint,
     };
   } catch (error) {
     console.warn("Could not load the terrain manifest, showing stand-in hills instead.", error);
@@ -110,8 +124,18 @@ async function loadTerrain(renderer: TerrainRenderer, onChange: () => void): Pro
       heightAt: (x, y) => heightAt(heightmap, x, y),
       frame: () => ({ tiles, status: "", easing: false, mending: false }),
       caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
+      // Made-up hills have no runs.
+      repaint() {},
     };
   }
+}
+
+/** The runs and lifts, ready to draw. Throws if the file cannot be had or read. */
+async function loadRuns(): Promise<{ strokes: Stroke[]; credit: string }> {
+  const response = await fetch(RUNS_URL);
+  if (!response.ok) throw new Error(`${RUNS_URL} answered ${response.status}`);
+  const file = (await response.json()) as RunsFile;
+  return { strokes: strokesOf(file), credit: file.credit };
 }
 
 /** Puts text in one of the page's corner notes, or hides the note if there is none. */
@@ -182,7 +206,16 @@ async function start(): Promise<void> {
     });
   };
 
-  terrain = await loadTerrain(renderer, requestFrame);
+  // The runs layer's lines arrive after the first tiles, if they arrive.
+  // Until then no tile has a picture of them.
+  let strokes: Stroke[] | undefined;
+  const paint = (tile: TerrainTile) => {
+    if (!strokes) return;
+    const { west, north, size, spacing } = tile.heightmap;
+    tile.paint(runs.id, runsPainter(strokes, { west, north, reach: (size - 1) * spacing }));
+  };
+
+  terrain = await loadTerrain(renderer, requestFrame, paint);
   camera = defaultViewOf(terrain.extent);
 
   new ResizeObserver(requestFrame).observe(canvas);
@@ -190,8 +223,23 @@ async function start(): Promise<void> {
   const sunPanel = document.querySelector<HTMLElement>("#sun");
   if (sunPanel) attachSunControls(sunPanel, sun, requestFrame);
   const layersPanel = document.querySelector<HTMLElement>("#layers");
-  if (layersPanel) attachLayerControls(layersPanel, renderer, requestFrame);
+  // The runs layer's switch cannot be used until its lines are here.
+  const layers = layersPanel
+    ? attachLayerControls(layersPanel, renderer, requestFrame, [runs.id])
+    : undefined;
   requestFrame();
+  const loaded = terrain;
+  loadRuns()
+    .then((file) => {
+      strokes = file.strokes;
+      loaded.repaint();
+      layers?.setAvailable(runs.id, true);
+      // The lines are OpenStreetMap's, and the page says so (ADR 017).
+      showNote("#caption", `${loaded.caption} Runs and lifts ${file.credit}.`);
+    })
+    .catch((error: unknown) => {
+      console.warn("Could not load the runs and lifts. The layer stays off.", error);
+    });
 
   // WebGPU validation errors do not throw. Without a listener they can pass
   // unseen, so they are sent to the console where a developer will find them.
