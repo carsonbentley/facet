@@ -7,7 +7,14 @@ import { after, before, test } from "node:test";
 import { callProbe, loadTerrain, openHarness, renderFrame, renderTiles } from "./browser.mjs";
 import { compareShading, correlation } from "./checks.mjs";
 import { writePng } from "./image.mjs";
-import { SLOPE_BANDS, slopeBand, slopeDegrees } from "./shade.mjs";
+import {
+  ASPECT_FLAT,
+  aspectDegrees,
+  aspectSector,
+  SLOPE_BANDS,
+  slopeBand,
+  slopeDegrees,
+} from "./shade.mjs";
 
 const WIDTH = 384;
 const HEIGHT = 256;
@@ -196,4 +203,46 @@ test("the slope bands are the same from a coarse tile as from the fine tiles und
   assert.ok(banded <= 0.01, `${(banded * 100).toFixed(2)}% of the pixels change at a level change`);
   // Drawn from their own samples the two differ far more: the check can tell.
   assert.ok(plain > 5 * banded, `from their own samples only ${(plain * 100).toFixed(2)}% differ`);
+});
+
+/** A compared pixel this close to the line between two sectors, in degrees, may be either side of it. */
+const NEAR_A_SECTOR = 4;
+const nearASector = ({ gradient }) =>
+  Math.abs(((aspectDegrees(gradient) + 22.5) % 45) - 22.5) > 22.5 - NEAR_A_SECTOR ||
+  Math.abs(slopeDegrees(gradient) - ASPECT_FLAT) < 1;
+
+test("the hills are colored by the way each slope faces", async () => {
+  const layers = { aspect: 1 };
+  // From straight above every side of both hills is in view.
+  const camera = { elevation: (80 * Math.PI) / 180 };
+  const frame = await renderFrame(harness.page, camera, WIDTH, HEIGHT, undefined, {}, layers);
+  writePng(frame, `${OUTPUT_DIR}layer-aspect-hills.png`);
+  assert.deepEqual(frame.errors, [], "WebGPU reported errors");
+  const { errors } = compareShading(frame, [hills], hills, undefined, layers);
+  const clear = errors.filter((error) => !nearASector(error));
+  // Flat ground and all eight sectors are there.
+  const counts = [-1, 0, 1, 2, 3, 4, 5, 6, 7].map(
+    (sector) => clear.filter(({ gradient }) => aspectSector(gradient) === sector).length,
+  );
+  assert.ok(
+    counts.every((count) => count >= 1) && clear.length >= 50,
+    `pixels compared on flat ground and facing N, NE, E, SE, S, SW, W, NW: ${counts}`,
+  );
+  for (const { column, row, drawn, expected, off } of clear) {
+    assert.ok(off <= 8, `pixel (${column}, ${row}): drawn ${drawn}, the model says ${expected}`);
+  }
+  const plain = compareShading(frame, [hills]).errors.filter(
+    (error) => !nearASector(error) && aspectSector(error.gradient) >= 0,
+  );
+  assert.ok(median(plain) > 30, "the colored ground looks like the ground with no layer");
+});
+
+test("the real tile is colored by aspect as the model says", async () => {
+  const layers = { aspect: 1 };
+  const frame = await draw("layer-aspect-tile", TILE_NAME, layers);
+  const { errors } = compareShading(frame, [tile], tile, undefined, layers);
+  const clear = errors.filter((error) => !nearASector(error));
+  if (process.env.RENDER_TEST_VERBOSE) console.log(clear.length, median(clear));
+  assert.ok(clear.length >= 30, `only ${clear.length} pixels were compared`);
+  assert.ok(median(clear) <= 4, `half the pixels are more than ${median(clear)} steps off`);
 });
