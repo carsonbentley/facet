@@ -71,9 +71,32 @@ const EDGE_PIXELS = 1.25;
 const EDGE_COLOR = "rgb(255 255 255 / 0.85)";
 /** How much of an open slope's color covers the ground inside its outline. */
 const AREA_COVER = 0.3;
+/** The color round a run or lift that has been picked, and how far it reaches past the line, in pixels. */
+const PICKED_COLOR = "rgb(255 214 10)";
+const PICKED_PIXELS = 3;
+
+/** What OpenStreetMap calls each kind of lift, in words for the page. */
+const LIFT_KINDS: Record<string, string> = {
+  chair_lift: "Chair lift",
+  gondola: "Gondola",
+  cable_car: "Tram",
+  magic_carpet: "Magic carpet",
+  rope_tow: "Rope tow",
+  platter: "Platter lift",
+};
 
 /** One run or lift as it is drawn, with the rectangle of ground it lies in. */
 export interface Stroke {
+  /** OpenStreetMap's number for the way, which is also how a picked one is told from the rest. */
+  osm: number;
+  /** Its name on the map, or null if the map has none. */
+  name: string | null;
+  /** What it is, in words: "Easy run", "Intermediate open slope", "Run, not graded", "Chair lift". */
+  what: string;
+  /** The resort it belongs to, or null for one that is in none. */
+  resort: string | null;
+  /** Meters along the line, on the map: the slope's own length is a little more. */
+  length: number;
   style: Style;
   /** True for the outline of an open slope, which is filled and not only drawn round. */
   area: boolean;
@@ -90,8 +113,20 @@ export function strokesOf(file: RunsFile): Stroke[] {
     throw new Error(`the runs file is "${file.format}", and this page reads "${RUNS_FORMAT}"`);
   }
   const strokes: Stroke[] = [];
-  const add = (style: Style, area: boolean, line: readonly Point[]) => {
+  const add = (
+    way: { osm: number; name: string | null; line: readonly Point[] },
+    resort: string | null,
+    what: string,
+    style: Style,
+    area: boolean,
+  ) => {
+    const { osm, name, line } = way;
     if (line.length < 2) return;
+    let length = 0;
+    line.forEach(([x, y], index) => {
+      const before = line[index - 1];
+      if (before) length += Math.hypot(x - before[0], y - before[1]);
+    });
     let west = Infinity;
     let east = -Infinity;
     let south = Infinity;
@@ -102,11 +137,22 @@ export function strokesOf(file: RunsFile): Stroke[] {
       south = Math.min(south, y);
       north = Math.max(north, y);
     }
-    strokes.push({ style, area, line, west, east, south, north });
+    strokes.push({ osm, name, what, resort, length, style, area, line, west, east, south, north });
   };
-  for (const { runs, lifts } of [...file.resorts, file.outside]) {
-    for (const run of runs) add(GRADES[run.difficulty ?? ""] ?? "unknown", run.area, run.line);
-    for (const lift of lifts) add("lift", false, lift.line);
+  const places = [...file.resorts, { name: null, ...file.outside }];
+  for (const { name: resort, runs, lifts } of places) {
+    for (const run of runs) {
+      const style = GRADES[run.difficulty ?? ""] ?? "unknown";
+      // The map's own word for the grade: "expert" is not lost in "advanced".
+      const grade = run.difficulty ?? "";
+      const kind = run.area ? "open slope" : "run";
+      const what =
+        style === "unknown"
+          ? `${kind[0]?.toUpperCase()}${kind.slice(1)}, not graded`
+          : `${grade[0]?.toUpperCase()}${grade.slice(1)} ${kind}`;
+      add(run, resort, what, style, run.area);
+    }
+    for (const lift of lifts) add(lift, resort, LIFT_KINDS[lift.kind] ?? "Lift", "lift", false);
   }
   return strokes;
 }
@@ -125,8 +171,9 @@ export function strokesOn(
   ground: Ground,
   size = RUN_PICTURE_SIZE,
 ): Stroke[] {
-  // A line just outside still reaches in by half its width.
-  const margin = ((LINE_PIXELS / 2 + EDGE_PIXELS) * ground.reach) / size;
+  // A line just outside still reaches in by half its width, and by the
+  // color round it if it is the picked one.
+  const margin = ((LINE_PIXELS / 2 + PICKED_PIXELS) * ground.reach) / size;
   const east = ground.west + ground.reach + margin;
   const south = ground.north - ground.reach - margin;
   const found = strokes.filter(
@@ -144,11 +191,13 @@ export function strokesOn(
 /**
  * What paints the runs layer's picture of the tile on `ground`, or
  * `undefined` if no run or lift comes near it: most tiles, which then
- * have no picture and cost nothing.
+ * have no picture and cost nothing. `picked` is drawn last, with a bright
+ * color round it.
  */
 export function runsPainter(
   strokes: readonly Stroke[],
   ground: Ground,
+  picked?: Stroke,
   size = RUN_PICTURE_SIZE,
 ): Painter | undefined {
   const mine = strokesOn(strokes, ground, size);
@@ -170,11 +219,16 @@ export function runsPainter(
     };
     context.lineJoin = "round";
     context.lineCap = "round";
-    for (const stroke of mine) {
+    const draw = (stroke: Stroke, isPicked: boolean) => {
       const { color } = STYLES[stroke.style];
       const width = stroke.style === "lift" ? LIFT_PIXELS : LINE_PIXELS;
       trace(stroke);
-      if (stroke.area) {
+      if (isPicked) {
+        if (stroke.area) context.closePath();
+        context.strokeStyle = PICKED_COLOR;
+        context.lineWidth = width + 2 * PICKED_PIXELS;
+        context.stroke();
+      } else if (stroke.area) {
         context.closePath();
         context.globalAlpha = AREA_COVER;
         context.fillStyle = color;
@@ -188,6 +242,12 @@ export function runsPainter(
       context.strokeStyle = color;
       context.lineWidth = width;
       context.stroke();
+    };
+    for (const stroke of mine) if (stroke !== picked) draw(stroke, false);
+    if (picked && mine.includes(picked)) {
+      // An open slope keeps its fill under the bright outline.
+      if (picked.area) draw(picked, false);
+      draw(picked, true);
     }
     return canvas;
   };
@@ -205,3 +265,72 @@ fn layer_runs(surface: Surface, values: LayerValues) -> vec4f {
 }
 `,
 };
+
+/** How far a point is from a piece of a line, in meters. */
+function distanceToPiece(x: number, y: number, [ax, ay]: Point, [bx, by]: Point): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const span = dx * dx + dy * dy;
+  const t = span === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / span));
+  return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+}
+
+/** Whether a point is inside a closed outline: a ray east from it crosses the outline an odd number of times. */
+function isInside(x: number, y: number, outline: readonly Point[]): boolean {
+  let inside = false;
+  outline.forEach(([ax, ay], index) => {
+    const [bx, by] = outline[(index + 1) % outline.length] as Point;
+    if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+  });
+  return inside;
+}
+
+/**
+ * The run or lift at a place on the map: the one whose line passes
+ * nearest, if that is within `reach` meters. Failing that, the smallest
+ * open slope the place is inside. `undefined` if there is neither.
+ */
+export function strokeAt(
+  strokes: readonly Stroke[],
+  x: number,
+  y: number,
+  reach: number,
+): Stroke | undefined {
+  let nearest: Stroke | undefined;
+  let nearestDistance = reach;
+  let around: Stroke | undefined;
+  for (const stroke of strokes) {
+    if (
+      x < stroke.west - reach ||
+      x > stroke.east + reach ||
+      y < stroke.south - reach ||
+      y > stroke.north + reach
+    ) {
+      continue;
+    }
+    for (let index = 1; index < stroke.line.length; index++) {
+      const distance = distanceToPiece(
+        x,
+        y,
+        stroke.line[index - 1] as Point,
+        stroke.line[index] as Point,
+      );
+      if (distance <= nearestDistance) {
+        nearest = stroke;
+        nearestDistance = distance;
+      }
+    }
+    if (stroke.area && isInside(x, y, stroke.line)) {
+      const size = (s: Stroke) => (s.east - s.west) * (s.north - s.south);
+      if (!around || size(stroke) < size(around)) around = stroke;
+    }
+  }
+  return nearest ?? around;
+}
+
+/** A run or lift in a line for the page: "Wildcat. Chair lift, Alta Ski Area, 1.3 km". */
+export function describeStroke({ name, what, resort, length }: Stroke): string {
+  const long = length >= 1000 ? `${(length / 1000).toFixed(1)} km` : `${Math.round(length)} m`;
+  const parts = [what, ...(resort ? [resort] : []), long];
+  return `${name ?? "No name on the map"}. ${parts.join(", ")}`;
+}
