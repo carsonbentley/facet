@@ -25,7 +25,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | 017 | OSM data separation | ODbL run and lift files kept apart from scores and conditions | Proposed | M5 |
 | [018](018-storage-and-compute-host.md) | Storage and compute host | Data on Cloudflare R2, jobs on GitHub Actions, client on GitHub Pages | Accepted | M2 |
 | [019](019-station-data-source.md) | Station data source | Public sources (SNOTEL, NWS API) as the base; Synoptic optional if approved | Accepted | M6 |
-| 024 | Weather archive | Every hourly station and weather pull is kept from the first run, in files that are never rewritten; nothing keeps only the latest | Decided | M6 |
+| [024](024-weather-archive.md) | Weather archive | Every hourly station pull is kept as it was received, in files that are never rewritten, in the storage bucket; nothing keeps only the latest | Accepted | M6 |
 | 025 | Modelled snowpack | SLF SNOWPACK run as a separate program by a scheduled job, for stations and virtual slopes; shown as modelled layers, never as stability | Decided | M11 |
 | 026 | Offline copy on a phone | How the day's tiles and conditions are saved on the phone, how much, and when they are thrown away | Open | M12 |
 | [020](020-normals-for-lighting.md) | Normals for lighting | Worked out by the client from each tile's own heights, one picture per level in a texture; the pipeline publishes none | Accepted | M3 |
