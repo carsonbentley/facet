@@ -4,7 +4,7 @@ Facet's data lives in a Cloudflare R2 bucket ([ADR 018](../../adr/018-storage-an
 
 - **Decision:** [ADR 027](../../adr/027-tiles-through-a-worker.md)
 - **Code:** [`pipeline/publish/`](../../../pipeline/publish/README.md) and [`worker/`](../../../worker/README.md)
-- **Monitor:** [`.github/workflows/r2-usage.yml`](../../../.github/workflows/r2-usage.yml), every hour
+- **Monitor:** [`.github/workflows/r2-usage.yml`](../../../.github/workflows/r2-usage.yml), asked for every hour and run by GitHub every few hours
 - **Checked on:** 2026-12-17, against Cloudflare's [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [spend management](https://developers.cloudflare.com/billing/manage/spend-management/) and [budget alerts](https://developers.cloudflare.com/billing/manage/budget-alerts/) pages
 
 ## What is free, and what going over costs
@@ -69,11 +69,13 @@ What it cannot see: an upload made some other way, by the dashboard or another t
 
 ## Guard 3: the monitor, and the shut-off
 
-Guards 1 and 2 cap what Facet's own code can cause. The monitor watches what the account was really billed for, whoever did it. Every hour a GitHub Actions job asks Cloudflare for the last 31 days of R2 use across the account, and compares it with the free allowance:
+Guards 1 and 2 cap what Facet's own code can cause. The monitor watches what the account was really billed for, whoever did it. A GitHub Actions job asks Cloudflare for the last 31 days of R2 use across the account, and compares it with the free allowance:
 
 - **Under half of every allowance:** nothing happens.
 - **Half or more of any:** the job fails, and GitHub mails the repository's owner. Nothing is turned off.
 - **Four fifths or more of any:** the job also takes the Worker off its public address, and turns off the bucket's `r2.dev` address in case someone turned it on. The page then cannot load its manifest and draws its stand-in hills, as it does when the terrain is missing. Turning it back on is a person's decision: Workers & Pages, `facet-tiles`, Settings, Domains & Routes.
+
+The job is scheduled for every hour, and GitHub does not keep to that. On its first day it ran the job once in thirteen hours. GitHub says scheduled jobs can be late when it is busy, and here they mostly are. So the monitor should be read as a check every few hours. That is enough for what it is for: guards 1 and 2 are the limits, and they do not wait for it. Running it on Cloudflare's own scheduler inside the Worker would keep to the hour, at the price of storing the account's API token on the Worker as well. Carson chose on 2026-12-18 to leave it on GitHub.
 
 The Worker's deploy runs the same check first and refuses past four fifths, so a deploy cannot put back a Worker the monitor took down.
 
@@ -81,12 +83,14 @@ With guards 1 and 2 working, the monitor should never fire. It is there for what
 
 The monitor does nothing until its token exists (the checklist below). Until then it runs, warns that it is not watching, and passes.
 
-## What is not proven yet
+## What has run for real, and what has not
 
-- **The Worker** is tested in CI against a stand-in bucket, and was run in Cloudflare's local runtime with a brotli tile: the stored bytes come back unchanged with `Content-Encoding: br`, the second request is answered from the cache, and query strings, other folders and writes are refused. It has not been deployed.
-- **The upload job** was run with the real S3 library against a stand-in S3 server. It has not run against R2.
-- **The monitor's** usage query and its two shut-off requests are written from Cloudflare's API pages and have never been sent. The first run by hand from the Actions tab, after the token is added, is their test.
-- **That Cloudflare's cache answers on a `workers.dev` address** is what its documentation implies and not something measured here. If it does not, every request reaches the bucket, and the daily cap still holds.
+Everything was first run against the real account on 2026-12-17 and 2026-12-18:
+
+- **The Worker** is deployed. From outside, it serves tiles with `Content-Encoding: br` and the year-long cache header, refuses query strings, other folders and writes, and Cloudflare's cache answers repeats on the `workers.dev` address.
+- **The upload job** put up the whole terrain: 30,310 files, 3.30 GB, in 30,310 requests, with nothing refused and nothing retried.
+- **The monitor's** usage query returns the account's real numbers. After the first upload they were 22% of free storage, 3% of free write operations and under 0.1% of free reads. Cloudflare's storage figure lags behind the bucket by some hours.
+- **The shut-off has never been sent.** Its two requests are written from Cloudflare's API pages. Testing them means taking the Worker down, so they stay untested until someone decides an outage of a minute is worth knowing.
 
 ## Checklist for the Cloudflare account
 
