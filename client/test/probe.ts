@@ -44,6 +44,7 @@ import {
   type TerrainTile,
 } from "../src/terrain/renderer";
 import { LAYERS } from "../src/layers";
+import type { Layer } from "../src/layers/layer";
 import { attachLayerControls } from "../src/layers/controls";
 import {
   createPyramid,
@@ -359,6 +360,8 @@ interface Shot {
   height: number;
   /** Whether far ground is drawn in the shape of coarser levels, as the app draws a pyramid. */
   morph?: boolean;
+  /** The renderer to draw with, if not the one made with the page's layers. */
+  renderer?: TerrainRenderer;
 }
 
 /**
@@ -384,7 +387,7 @@ async function capture(
 
   const matrix = viewProjection(camera, width / height);
   const towardSun = sunDirection(shot.sun);
-  const renderer = await getRenderer(device);
+  const renderer = shot.renderer ?? (await getRenderer(device));
   const eye = cameraPosition(camera);
   const detail = shot.morph ? fullDetailDistance(height / (2 * Math.tan(camera.fovY / 2))) : 0;
   renderer.render(
@@ -455,6 +458,111 @@ export async function renderFrame(
     });
   } finally {
     for (const id of Object.keys(layerStrengths)) layered.setLayer(id, 0);
+  }
+}
+
+/** A layer for the tests that shows its picture of a tile as it is, over the lit ground. */
+const STAMP: Layer = {
+  id: "stamp",
+  title: "Stamp",
+  legend: [],
+  stage: "ink",
+  picture: true,
+  wgsl: `
+fn layer_stamp(surface: Surface, values: LayerValues) -> vec4f {
+  return picture_at(layer_stamp_picture, surface);
+}
+`,
+};
+let stampedPromise: Promise<TerrainRenderer & LayerControls> | undefined;
+
+/** A rectangle of a picture, in shares of its width and height from the top left, and its CSS color. */
+export interface PaintedRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+}
+
+/**
+ * Draws one frame of `source` as `renderFrame` does, with a renderer that
+ * has the page's layers and one more, which shows a picture of the tile:
+ * `rects` filled on a clear canvas of `size` pixels a side. With `rects`
+ * null the tile is given no picture. `again` puts the tile on the GPU and
+ * frees all of it once before the frame, so the frame is of a tile whose
+ * picture had to be made a second time. `camera` changes the starting view.
+ *
+ * Returns the frame with how many times the picture was made, the bytes
+ * the tile held on the GPU when drawn, and what the compiler said.
+ */
+export async function renderPainted(
+  source: ProbeSource,
+  width: number,
+  height: number,
+  rects: PaintedRect[] | null,
+  options: {
+    size?: number;
+    strength?: number;
+    again?: boolean;
+    camera?: Partial<OrbitCamera>;
+  } = {},
+) {
+  const device = await getDevice();
+  stampedPromise ??= Promise.resolve(
+    createTerrainRenderer(device, COLOR_FORMAT, [...LAYERS, STAMP]),
+  );
+  const renderer = await stampedPromise;
+  const scene = await getScene(source);
+  const size = options.size ?? 64;
+  let painted = 0;
+  const tile = renderer.createTile(scene.heightmap);
+  if (rects) {
+    tile.paint("stamp", () => {
+      painted += 1;
+      const canvas = new OffscreenCanvas(size, size);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no 2D canvas off screen");
+      for (const rect of rects) {
+        context.fillStyle = rect.color;
+        context.fillRect(rect.x * size, rect.y * size, rect.width * size, rect.height * size);
+      }
+      return canvas;
+    });
+  }
+  if (options.again) {
+    tile.upload();
+    tile.release("all");
+  }
+  const freed = tile.gpuBytes;
+  renderer.setLayer("stamp", options.strength ?? 1);
+  let gpuBytes = 0;
+  try {
+    const frame = await capture(
+      {
+        camera: { ...scene.camera, ...options.camera },
+        sun: createDefaultSun(),
+        width,
+        height,
+        renderer,
+      },
+      async () => {
+        tile.upload();
+        gpuBytes = tile.gpuBytes;
+        return [tile];
+      },
+    );
+    return {
+      ...frame,
+      painted,
+      gpuBytes,
+      freed,
+      bareBytes: tileGpuBytes(scene.heightmap.size),
+      shaderErrors: await renderer.shaderErrors(),
+    };
+  } finally {
+    renderer.setLayer("stamp", 0);
+    tile.destroy();
   }
 }
 
@@ -1241,6 +1349,7 @@ function countingRenderer(): TerrainRenderer {
         // Mended already, as far as the stream can tell: nothing here has normals.
         mendedFrom: [0, 0, 0, 0],
         mendEdges: () => true,
+        paint() {},
         destroy() {},
       };
     },
