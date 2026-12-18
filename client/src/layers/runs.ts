@@ -328,7 +328,7 @@ export function strokeAt(
   return nearest ?? around;
 }
 
-/** A run or lift in a line for the page: "Wildcat. Chair lift, Alta Ski Area, 1.3 km". */
+/** A run or lift in a line for the page: "Wildcat. Chair lift, Alta Ski Area, 1.1 km". */
 export function describeStroke({ name, what, resort, length }: Stroke): string {
   const long = length >= 1000 ? `${(length / 1000).toFixed(1)} km` : `${Math.round(length)} m`;
   const parts = [what, ...(resort ? [resort] : []), long];

@@ -101,6 +101,16 @@ Slope and aspect are worked out from what every tile already carries. Runs are n
 - **Drawing is on the page's thread, when the tile is first shown.** It measured half a millisecond for a typical 1 m tile and 36 ms for the one coarsest tile (ADR 013). A worker is the next step if a frame is seen to drop.
 - **The page credits OpenStreetMap** in its corner note once the lines are on it ([ADR 017](../../adr/017-openstreetmap-data-kept-apart.md)).
 
+### Picking a run
+
+A click on a run or lift picks it. `client/src/layers/pick.ts` is the whole of it, with the ray in `client/src/camera/ray.ts`.
+
+- **The click is followed to the ground.** A ray from the camera through the clicked point is walked forward over the heights the page has loaded, in steps of a hundredth of the distance, until it goes under the ground, and the crossing is then closed in on.
+- **The nearest line within 8 pixels is the pick.** Eight pixels is turned into meters at that distance, so a far run is as easy to hit as a near one. If no line is that near and the point is inside an open slope, the slope is the pick. Bare ground and sky pick nothing, which is also how a pick is dropped.
+- **The picked one is drawn with a bright edge.** Every loaded tile is handed to the painter again, and the pictures of the tiles in view are made again with that one line drawn last, yellow round it. Nothing is fetched.
+- **A note at the top says what it is:** its name, what kind of run or lift, the resort and its length on the map, such as "Wildcat. Chair lift, Alta Ski Area, 1.1 km".
+- **A drag is not a click.** The pointer has to come up within 4 pixels of where it went down. Switching the runs layer off drops the pick.
+
 ## The switches and the legend
 
 ![The layers panel over the Alta test area with the slope layer on](layer-switches.jpg)
@@ -159,14 +169,17 @@ For the runs layer, in `client/test/runs.test.mjs`, a made-up run, lift and open
 - **Through the stream**, with tiles of several levels in view, the run is one unbroken green line down the frame and no green lies off it.
 - **Lines that arrive after the tiles** give byte for byte the frame of lines that were there first.
 - **The switch** cannot be used while the layer waits, works once it is available, and goes off with the layer if the lines are lost.
-- Seen to fail with tiles not handed to the painter, repainting left out, the picture upside down, and every tile given every line.
+- **A click** on the run, 6 pixels beside it, on the lift, inside the open slope and on its edge picks each, and the note's words are checked. A click 14 pixels off the run, on bare ground and on sky picks nothing.
+- **A picked run** is yellow beside its line and still green on it, and every pixel more than 8 m from it is exactly as it was.
+- Seen to fail with tiles not handed to the painter, repainting left out, the picture upside down, every tile given every line, a reach of 20 pixels, the ray upside down, the picked run drawn like the rest, and open slopes never counted as hit.
 
 ## What is not built yet
 
 - **The real runs have not been seen on the page.** The file of lines has to be published first, and the page then looked at by a person. Until it is published the runs switch stays gray on the live page.
 - **Pictures that are fetched.** Snow and wind (M6) will fetch a tile's picture where runs draw it. The renderer takes either: a painter may return an image that was fetched. What is not built is the fetching and throwing away.
 - **A picture is counted once it is made, not before.** A tile with runs holds 1 MB more on the GPU than a tile without, and the stream learns that in the frame the tile is first drawn. About one tile in 27 has a picture. How the budget behaves with many of them in view has not been measured.
-- **Picking a run** ([issue 126](https://github.com/carsonbentley/facet/issues/126)), and showing its name.
+- **The click itself has not been tried on the page.** The tests pick with the page's own function at chosen pixels. That a click on the real canvas reaches it, and that a drag does not, needs a person.
+- **A picked run's vertical drop and steepness.** The note has what the map gives. The rest comes from the terrain under the line ([issue 124](https://github.com/carsonbentley/facet/issues/124)).
 - **The real page with a layer on has not been looked at.** The test browser cannot show the page's own canvas, so the switches are tested on the panel and the layers on test frames. A person has to look at the two together.
 - **Strength between off and on.** The contract takes any strength from 0 to 1 and the page offers only the two ends. A slider for each layer can come when a layer needs one.
 - **The 45 degree and steeper band is not checked on a known slope.** The made-up hills stop at 41 degrees. The real tile has such ground and fits the model there, pixel by pixel less exactly.
