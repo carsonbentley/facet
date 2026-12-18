@@ -18,7 +18,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | [010](010-tile-addressing-and-encoding.md) | Tile addressing and encoding | Quadtree pyramid of 513-sample heightmap tiles; 16-bit heights at a 2 cm step, three-neighbor predictor, brotli | Accepted | M2 |
 | [011](011-level-of-detail-changes.md) | Changing level of detail | Morph heights and slopes toward coarser levels by distance alone, in the shaders; selection by cell width on screen | Accepted | M3 |
 | [012](012-layer-plug-in-contract.md) | Layer plug-in contract | One pipeline put together from the layers: each layer is a module that declares its name and legend, a piece of shader, its numbers and its files; geometry is drawn once | Accepted | M4 |
-| 013 | Run overlay technique | Rasterize runs into per-tile textures so lines follow the terrain at any detail level | Proposed | M5 |
+| [013](013-runs-drawn-into-tile-textures.md) | Run overlay technique | Runs and lifts are drawn into a texture for each tile by the client, from one file of lines, so they follow the terrain at any detail level | Accepted | M5 |
 | 014 | Time model | Immutable snapshots keyed by UTC time, with one index file | Proposed | M6 |
 | 015 | Shadow technique | Horizon maps per tile or cascaded shadow maps | Open | M7 |
 | 016 | Scoring model and weights | Weighted sum with hand-set, versioned weights; open status as a gate | Proposed | M8 |

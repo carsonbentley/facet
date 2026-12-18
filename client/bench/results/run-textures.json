@@ -1,0 +1,182 @@
+{
+  "what": "Drawing runs and lifts into one texture a tile with an off-screen 2D canvas. Written by bench/run-textures.mjs.",
+  "processor": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "osmDataAsOf": "2026-12-18T01:00:36Z",
+  "lines": 2262,
+  "segments": 34513,
+  "tilesInPyramid": {
+    "0": 22654,
+    "1": 5687,
+    "2": 1464,
+    "3": 372,
+    "4": 96,
+    "5": 24,
+    "6": 8,
+    "7": 2,
+    "8": 1
+  },
+  "rows": [
+    {
+      "level": 0,
+      "metersPerSample": 1,
+      "textureSize": 512,
+      "tiles": 697,
+      "medianMs": 0.5,
+      "worstMs": 3.4,
+      "allTilesMs": 387
+    },
+    {
+      "level": 0,
+      "metersPerSample": 1,
+      "textureSize": 1024,
+      "tiles": 697,
+      "medianMs": 1.3,
+      "worstMs": 3.3,
+      "allTilesMs": 944
+    },
+    {
+      "level": 1,
+      "metersPerSample": 2,
+      "textureSize": 512,
+      "tiles": 241,
+      "medianMs": 0.8,
+      "worstMs": 4.3,
+      "allTilesMs": 229
+    },
+    {
+      "level": 1,
+      "metersPerSample": 2,
+      "textureSize": 1024,
+      "tiles": 241,
+      "medianMs": 1.8,
+      "worstMs": 4.2,
+      "allTilesMs": 478
+    },
+    {
+      "level": 2,
+      "metersPerSample": 4,
+      "textureSize": 512,
+      "tiles": 91,
+      "medianMs": 0.9,
+      "worstMs": 5.1,
+      "allTilesMs": 119
+    },
+    {
+      "level": 2,
+      "metersPerSample": 4,
+      "textureSize": 1024,
+      "tiles": 91,
+      "medianMs": 2,
+      "worstMs": 6.3,
+      "allTilesMs": 214
+    },
+    {
+      "level": 3,
+      "metersPerSample": 8,
+      "textureSize": 512,
+      "tiles": 42,
+      "medianMs": 1.2,
+      "worstMs": 7.4,
+      "allTilesMs": 79
+    },
+    {
+      "level": 3,
+      "metersPerSample": 8,
+      "textureSize": 1024,
+      "tiles": 42,
+      "medianMs": 1.9,
+      "worstMs": 12.1,
+      "allTilesMs": 130
+    },
+    {
+      "level": 4,
+      "metersPerSample": 16,
+      "textureSize": 512,
+      "tiles": 23,
+      "medianMs": 1.6,
+      "worstMs": 13.7,
+      "allTilesMs": 62
+    },
+    {
+      "level": 4,
+      "metersPerSample": 16,
+      "textureSize": 1024,
+      "tiles": 23,
+      "medianMs": 2.3,
+      "worstMs": 17.1,
+      "allTilesMs": 88
+    },
+    {
+      "level": 5,
+      "metersPerSample": 32,
+      "textureSize": 512,
+      "tiles": 14,
+      "medianMs": 1.6,
+      "worstMs": 17.5,
+      "allTilesMs": 48
+    },
+    {
+      "level": 5,
+      "metersPerSample": 32,
+      "textureSize": 1024,
+      "tiles": 14,
+      "medianMs": 2.7,
+      "worstMs": 21,
+      "allTilesMs": 67
+    },
+    {
+      "level": 6,
+      "metersPerSample": 64,
+      "textureSize": 512,
+      "tiles": 6,
+      "medianMs": 8.6,
+      "worstMs": 16.9,
+      "allTilesMs": 42
+    },
+    {
+      "level": 6,
+      "metersPerSample": 64,
+      "textureSize": 1024,
+      "tiles": 6,
+      "medianMs": 10.8,
+      "worstMs": 19.1,
+      "allTilesMs": 53
+    },
+    {
+      "level": 7,
+      "metersPerSample": 128,
+      "textureSize": 512,
+      "tiles": 2,
+      "medianMs": 30.9,
+      "worstMs": 30.9,
+      "allTilesMs": 41
+    },
+    {
+      "level": 7,
+      "metersPerSample": 128,
+      "textureSize": 1024,
+      "tiles": 2,
+      "medianMs": 31,
+      "worstMs": 31,
+      "allTilesMs": 42
+    },
+    {
+      "level": 8,
+      "metersPerSample": 256,
+      "textureSize": 512,
+      "tiles": 1,
+      "medianMs": 36.3,
+      "worstMs": 36.3,
+      "allTilesMs": 36
+    },
+    {
+      "level": 8,
+      "metersPerSample": 256,
+      "textureSize": 1024,
+      "tiles": 1,
+      "medianMs": 39.8,
+      "worstMs": 39.8,
+      "allTilesMs": 40
+    }
+  ]
+}
