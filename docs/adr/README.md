@@ -11,7 +11,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | [003](003-static-hosting-scheduled-jobs.md) | Hosting model | Static files plus scheduled jobs; no database or always-on server | Accepted | M0 |
 | [004](004-standalone-project-boundary.md) | Project boundary | Standalone from the fly-fishing engine; no shared code or contracts | Accepted | M0 |
 | [005](005-terrain-source-and-pipeline.md) | Terrain source and pipeline | Custom offline pipeline with GDAL over 3DEP and UGRC lidar | Accepted | M2 |
-| 006 | Snow model | Data-driven from SNODAS and SNOTEL, not simulated | Decided | M6 |
+| [006](006-snow-model.md) | Snow model | The SNODAS daily grid for depth, water and new snow, drawn at its own kilometre of detail; SNOTEL sites as points and as the daily check; nothing simulated | Accepted | M6 |
 | 007 | Lift and run status | Optional per-resort adapters; the score works without them | Decided | M10 |
 | 008 | Backcountry ranking | None; factors are shown as layers only | Decided | M9 |
 | [009](009-projection-and-grid.md) | Projection and grid | One local UTM 12N grid for all data | Accepted | M2 |

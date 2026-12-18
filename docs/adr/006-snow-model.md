@@ -10,7 +10,7 @@ M6 puts snow on the terrain: how deep it is, how much water it holds and how muc
 
 The forces:
 
-- **Snow is measured at very few points.** 23 SNOTEL sites stand in the box, between 1,820 and 2,822 m, each in a sheltered clearing by design ([ADR 019](019-station-data-source.md)). The terrain goes on to 3,500 m, and most of what is skied is above the highest site.
+- **Snow is measured at very few points.** 23 SNOTEL sites stand in the box, between 1,820 and 2,822 m, each in a sheltered clearing by design ([ADR 019](019-station-data-source.md)). The terrain goes on to over 3,500 m, and most of what is skied is above the highest site.
 - **Somebody already fills the gaps, every day.** The National Weather Service's snow office, NOHRSC, runs SNODAS: a snow model for the whole country that is corrected each day with station, aircraft and satellite measurements, SNOTEL's among them. The National Snow and Ice Data Center keeps every day since 30 September 2003 as [data set G02158](https://nsidc.org/data/g02158/versions/1).
 - **A snow model of Facet's own is a project in itself.** Working out a snowpack from weather needs a season of hourly inputs, radiation that no station here measures, and a comparison with snow pits before anyone should believe it. The roadmap has that as M11, optional, with a model that already exists.
 - **The terrain is a thousand times finer than any snow product.** Tiles go down to 1 m. A map that draws 1 km numbers on 1 m ground can look as if it knows every gully, and it does not.
@@ -29,7 +29,7 @@ How well it fits the mountains is known in outline. In the Colorado Rockies it e
 1. **SNODAS for the grid, SNOTEL for the points.** Take the daily grid as the snow everywhere and show the stations beside it. Costs one 18 MB download a day and almost no code. The snow changes on the map once a day, and a cell is most of a square kilometre.
 2. **Simulate the snowpack in Facet's pipeline.** The finest result in principle, on the terrain's own grid, hour by hour. Weeks of work, inputs the archive does not have yet, and numbers nobody has checked. It would hold up M6 and everything after it.
 3. **Spread the SNOTEL readings over the terrain by elevation.** Fit depth against height each hour and apply it to every tile. Hourly and simple. With 23 sheltered sites that all stand below 2,822 m it guesses the whole upper mountain from a line drawn through the lower one, and takes no account of which side of the range a storm favoured.
-4. **The HRRR weather model's snow depth.** Hourly, and already needed for wind. Its cells are 3 km, nine times the area of a SNODAS cell, and its snow is not corrected with snow measurements the way SNODAS is.
+4. **The HRRR weather model's snow depth.** Hourly, and already needed for wind. Its cells are 3 km, nine times the area of a SNODAS cell, and its snow is not corrected with the stations' snow measurements the way SNODAS is.
 
 ## Decision
 

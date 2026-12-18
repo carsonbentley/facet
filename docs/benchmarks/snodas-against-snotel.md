@@ -46,8 +46,8 @@ How close the SNODAS grid is to the 23 SNOTEL sites in the box, measured once, f
 
 ## What it says
 
-- **The grid is close at the sites and a little low.** 18 of 23 depths are within 15 cm. The worst is Parleys Summit, 13 cm in the grid against 38 cm on the ground.
-- **The two deepest sites are where it is furthest out among the high ones.** Snowbird and Atwater, both in Little Cottonwood, read 94 and 97 cm against 74 in the grid. A cell there takes in a canyon floor and the slopes above it.
+- **The grid is close at the sites and a little low.** 20 of 23 depths are within 15 cm. The worst is Parleys Summit, 13 cm in the grid against 38 cm on the ground.
+- **The two deepest sites are the other two it misses by 20 cm or more.** Snowbird and Atwater, both in Little Cottonwood, read 94 and 97 cm against 74 in the grid. A cell there takes in a canyon floor and the slopes above it.
 - **Water fits better than depth.** Depth also depends on how far the snow has settled, which the model has to work out.
 - **None of this covers the upper mountain.** The highest site is at 2,822 m and every one is sheltered. Over the whole box that evening the grid's middle cell held 15 cm, one cell in ten held more than 52 cm, and the deepest held 91 cm.
 
