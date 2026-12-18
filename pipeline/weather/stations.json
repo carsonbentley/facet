@@ -1,0 +1,731 @@
+{
+  "what": "The stations the weather archive pulls (ADR 024). Made by stations.py; run it again to bring the list up to date.",
+  "box": {
+    "crs": "EPSG:26912",
+    "west": 418000,
+    "east": 466000,
+    "south": 4465000,
+    "north": 4588000
+  },
+  "nwsLowestMeters": 2133.6,
+  "surveyed": "2026-12-18",
+  "nws": [
+    {
+      "id": "ABGUT",
+      "name": "Airbag - Utah Olympic Park",
+      "elevation": 2152,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "AGD",
+      "name": "ALTA - GUARD HOUSE",
+      "elevation": 2682,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "ALT",
+      "name": "ALTA - TOP OF COLLINS",
+      "elevation": 3183,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "AMB",
+      "name": "ALTA - MT BALDY",
+      "elevation": 3373,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "ATAUX",
+      "name": "Atwater Auxiliary",
+      "elevation": 2668,
+      "provider": ""
+    },
+    {
+      "id": "ATB",
+      "name": "ALTA - BASE",
+      "elevation": 2609,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "ATH20",
+      "name": "Atwater Study Plot",
+      "elevation": 2668,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "ATRU1",
+      "name": "ATWATER",
+      "elevation": 2668,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "BLPU1",
+      "name": "BEN LOMOND PEAK",
+      "elevation": 2343,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "BRC",
+      "name": "BRIGHTON CREST",
+      "elevation": 2919,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "BRIU1",
+      "name": "BRIGHTON",
+      "elevation": 2672,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "BRW",
+      "name": "BRIGHTON GREAT WESTERN",
+      "elevation": 3220,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "CLN",
+      "name": "ALTA - COLLINS",
+      "elevation": 2945,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "COOPATAU1",
+      "name": "ALTA",
+      "elevation": 2655,
+      "provider": ""
+    },
+    {
+      "id": "COOPPKCU1",
+      "name": "SILVER LAKE BRIGHTON",
+      "elevation": 2664,
+      "provider": ""
+    },
+    {
+      "id": "DBPU1",
+      "name": "DRY BREAD POND",
+      "elevation": 2530,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "DVB",
+      "name": "DV - BALD EAGLE",
+      "elevation": 2560,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "DVE",
+      "name": "DV - BURNS",
+      "elevation": 2235,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "DVO",
+      "name": "DV - Ontario",
+      "elevation": 2774,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "DVP",
+      "name": "DV - Park Peak",
+      "elevation": 2703,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "DVVUL",
+      "name": "DV - Vulcan",
+      "elevation": 2510,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "E8775",
+      "name": "EW8775 Cedar Hills",
+      "elevation": 4970,
+      "provider": ""
+    },
+    {
+      "id": "ELBUT",
+      "name": "UDOT LCC Elberts",
+      "elevation": 2316,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "EMPUT",
+      "name": "DV - EMPIRE PK",
+      "elevation": 2917,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "FMNU1",
+      "name": "FARMINGTON",
+      "elevation": 2408,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "G4028",
+      "name": "GW4028 COALVILLE",
+      "elevation": 2409,
+      "provider": "APRSWXNET"
+    },
+    {
+      "id": "G8159",
+      "name": "GW8159 PARK CITY",
+      "elevation": 2853,
+      "provider": "APRSWXNET"
+    },
+    {
+      "id": "G8160",
+      "name": "GW8160 PARK CITY",
+      "elevation": 2498,
+      "provider": "APRSWXNET"
+    },
+    {
+      "id": "HARU1",
+      "name": "HARDSCRABBLE",
+      "elevation": 2217,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "HDP",
+      "name": "Hidden Peak",
+      "elevation": 3353,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "HRGU1",
+      "name": "HORSE RIDGE",
+      "elevation": 2499,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "IFF",
+      "name": "CARDIFF PEAK",
+      "elevation": 3066,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "KILU1",
+      "name": "KILFOIL CREEK",
+      "elevation": 2205,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "LIGU1",
+      "name": "LIGHTNING RIDGE",
+      "elevation": 2497,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "LOPU1",
+      "name": "LOOKOUT PEAK",
+      "elevation": 2487,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "MBY",
+      "name": "DV - MOUNT BALDY",
+      "elevation": 2849,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "MLDU1",
+      "name": "MILL-D NORTH",
+      "elevation": 2731,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "OGP",
+      "name": "SNOWBASIN - MOUNT OGDEN",
+      "elevation": 2917,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PC018",
+      "name": "Park City Mountain Resort",
+      "elevation": 2494,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PC056",
+      "name": "Brighton",
+      "elevation": 2650,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PC064",
+      "name": "Albion Basin",
+      "elevation": 2751,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PC065",
+      "name": "Aerie",
+      "elevation": 2280,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PC298",
+      "name": "The Head",
+      "elevation": 2603,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PC409",
+      "name": "MWS UT 5 Big Mountain Pass",
+      "elevation": 2265,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCLML",
+      "name": "PC - Limelite",
+      "elevation": 2755,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCM01",
+      "name": "PC - Murdock",
+      "elevation": 2843,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCM02",
+      "name": "PC - Condor",
+      "elevation": 2742,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCM03",
+      "name": "PC - Lookout",
+      "elevation": 2522,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCM04",
+      "name": "PC - 9990",
+      "elevation": 3045,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCM05",
+      "name": "PC - Tombstone",
+      "elevation": 2721,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCM06",
+      "name": "PC - Daybreak",
+      "elevation": 2816,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCMKCS",
+      "name": "PC - Jupiter",
+      "elevation": 3039,
+      "provider": ""
+    },
+    {
+      "id": "PCMKCW",
+      "name": "PC - Jupiter Wind",
+      "elevation": 3063,
+      "provider": ""
+    },
+    {
+      "id": "PCMSMT",
+      "name": "PC - Summit",
+      "elevation": 2824,
+      "provider": ""
+    },
+    {
+      "id": "PCMSMW",
+      "name": "PC - Summit Wind",
+      "elevation": 2812,
+      "provider": ""
+    },
+    {
+      "id": "PCMSTR",
+      "name": "PC - Tramway",
+      "elevation": 2633,
+      "provider": ""
+    },
+    {
+      "id": "PCRU1",
+      "name": "PARRISH CREEK",
+      "elevation": 2367,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PCT",
+      "name": "PC - Summit",
+      "elevation": 2835,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PKC",
+      "name": "PC - Jupiter",
+      "elevation": 3053,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PSUU1",
+      "name": "PARLEY'S SUMMIT",
+      "elevation": 2312,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "PWDU1",
+      "name": "POWDER MOUNTAIN",
+      "elevation": 2592,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "REY",
+      "name": "Reynolds Peak",
+      "elevation": 2865,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SB2",
+      "name": "SNOWBASIN - STRAW TOP",
+      "elevation": 2805,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SBBWK",
+      "name": "SNOWBASIN - BOARDWALK",
+      "elevation": 2436,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SBDU1",
+      "name": "SNOWBIRD",
+      "elevation": 2797,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SBT15",
+      "name": "SNOWBASIN - STRAWBERRY TOWER 15",
+      "elevation": 2552,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SHPUT",
+      "name": "Sharp Mountain",
+      "elevation": 2769,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SND",
+      "name": "Arrowhead Summit",
+      "elevation": 2515,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SNI",
+      "name": "SNOWBASIN - MID  BOWL",
+      "elevation": 2256,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SNM",
+      "name": "Mid Mountain",
+      "elevation": 2271,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SNV",
+      "name": "DV - RUBY",
+      "elevation": 2530,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SOL",
+      "name": "SOLITUDE POWDERHORN",
+      "elevation": 3014,
+      "provider": ""
+    },
+    {
+      "id": "SOLAP",
+      "name": "SOLITUDE APEX",
+      "elevation": 2762,
+      "provider": ""
+    },
+    {
+      "id": "SOLBS",
+      "name": "SOLITUDE BASE",
+      "elevation": 2499,
+      "provider": ""
+    },
+    {
+      "id": "SOLHP",
+      "name": "SOLITUDE HONEYCOMB PEAK",
+      "elevation": 3197,
+      "provider": ""
+    },
+    {
+      "id": "SOLMB",
+      "name": "SOLITUDE MOONBEAM",
+      "elevation": 2667,
+      "provider": ""
+    },
+    {
+      "id": "SOLSM",
+      "name": "SOLITUDE SUMMIT",
+      "elevation": 2939,
+      "provider": ""
+    },
+    {
+      "id": "SPC",
+      "name": "SPRUCES",
+      "elevation": 2256,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "SWI",
+      "name": "SNOWBASIN - WILDCAT",
+      "elevation": 2348,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "TCRUT",
+      "name": "Canyon Rim - Timpanogos Cave",
+      "elevation": 2445,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "THCU1",
+      "name": "THAYNES CANYON",
+      "elevation": 2818,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "TIMU1",
+      "name": "TIMPANOGOS DIVIDE",
+      "elevation": 2490,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTALC",
+      "name": "Alta - Little Cottonwood Canyon",
+      "elevation": 2602,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTBIG",
+      "name": "SR-65 at Big Mountain Pass",
+      "elevation": 2266,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTBTN",
+      "name": "SR-190 at MP 16 Brighton",
+      "elevation": 2661,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTCDF",
+      "name": "Cardiff - Big Cottonwood Canyon",
+      "elevation": 2224,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTONM",
+      "name": "SR-224 at MP 3 Ontario Mine",
+      "elevation": 2354,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTPOW",
+      "name": "SR-158 at MP 11.5 Powder Mountain",
+      "elevation": 2498,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTPW2",
+      "name": "Powder Mountain 2",
+      "elevation": 2579,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTPW3",
+      "name": "James Peak",
+      "elevation": 2873,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTPW4",
+      "name": "Mary's Lift",
+      "elevation": 2710,
+      "provider": ""
+    },
+    {
+      "id": "UTPW5",
+      "name": "Davenport",
+      "elevation": 2507,
+      "provider": ""
+    },
+    {
+      "id": "UTPWD",
+      "name": "Powder Mountain",
+      "elevation": 2712,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UTWLC",
+      "name": "White Pine - Little Cottonwood Canyon",
+      "elevation": 2341,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UUBWK",
+      "name": "Univ. of Utah Boardwalk",
+      "elevation": 2436,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UUSBP",
+      "name": "Snowbasin Study Plot",
+      "elevation": 2529,
+      "provider": ""
+    },
+    {
+      "id": "UUSNI",
+      "name": "Univ. of Utah Middle Bowl",
+      "elevation": 2256,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UUSSD",
+      "name": "UVU Sundance Study Plot",
+      "elevation": 2184,
+      "provider": "MesoWest"
+    },
+    {
+      "id": "UUWPP",
+      "name": "Wasatch Peaks Study Plot",
+      "elevation": 2373,
+      "provider": ""
+    },
+    {
+      "id": "WPKUT",
+      "name": "West Peak - Utah Olympic Park",
+      "elevation": 2467,
+      "provider": "MesoWest"
+    }
+  ],
+  "snotel": [
+    {
+      "triplet": "1308:UT:SNTL",
+      "name": "Atwater",
+      "elevation": 2667
+    },
+    {
+      "triplet": "332:UT:SNTL",
+      "name": "Ben Lomond Peak",
+      "elevation": 2344
+    },
+    {
+      "triplet": "333:UT:SNTL",
+      "name": "Ben Lomond Trail",
+      "elevation": 1820
+    },
+    {
+      "triplet": "366:UT:SNTL",
+      "name": "Brighton",
+      "elevation": 2679
+    },
+    {
+      "triplet": "455:UT:SNTL",
+      "name": "Dry Bread Pond",
+      "elevation": 2527
+    },
+    {
+      "triplet": "474:UT:SNTL",
+      "name": "Farmington",
+      "elevation": 2414
+    },
+    {
+      "triplet": "1054:UT:SNTL",
+      "name": "Farmington Lower",
+      "elevation": 2088
+    },
+    {
+      "triplet": "896:UT:SNTL",
+      "name": "Hardscrabble",
+      "elevation": 2216
+    },
+    {
+      "triplet": "533:UT:SNTL",
+      "name": "Horse Ridge",
+      "elevation": 2502
+    },
+    {
+      "triplet": "1145:UT:SNTL",
+      "name": "Kilfoil Creek",
+      "elevation": 2204
+    },
+    {
+      "triplet": "1056:UT:SNTL",
+      "name": "Lightning Ridge",
+      "elevation": 2499
+    },
+    {
+      "triplet": "582:UT:SNTL",
+      "name": "Little Bear",
+      "elevation": 1993
+    },
+    {
+      "triplet": "596:UT:SNTL",
+      "name": "Lookout Peak",
+      "elevation": 2484
+    },
+    {
+      "triplet": "972:UT:SNTL",
+      "name": "Louis Meadow",
+      "elevation": 2054
+    },
+    {
+      "triplet": "1321:UT:SNTL",
+      "name": "Mill Creek Canyon",
+      "elevation": 2121
+    },
+    {
+      "triplet": "628:UT:SNTL",
+      "name": "Mill-D North",
+      "elevation": 2725
+    },
+    {
+      "triplet": "684:UT:SNTL",
+      "name": "Parleys Summit",
+      "elevation": 2313
+    },
+    {
+      "triplet": "856:UT:SNTL",
+      "name": "Parleys Upper",
+      "elevation": 2539
+    },
+    {
+      "triplet": "971:UT:SNTL",
+      "name": "Parrish Creek",
+      "elevation": 2365
+    },
+    {
+      "triplet": "1300:UT:SNTL",
+      "name": "Powder Mountain",
+      "elevation": 2588
+    },
+    {
+      "triplet": "766:UT:SNTL",
+      "name": "Snowbird",
+      "elevation": 2795
+    },
+    {
+      "triplet": "814:UT:SNTL",
+      "name": "Thaynes Canyon",
+      "elevation": 2822
+    },
+    {
+      "triplet": "820:UT:SNTL",
+      "name": "Timpanogos Divide",
+      "elevation": 2493
+    }
+  ]
+}

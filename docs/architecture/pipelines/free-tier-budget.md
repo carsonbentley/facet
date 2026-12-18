@@ -52,6 +52,8 @@ Two things would remove the cap, and neither should happen without rereading thi
 
 The whole-box terrain is 3.3 GB in 30,309 files. One copy fits, and so does a second beside it while a new version replaces an old one. A third does not: the job refuses until an old version is deleted, which is free.
 
+The [weather archive](../../adr/024-weather-archive.md) goes through the same job every hour, into `weather/`. It adds two small files a run, about a third of a gigabyte a year. Each run costs about forty write operations, nearly all of them the listing of the bucket, which is about 30,000 a month. Two versions of the terrain and three years of archive fit under the storage cap together. If a cap is reached the hourly upload is refused like any other, and the weather service keeps those readings for seven days.
+
 How it keeps the count honest:
 
 - **Only changed files are sent.** A file whose size and MD5 match the bucket's copy is skipped, so running the job twice costs one listing, not 30,000 uploads.
