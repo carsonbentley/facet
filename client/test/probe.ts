@@ -44,6 +44,7 @@ import {
   type TerrainTile,
 } from "../src/terrain/renderer";
 import { LAYERS } from "../src/layers";
+import { attachLayerControls } from "../src/layers/controls";
 import {
   createPyramid,
   loadPyramid,
@@ -155,6 +156,72 @@ export async function layerInfo() {
     layers: renderer.layers.map(({ id, title, stage, legend }) => ({ id, title, stage, legend })),
     shaderErrors: await renderer.shaderErrors(),
   };
+}
+
+/** What the layers panel shows for one layer, and how strongly the renderer draws it. */
+interface ProbeLayerSwitch {
+  id: string;
+  title: string;
+  checked: boolean;
+  strength: number;
+  legendShown: boolean;
+  legend: { color: string; label: string }[];
+}
+
+/**
+ * Takes the layers panel out of the app's own index.html, attaches the
+ * app's switches to it over a renderer of its own, and clicks the switches
+ * named in `clicks` one after another the way a person would. Returns what
+ * the panel shows before the first click and after each.
+ */
+export async function clickLayerSwitches(clicks: string[]) {
+  const html = await (await fetch("/index.html")).text();
+  const panel = new DOMParser().parseFromString(html, "text/html").querySelector("#layers");
+  if (!(panel instanceof HTMLElement)) throw new Error("index.html has no #layers panel");
+  const hiddenInPage = panel.hidden;
+  // The app's own stylesheet, so that what it hides and shows is what is read.
+  const sheet = document.createElement("link");
+  sheet.rel = "stylesheet";
+  sheet.href = "/src/style.css";
+  await new Promise((resolve, reject) => {
+    sheet.addEventListener("load", resolve);
+    sheet.addEventListener("error", () => reject(new Error("style.css did not load")));
+    document.head.append(sheet);
+  });
+  document.body.append(document.adoptNode(panel));
+
+  const renderer = createTerrainRenderer(await getDevice(), COLOR_FORMAT, LAYERS);
+  let changes = 0;
+  attachLayerControls(panel, renderer, () => changes++);
+  const read = (): ProbeLayerSwitch[] =>
+    [...panel.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((box) => {
+      const id = box.dataset.layer ?? "";
+      const legend = box.parentElement?.nextElementSibling;
+      if (!(legend instanceof HTMLElement)) throw new Error(`${id} has no legend`);
+      return {
+        id,
+        title: box.parentElement?.textContent ?? "",
+        checked: box.checked,
+        strength: renderer.layerStrength(id),
+        legendShown: getComputedStyle(legend).display !== "none",
+        legend: [...legend.querySelectorAll("li")].map((entry) => ({
+          color: entry.querySelector<HTMLElement>(".swatch")?.style.background ?? "",
+          label: entry.textContent ?? "",
+        })),
+      };
+    });
+
+  const states = [read()];
+  for (const id of clicks) {
+    const box = panel.querySelector<HTMLInputElement>(`input[data-layer="${id}"]`);
+    if (!box) throw new Error(`The layers panel has no switch for ${id}`);
+    box.click();
+    states.push(read());
+  }
+  const result = { hiddenInPage, panelHidden: panel.hidden, states, changes };
+  panel.remove();
+  sheet.remove();
+  return result;
 }
 
 /**
