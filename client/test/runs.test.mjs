@@ -1,12 +1,20 @@
 // Runs test: the runs layer, which draws ski runs and lifts into a picture
 // for each tile (ADR 013). The lines here are made up for the test and lie
 // on the real Alta test tiles: a straight run, a lift across it, and an
-// open slope. Frames are drawn in headless Chrome and each checked pixel
+// open slope. They are given in map coordinates, as the resort pipeline's
+// file gives them, and checked in the page's world, where frames are. Frames are drawn in headless Chrome and each checked pixel
 // is turned back into its place on the ground.
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { callProbe, loadTerrain, openHarness, renderPyramid, renderTiles } from "./browser.mjs";
+import {
+  callProbe,
+  loadTerrain,
+  openHarness,
+  pyramidInfo,
+  renderPyramid,
+  renderTiles,
+} from "./browser.mjs";
 import { colorDistance } from "./checks.mjs";
 import { groundAt, pixelAt, project, writePng } from "./image.mjs";
 import { heightAt } from "./raycast.mjs";
@@ -93,6 +101,18 @@ before(async () => {
     ],
     outside: { runs: [], lifts: [] },
   };
+  // The places above are in the page's world, where the tile is. The file
+  // has them on the map: the world is measured from the pyramid's middle.
+  const { worldOrigin } = await pyramidInfo(harness.page, PYRAMID);
+  for (const { runs, lifts } of lines.resorts) {
+    for (const { line } of [...runs, ...lifts]) {
+      for (const point of line) {
+        point[0] += worldOrigin.easting;
+        point[1] += worldOrigin.northing;
+      }
+    }
+  }
+  assert.ok(worldOrigin.northing > 4_000_000, "the pyramid's world starts on the map's own zero");
 });
 
 after(async () => {

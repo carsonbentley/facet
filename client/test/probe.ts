@@ -848,7 +848,7 @@ export async function pickOnTile(
   const [level, column, row] = key.split("/").map(Number) as [number, number, number];
   const heightmap = await loadPyramidTile(pyramid, { level, column, row });
   const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
-  const strokes = strokesOf(runs);
+  const strokes = strokesOf(runs, pyramid.worldOrigin);
   const ground = (x: number, y: number) => heightAt(heightmap, x, y);
   return points.map(([x, y]) => {
     const stroke = pickRun(strokes, camera, { width, height }, x, y, ground);
@@ -1087,7 +1087,7 @@ export async function renderPyramid(
     const view = selectionViewOf(camera, width, height);
     if (options.runs && !lines.strokes) {
       if (options.runsLate) await settle(stream, view, options.rounds, options.rest !== false);
-      lines.strokes = strokesOf(options.runs);
+      lines.strokes = strokesOf(options.runs, pyramid.worldOrigin);
       stream.repaint();
     }
     const settled = await settle(
@@ -1162,7 +1162,7 @@ export async function renderTiles(
     morph: options.morph !== false,
   };
   const made: TerrainTile[] = [];
-  const strokes = options.runs ? strokesOf(options.runs) : undefined;
+  const strokes = options.runs ? strokesOf(options.runs, pyramid.worldOrigin) : undefined;
   let pictureBytes: number[] = [];
   const layered = await getRenderer(await getDevice());
   const strengths = Object.entries(options.layers ?? {});

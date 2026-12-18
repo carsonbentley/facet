@@ -58,6 +58,8 @@ const RUNS_URL = "https://facet-tiles.carsonbentley7.workers.dev/resorts/wasatch
 interface Terrain {
   /** The square of ground the opening view frames. */
   extent: Parameters<typeof defaultViewOf>[0];
+  /** Where on the map the world is measured from, in meters (UTM 12N). */
+  worldOrigin: { easting: number; northing: number };
   /** Ground height at a world position, where it is known. */
   heightAt: GroundHeight;
   /**
@@ -112,6 +114,7 @@ async function loadTerrain(
     const { built, license } = pyramid.manifest;
     return {
       extent: pyramid.extent,
+      worldOrigin: pyramid.worldOrigin,
       heightAt: streamed.heightAt,
       frame(view) {
         const frame = streamed.frame(view);
@@ -131,6 +134,8 @@ async function loadTerrain(
     const tiles = [renderer.createTile(heightmap)];
     return {
       extent: heightmap,
+      // Made-up hills are nowhere on the map.
+      worldOrigin: { easting: 0, northing: 0 },
       heightAt: (x, y) => heightAt(heightmap, x, y),
       frame: () => ({ tiles, status: "", easing: false, mending: false }),
       caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
@@ -141,11 +146,14 @@ async function loadTerrain(
 }
 
 /** The runs and lifts, ready to draw. Throws if the file cannot be had or read. */
-async function loadRuns(): Promise<{ strokes: Stroke[]; credit: string }> {
+async function loadRuns(origin: Terrain["worldOrigin"]): Promise<{
+  strokes: Stroke[];
+  credit: string;
+}> {
   const response = await fetch(RUNS_URL);
   if (!response.ok) throw new Error(`${RUNS_URL} answered ${response.status}`);
   const file = (await response.json()) as RunsFile;
-  return { strokes: strokesOf(file), credit: file.credit };
+  return { strokes: strokesOf(file, origin), credit: file.credit };
 }
 
 /** Puts text in one of the page's corner notes, or hides the note if there is none. */
@@ -278,7 +286,7 @@ async function start(): Promise<void> {
     );
   });
   requestFrame();
-  loadRuns()
+  loadRuns(loaded.worldOrigin)
     .then((file) => {
       strokes = file.strokes;
       loaded.repaint();

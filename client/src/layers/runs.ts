@@ -9,7 +9,11 @@
 import type { Painter } from "../terrain/renderer";
 import type { Layer } from "./layer";
 
-/** A point of a line: meters east and north in the terrain's grid. */
+/**
+ * A point of a line: meters east and north. In the file, on the map (UTM
+ * 12N). In a stroke, in the page's world, which is measured from the
+ * middle of the terrain so that the GPU's 32-bit numbers hold it.
+ */
 type Point = readonly [number, number];
 
 interface Run {
@@ -107,8 +111,13 @@ export interface Stroke {
   north: number;
 }
 
-/** Every run and lift of the file, ready to draw. Throws if the file is not one this code reads. */
-export function strokesOf(file: RunsFile): Stroke[] {
+/**
+ * Every run and lift of the file, ready to draw, moved from the map into
+ * the page's world: `origin` is where the world is measured from
+ * (`worldOrigin` of the terrain's pyramid). Throws if the file is not one
+ * this code reads.
+ */
+export function strokesOf(file: RunsFile, origin: { easting: number; northing: number }): Stroke[] {
   if (file.format !== RUNS_FORMAT) {
     throw new Error(`the runs file is "${file.format}", and this page reads "${RUNS_FORMAT}"`);
   }
@@ -120,8 +129,9 @@ export function strokesOf(file: RunsFile): Stroke[] {
     style: Style,
     area: boolean,
   ) => {
-    const { osm, name, line } = way;
-    if (line.length < 2) return;
+    const { osm, name } = way;
+    if (way.line.length < 2) return;
+    const line = way.line.map(([x, y]): Point => [x - origin.easting, y - origin.northing]);
     let length = 0;
     line.forEach(([x, y], index) => {
       const before = line[index - 1];
