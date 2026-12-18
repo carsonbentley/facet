@@ -80,6 +80,17 @@ export function depthAt(frame, column, row) {
   return frame.depth[row * frame.width + column];
 }
 
+/**
+ * The world point drawn at the center of a pixel, from the depth buffer,
+ * or null where the pixel shows sky.
+ */
+export function groundAt(frame, column, row) {
+  const depth = depthAt(frame, column, row);
+  if (depth === 0) return null;
+  const ndc = [((column + 0.5) / frame.width) * 2 - 1, 1 - ((row + 0.5) / frame.height) * 2, depth];
+  return transformPoint(frame.inverseViewProjection, ndc);
+}
+
 function pngChunk(type, data) {
   const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
   const length = Buffer.alloc(4);

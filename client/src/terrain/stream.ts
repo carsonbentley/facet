@@ -196,6 +196,11 @@ export interface StreamedTerrain {
   idle(): Promise<void>;
   /** The tiles that failed to load, with the reason. They are not asked for again. */
   failures(): string[];
+  /**
+   * Calls the `paint` option again with every tile that is loaded: for when
+   * what a layer's pictures are made from arrives or changes after the tiles.
+   */
+  repaint(): void;
 }
 
 export interface StreamOptions {
@@ -243,6 +248,11 @@ export interface StreamOptions {
    * will be after that long (see `leadOf`). 0 asks only for where it is.
    */
   tileMs?: number;
+  /**
+   * Called with every tile when it is loaded, to give it what paints its
+   * layers' pictures (`paint` of TerrainTile). Left out, tiles have none.
+   */
+  paint?: (tile: TerrainTile) => void;
 }
 
 /** A loaded tile, and what the budget needs to know about it. */
@@ -320,6 +330,7 @@ export function createStreamedTerrain(
     mendEdges: mending = true,
     mendMsPerFrame = MEND_MS_PER_FRAME,
     tileMs,
+    paint,
   }: StreamOptions = {},
 ): StreamedTerrain {
   const { manifest } = pyramid;
@@ -637,6 +648,7 @@ export function createStreamedTerrain(
           skirt,
           walls: walls ? { floor, open } : undefined,
         });
+        paint?.(tile);
         // The latest view asked for it, so it counts as used by that view.
         // Its textures are made in the next frame that asks about it.
         arrived++;
@@ -853,5 +865,10 @@ export function createStreamedTerrain(
         settleIfIdle();
       }),
     failures: () => [...failed].map(([key, reason]) => `${key}: ${reason}`),
+    repaint() {
+      if (!paint) return;
+      for (const { tile } of ready.values()) paint(tile);
+      onChange();
+    },
   };
 }

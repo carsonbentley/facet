@@ -1,0 +1,5 @@
+# For stats.py and terrain.py, which read terrain tiles. runs.py needs nothing.
+numpy>=2.0
+brotli>=1.1
+# For the tests.
+pytest>=8

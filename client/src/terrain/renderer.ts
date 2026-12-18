@@ -62,6 +62,17 @@ export interface TileOptions {
 }
 
 /**
+ * Makes a layer's picture of one tile: a canvas or image that lies over
+ * the tile from its north-west sample to its south-east one, clear where
+ * the layer has nothing to show. `undefined` if the layer has nothing on
+ * this tile at all, which costs the tile no memory.
+ */
+export type Painter = () => OffscreenCanvas | HTMLCanvasElement | ImageBitmap | undefined;
+
+/** Bytes of one texel of a layer's picture. */
+export const PICTURE_TEXEL_BYTES = 4;
+
+/**
  * A tile the renderer can draw. Its textures and uniform block are made
  * when it is first drawn, not when it is created, because a view holds
  * many tiles it is not drawing: the coarser tiles above the drawn ones.
@@ -132,6 +143,16 @@ export interface TerrainTile {
    * them. All UNMENDED again after `release("all")`.
    */
   readonly mendedFrom: readonly number[];
+  /**
+   * Gives the tile what makes a layer's picture of it, for a layer that
+   * has pictures (`picture` in layers/layer.ts), or takes it away with
+   * `undefined`. The picture is made when the tile is next uploaded and
+   * not before, so a tile that is held and not drawn costs nothing. It is
+   * freed by `release("all")` and made again by the `upload` after, and
+   * counted in `gpuBytes` while it is there. A tile that is on the GPU
+   * now has it from its next frame.
+   */
+  paint(layer: string, painter: Painter | undefined): void;
   /** Frees everything. The tile must not be drawn again. */
   destroy(): void;
 }
@@ -405,7 +426,53 @@ export function createTerrainRenderer(
     beyond: Float32Array | undefined;
     /** For each edge, the finest level of normals that is measured across it. See `mendEdges` in edges.ts. */
     mendedFrom: number[];
+    /** What makes each layer's picture of the tile, by the layer's id. */
+    painters: Map<string, Painter>;
+    /** The pictures that are on the GPU now, by the layer's id. */
+    pictures: Map<string, GPUTexture>;
   }
+
+  // What a tile shows of a layer it has no picture for: one clear texel.
+  const noPicture = device.createTexture({
+    label: "no picture",
+    size: [1, 1],
+    format: "rgba8unorm",
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+  const noPictureView = noPicture.createView();
+
+  const uploadPicture = (id: string, painter: Painter): GPUTexture | undefined => {
+    const source = painter();
+    if (!source) return undefined;
+    const size = [source.width, source.height];
+    const texture = device.createTexture({
+      label: `picture of ${id}`,
+      size,
+      // The canvas's own numbers, read as they are by `picture_at` in the shader.
+      format: "rgba8unorm",
+      // Copying from a canvas needs the texture to be a render target.
+      usage:
+        GPUTextureUsage.TEXTURE_BINDING |
+        GPUTextureUsage.COPY_DST |
+        GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture(
+      { source },
+      { texture, premultipliedAlpha: true },
+      size,
+    );
+    return texture;
+  };
+  const pictureBytes = (pictures: Map<string, GPUTexture>): number => {
+    let bytes = 0;
+    for (const { width, height } of pictures.values())
+      bytes += width * height * PICTURE_TEXEL_BYTES;
+    return bytes;
+  };
+  const freePictures = (tile: DrawnTile) => {
+    for (const texture of tile.pictures.values()) texture.destroy();
+    tile.pictures.clear();
+  };
 
   const uploadHeights = ({ size, stored }: Heightmap): GPUTexture => {
     const texture = device.createTexture({
@@ -515,19 +582,27 @@ export function createTerrainRenderer(
         coarseness: 0,
         beyond: undefined,
         mendedFrom: EDGES.map(() => UNMENDED),
+        painters: new Map(),
+        pictures: new Map(),
         get gpuBytes() {
           return (
             (tile.heights ? size * size * HEIGHT_TEXEL_BYTES : 0) +
             (tile.normals ? normalBytes(size) : 0) +
-            (tile.uniforms ? TILE_UNIFORM_SIZE : 0)
+            (tile.uniforms ? TILE_UNIFORM_SIZE : 0) +
+            pictureBytes(tile.pictures)
           );
         },
         upload(what) {
           if (tile.bindGroup) return;
           tile.normals ??= uploadNormals(heightmap);
           if (what === "normals") return;
-          tile.heights = uploadHeights(heightmap);
+          tile.heights ??= uploadHeights(heightmap);
           tile.uniforms ??= uploadUniforms(heightmap, options, tile.coarseness, tile.beyond);
+          for (const [id, painter] of tile.painters) {
+            if (tile.pictures.has(id)) continue;
+            const picture = uploadPicture(id, painter);
+            if (picture) tile.pictures.set(id, picture);
+          }
           tile.bindGroup = device.createBindGroup({
             label: "tile",
             layout: tileLayout,
@@ -535,6 +610,10 @@ export function createTerrainRenderer(
               { binding: 0, resource: { buffer: tile.uniforms } },
               { binding: 1, resource: tile.heights.createView() },
               { binding: 2, resource: tile.normals.createView() },
+              ...shader.pictures.map(({ id, binding }) => ({
+                binding,
+                resource: tile.pictures.get(id)?.createView() ?? noPictureView,
+              })),
             ],
           });
         },
@@ -547,6 +626,7 @@ export function createTerrainRenderer(
           tile.normals = undefined;
           tile.uniforms?.destroy();
           tile.uniforms = undefined;
+          freePictures(tile);
           heightmap.normals = undefined;
           // Normals that are worked out again start one-sided again.
           tile.mendedFrom = EDGES.map(() => UNMENDED);
@@ -581,6 +661,18 @@ export function createTerrainRenderer(
             );
           }
           return true;
+        },
+        paint(layer, painter) {
+          if (!shader.pictures.some(({ id }) => id === layer)) {
+            throw new Error(`the renderer has no layer "${layer}" with pictures`);
+          }
+          if (painter) tile.painters.set(layer, painter);
+          else tile.painters.delete(layer);
+          tile.pictures.get(layer)?.destroy();
+          tile.pictures.delete(layer);
+          // A tile that is on the GPU is bound again, with the new picture,
+          // by the `upload` of its next frame. Its heights stay where they are.
+          tile.bindGroup = undefined;
         },
         destroy() {
           tile.release("all");

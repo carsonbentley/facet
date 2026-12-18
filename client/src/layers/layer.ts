@@ -47,6 +47,19 @@ export interface Layer {
    * `values.values[0].x` in the shader is the first. Left out, they are 0.
    */
   values?(): ArrayLike<number>;
+  /**
+   * True if the layer has a picture of its own for each tile: runs and
+   * lifts, and later snow and wind. The shader then has
+   *
+   *     layer_<id>_picture: texture_2d<f32>
+   *
+   * for the tile being drawn, and the layer's piece reads it with
+   * `picture_at(layer_<id>_picture, surface)` from terrain.wgsl. A tile is
+   * given its picture with `paint` (TerrainTile in terrain/renderer.ts). A
+   * tile that was given none has a clear one, so the layer adds nothing
+   * there.
+   */
+  picture?: boolean;
 }
 
 /** Bytes of one `LayerValues` in the shader: its strength and four `vec4f`. */
@@ -55,9 +68,14 @@ export const LAYER_BLOCK_BYTES = 16 + LAYER_VALUES * 4;
 const DECLARATIONS = "// LAYERS: declarations";
 const STAGES = { ground: "// LAYERS: ground", ink: "// LAYERS: ink" } as const;
 
+/** Where the layers' pictures of a tile start among the tile's bindings. */
+export const FIRST_PICTURE_BINDING = 3;
+
 /** A shader put together from the terrain's and the layers'. */
 export interface ComposedShader {
   code: string;
+  /** The layers that have a picture for each tile, and where the tile's bind group holds each. */
+  pictures: { id: string; binding: number }[];
   /** Which lines of `code` each layer wrote, counted from 1, to name a layer in a compiler message. */
   lines: { id: string; from: number; to: number }[];
 }
@@ -70,18 +88,23 @@ export interface ComposedShader {
  */
 export function composeShader(base: string, layers: readonly Layer[]): ComposedShader {
   const seen = new Set<string>();
-  for (const { id, wgsl } of layers) {
+  for (const { id, wgsl, picture } of layers) {
     if (!/^[a-z][a-z0-9_]*$/.test(id)) throw new Error(`"${id}" cannot name a layer`);
     if (seen.has(id)) throw new Error(`two layers are named "${id}"`);
     seen.add(id);
     if (!wgsl.includes(`fn layer_${id}(`)) {
       throw new Error(`layer "${id}" does not define fn layer_${id}`);
     }
+    // A picture nothing reads is left out of the pipeline's layout, and
+    // every tile's bind group would then be refused.
+    if (picture && !wgsl.includes(`layer_${id}_picture`)) {
+      throw new Error(`layer "${id}" has a picture and does not read layer_${id}_picture`);
+    }
   }
   for (const marker of [DECLARATIONS, ...Object.values(STAGES)]) {
     if (base.split(marker).length !== 2) throw new Error(`the shader needs one "${marker}"`);
   }
-  if (layers.length === 0) return { code: base, lines: [] };
+  if (layers.length === 0) return { code: base, lines: [], pictures: [] };
 
   const call = ({ id, stage }: Layer, index: number) => {
     const over = stage === "ground" ? "ground" : "color";
@@ -101,7 +124,13 @@ export function composeShader(base: string, layers: readonly Layer[]): ComposedS
   const [before = "", after = ""] = base.split(DECLARATIONS);
   const lines: ComposedShader["lines"] = [];
   let declared = `@group(0) @binding(2) var<uniform> layers: array<LayerValues, ${layers.length}>;\n`;
-  let line = before.split("\n").length + 1;
+  const pictures = layers
+    .filter((layer) => layer.picture)
+    .map(({ id }, index) => ({ id, binding: FIRST_PICTURE_BINDING + index }));
+  for (const { id, binding } of pictures) {
+    declared += `@group(1) @binding(${binding}) var layer_${id}_picture: texture_2d<f32>;\n`;
+  }
+  let line = before.split("\n").length + 1 + pictures.length;
   for (const { id, wgsl } of layers) {
     const piece = wgsl.trim();
     const length = piece.split("\n").length;
@@ -112,7 +141,7 @@ export function composeShader(base: string, layers: readonly Layer[]): ComposedS
   const code = (before + declared + after)
     .replace(STAGES.ground, calls("ground"))
     .replace(STAGES.ink, calls("ink"));
-  return { code, lines };
+  return { code, lines, pictures };
 }
 
 /** The layer that wrote a line of a composed shader, if one did. */
