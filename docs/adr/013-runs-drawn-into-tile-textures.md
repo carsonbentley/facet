@@ -31,13 +31,13 @@ At 1,024 px a typical 1 m tile takes 1.3 ms. The full table is in `client/bench/
 ## Options considered
 
 1. **Textures drawn by the pipeline and published as files.** What the overview first planned. The client only fetches and shows. About 1,100 more files to publish and to fetch, one more request for each tile with runs, a new format to version, and a republish whenever a line's width or color changes. The page still needs the lines for picking.
-2. **Textures drawn by the client from the file of lines.** The page fetches one file of about 1 MB (far less compressed) and draws a tile's texture when the tile is first shown, in a worker. A millisecond a tile. Nothing more is published, style is code, and a selected run is the same drawing with one line in another color.
+2. **Textures drawn by the client from the file of lines.** The page fetches one file of about 1 MB (far less compressed) and draws a tile's texture when the tile is first shown. A millisecond a tile. Nothing more is published, style is code, and a selected run is the same drawing with one line in another color.
 3. **Lines drawn as geometry.** Ribbons of triangles with heights sampled from the terrain. Sharp at any zoom. The heights have to follow the morphing ground exactly, across tiles of different levels, or the ribbon cuts through ridges and hangs over gullies. It is a second renderer beside the layers, and the contract was written so there would be one.
 4. **Lines worked out in the fragment shader.** Each tile gets a list of its segments in a buffer and every pixel measures its distance to them. Sharp at any zoom and no textures. A coarse tile has thousands of segments, which every one of its pixels would walk, so it needs a grid or tree over them as well.
 
 ## Decision
 
-Runs and lifts are a layer whose texture for each tile is drawn by the client, in a worker, from the resort pipeline's one file of lines. Tiles that no run or lift crosses get no texture and the layer is skipped for them.
+Runs and lifts are a layer whose texture for each tile is drawn by the client from the resort pipeline's one file of lines. Tiles that no run or lift crosses get no texture and the layer is skipped for them.
 
 - **512 px a tile** to start with, which at 1 m is half the ground's own detail and at every coarser level is the ground's detail or better.
 - **Lines are drawn a few pixels wide in the texture,** so they keep about the same width on screen as the level changes with distance.
@@ -48,7 +48,7 @@ Runs and lifts are a layer whose texture for each tile is drawn by the client, i
 - **This builds the part of the layer contract left unbuilt:** a layer with a texture of its own for each tile, made and thrown away with the tile. Snow and wind (M6) will use the same part with textures that are fetched.
 - **Memory.** A 512 px texture of four bytes a pixel is 1 MB, against a tile's 2.8 MB. Only tiles with runs have one, and it counts against the tile budget like the rest of the tile. A single byte a pixel, with the color looked up in the shader, would quarter that and is the first thing to try if the budget is tight.
 - **Close up, a run is soft.** At the closest zoom a texel is a meter of ground, and a line's edge is blurred over a meter. That is in keeping with what a run is. If it looks poor, 1,024 px costs 1.3 ms and 4 MB a tile, for the finest level only.
-- **The first view pays for its tiles' textures:** tens of milliseconds in a worker, off the page's thread.
+- **The first view pays for its tiles' textures** on the page's thread: a millisecond for a typical tile, and once 36 ms for the coarsest. A worker would take that off the page's thread, at the price of textures that arrive a frame late. It is the first thing to build if a frame is seen to drop.
 - **Nothing is published for it and nothing is fetched for each tile.** One file, cached by the browser.
 - **The overview's "run overlay tiles" are no longer an output of the resort pipeline.**
 - **Reversal:** option 1 is the same layer with its textures fetched, not drawn. Revisit if a phone cannot afford the drawing or the memory, or if runs need to be sharper than a texture allows, which points to option 4 for the finest level.

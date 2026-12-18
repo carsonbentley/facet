@@ -19,4 +19,6 @@ python -m pytest pipeline/resorts
 
 Standard library only. It writes `pipeline/resorts/data/runs.json`, about 1 MB, which is OpenStreetMap's data under the ODbL and is not kept in the repository.
 
+To publish the file for the page, start the "Publish runs and lifts" workflow (`.github/workflows/publish-resorts.yml`). It is a dry run unless told to upload.
+
 Runs and lifts © OpenStreetMap contributors.

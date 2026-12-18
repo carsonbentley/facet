@@ -56,6 +56,15 @@ A "run" here is one way in OpenStreetMap. A long run is often several ways end t
 
 Three places are not public ski resorts in the usual sense: Wasatch Peaks Ranch is private, and Utah Olympic Park and Soldier Hollow are training venues. They are in the file because OpenStreetMap has them, and what the page shows is a later choice.
 
+## Publishing it
+
+The page's runs layer ([layers](../renderer/layers.md)) reads the file from the storage bucket, through the same Worker as the terrain. `.github/workflows/publish-resorts.yml` asks OpenStreetMap, builds the file and uploads it as `resorts/<version>/runs.json`.
+
+- **Started by hand.** OpenStreetMap's query servers are a shared free service, and runs change a few times a year.
+- **A dry run unless told to upload**, like the terrain's workflow.
+- **Through `publish.py` and no other way**, so the caps of [the free-tier budget](free-tier-budget.md) are checked first. It is one file of about 1 MB and one write.
+- **A version is published once.** The file under `resorts/wasatch-1/` is never changed, so a browser keeps it for a year. Changed lines go out as `wasatch-2`, and `RUNS_URL` in `client/src/main.ts` is pointed at it.
+
 ## How it is tested
 
 `pipeline/resorts/test_resort_core.py`, with no network:
@@ -75,5 +84,5 @@ Seen to fail with the nearness rule switched off and with the piste name ignored
 - **Ways are not joined into whole runs.** The stats stage needs segments anyway. Joining by name for the page is for the stage that draws them.
 - **Difficulty is OpenStreetMap's scale,** which is European: easy, intermediate, advanced, expert. Mapping it to green, blue and black is for the page. 114 runs have no rating.
 - **Nothing checks the data against a resort's own trail map.** Deer Valley's count includes its 2025 expansion as mapped; nobody has compared.
-- **The file is not published.** It goes to the storage bucket with the stage that draws runs, and the tile Worker will need a second folder opened.
+- **The file has not been published yet.** The workflow below is written and has not been run.
 - **No schedule yet.** The overview says weekly. The job comes when something on the page reads the file.
