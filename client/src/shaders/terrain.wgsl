@@ -62,7 +62,8 @@ const BEYOND_COUNT = 10;
 const WALL_INSIDE = 16u;
 
 @group(0) @binding(0) var<uniform> frame: Frame;
-// Blends the four normals around a point. See `normal_at`.
+// Blends the four normals around a point. See `normal_at`. The layers'
+// pictures are read with it as well.
 @group(0) @binding(1) var normal_sampler: sampler;
 @group(1) @binding(0) var<uniform> tile: Tile;
 // The tile's heights as the 16-bit numbers its file holds.
@@ -90,6 +91,21 @@ struct LayerValues {
   strength: vec4f,
   // The layer's own numbers.
   values: array<vec4f, 4>,
+}
+
+// The color a layer's picture of the tile has under a pixel, in linear
+// light, and in `a` how much of the pixel it covers. The picture lies over
+// the tile from its north-west sample to its south-east one. Its texels
+// are as a canvas holds them: sRGB numbers already multiplied by their
+// cover, so blending between a line and nothing does not darken the
+// line's edge.
+fn picture_at(picture: texture_2d<f32>, surface: Surface) -> vec4f {
+  let place = surface.grid / f32(tile.size - 1u);
+  let texel = textureSampleLevel(picture, normal_sampler, place, 0.0);
+  let encoded = clamp(texel.rgb / max(texel.a, 1e-4), vec3f(0.0), vec3f(1.0));
+  let low = encoded / 12.92;
+  let high = pow((encoded + 0.055) / 1.055, vec3f(2.4));
+  return vec4f(select(high, low, encoded <= vec3f(0.04045)), texel.a);
 }
 
 // The layers' pieces of shader are put here when the page starts
