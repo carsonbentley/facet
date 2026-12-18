@@ -16,6 +16,22 @@ import type { Layer } from "./layer";
  */
 type Point = readonly [number, number];
 
+/** What the terrain says about a run, from the resort pipeline (run_stats.py). Meters and degrees. */
+interface RunStats {
+  length: number;
+  top: number;
+  bottom: number;
+  /** Meters down from its top end to its bottom end. */
+  fall: number;
+  /** How steeply the line itself goes down. */
+  pitch: number;
+  /** How steep the ground under it is, in the middle of its length and over its steepest tenth. */
+  slope?: number;
+  steepest?: number;
+  /** The way it faces, one of eight, or null on ground too flat to face any way. */
+  aspect?: string | null;
+}
+
 interface Run {
   osm: number;
   name: string | null;
@@ -24,6 +40,8 @@ interface Run {
   /** True if `line` is the outline of an open slope and not a path down one. */
   area: boolean;
   line: Point[];
+  /** Left out for an open slope, a run off the terrain, and a file that was not measured. */
+  stats?: RunStats;
 }
 
 interface Lift {
@@ -31,6 +49,7 @@ interface Lift {
   name: string | null;
   kind: string;
   line: Point[];
+  stats?: { length: number; top: number; bottom: number; rise: number };
 }
 
 /** The resort pipeline's file, `facet-resorts/1`: what of it the layer reads. */
@@ -101,6 +120,8 @@ export interface Stroke {
   resort: string | null;
   /** Meters along the line, on the map: the slope's own length is a little more. */
   length: number;
+  /** What the terrain says about it, in words, or "" if it was not measured: "falls 278 m, ground 36° and 47° at its steepest, faces NW". */
+  measured: string;
   style: Style;
   /** True for the outline of an open slope, which is filled and not only drawn round. */
   area: boolean;
@@ -109,6 +130,16 @@ export interface Stroke {
   east: number;
   south: number;
   north: number;
+}
+
+/** What the terrain says about a run, in words: "falls 278 m, ground 36° and 47° at its steepest, faces NW". */
+function runInWords({ fall, slope, steepest, aspect }: RunStats): string {
+  const parts = [`falls ${fall} m`];
+  if (slope !== undefined && steepest !== undefined) {
+    parts.push(`ground ${Math.round(slope)}° and ${Math.round(steepest)}° at its steepest`);
+  }
+  if (aspect) parts.push(`faces ${aspect}`);
+  return parts.join(", ");
 }
 
 /**
@@ -128,6 +159,7 @@ export function strokesOf(file: RunsFile, origin: { easting: number; northing: n
     what: string,
     style: Style,
     area: boolean,
+    measured: string,
   ) => {
     const { osm, name } = way;
     if (way.line.length < 2) return;
@@ -147,7 +179,21 @@ export function strokesOf(file: RunsFile, origin: { easting: number; northing: n
       south = Math.min(south, y);
       north = Math.max(north, y);
     }
-    strokes.push({ osm, name, what, resort, length, style, area, line, west, east, south, north });
+    strokes.push({
+      osm,
+      name,
+      what,
+      resort,
+      length,
+      measured,
+      style,
+      area,
+      line,
+      west,
+      east,
+      south,
+      north,
+    });
   };
   const places = [...file.resorts, { name: null, ...file.outside }];
   for (const { name: resort, runs, lifts } of places) {
@@ -160,9 +206,12 @@ export function strokesOf(file: RunsFile, origin: { easting: number; northing: n
         style === "unknown"
           ? `${kind[0]?.toUpperCase()}${kind.slice(1)}, not graded`
           : `${grade[0]?.toUpperCase()}${grade.slice(1)} ${kind}`;
-      add(run, resort, what, style, run.area);
+      add(run, resort, what, style, run.area, run.stats ? runInWords(run.stats) : "");
     }
-    for (const lift of lifts) add(lift, resort, LIFT_KINDS[lift.kind] ?? "Lift", "lift", false);
+    for (const lift of lifts) {
+      const measured = lift.stats ? `rises ${lift.stats.rise} m to ${lift.stats.top} m` : "";
+      add(lift, resort, LIFT_KINDS[lift.kind] ?? "Lift", "lift", false, measured);
+    }
   }
   return strokes;
 }
@@ -339,8 +388,8 @@ export function strokeAt(
 }
 
 /** A run or lift in a line for the page: "Wildcat. Chair lift, Alta Ski Area, 1.1 km". */
-export function describeStroke({ name, what, resort, length }: Stroke): string {
+export function describeStroke({ name, what, resort, length, measured }: Stroke): string {
   const long = length >= 1000 ? `${(length / 1000).toFixed(1)} km` : `${Math.round(length)} m`;
-  const parts = [what, ...(resort ? [resort] : []), long];
+  const parts = [what, ...(resort ? [resort] : []), long, ...(measured ? [measured] : [])];
   return `${name ?? "No name on the map"}. ${parts.join(", ")}`;
 }

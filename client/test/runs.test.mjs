@@ -67,6 +67,17 @@ before(async () => {
             name: "Straight Down",
             difficulty: "easy",
             area: false,
+            // As the resort pipeline measures a run. The numbers are made up.
+            stats: {
+              length: 1800,
+              top: 3100,
+              bottom: 2700,
+              fall: 400,
+              pitch: 12.5,
+              slope: 23.6,
+              steepest: 37.4,
+              aspect: "N",
+            },
             line: [
               [place.runEast, north + 700],
               [place.runEast, north - 1100],
@@ -91,6 +102,7 @@ before(async () => {
             osm: 3,
             name: "Across",
             kind: "chair_lift",
+            stats: { length: 470, top: 2950, bottom: 2890, rise: 60 },
             line: [
               [west + 20, place.liftNorth],
               [west + 490, place.liftNorth],
@@ -256,10 +268,16 @@ test("a click picks the run or lift under it, and bare ground and sky pick nothi
     Object.keys(clicks).map((name, index) => [name, picked[index]]),
   );
   assert.deepEqual(byName, {
-    onRun: { osm: 1, says: "Straight Down. Easy run, Test Hill, 1.8 km" },
-    nearRun: { osm: 1, says: "Straight Down. Easy run, Test Hill, 1.8 km" },
+    onRun: {
+      osm: 1,
+      says: "Straight Down. Easy run, Test Hill, 1.8 km, falls 400 m, ground 24° and 37° at its steepest, faces N",
+    },
+    nearRun: {
+      osm: 1,
+      says: "Straight Down. Easy run, Test Hill, 1.8 km, falls 400 m, ground 24° and 37° at its steepest, faces N",
+    },
     offRun: null,
-    onLift: { osm: 3, says: "Across. Chair lift, Test Hill, 470 m" },
+    onLift: { osm: 3, says: "Across. Chair lift, Test Hill, 470 m, rises 60 m to 2950 m" },
     inSlope: { osm: 2, says: "The Square. Intermediate open slope, Test Hill, 400 m" },
     onSlopeEdge: { osm: 2, says: "The Square. Intermediate open slope, Test Hill, 400 m" },
     bare: null,
