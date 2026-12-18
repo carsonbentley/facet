@@ -1,6 +1,7 @@
 """Reads what the Cloudflare account used and acts on it.
 
-Run every hour by .github/workflows/r2-usage.yml. It asks Cloudflare's
+Run by .github/workflows/r2-usage.yml, which asks for every hour and gets
+every few hours from GitHub. It asks Cloudflare's
 analytics for the last 31 days of R2 operations and storage across the
 whole account, and compares them with the free allowance:
 
