@@ -15,7 +15,15 @@ import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid } from "./terrain/pyramid";
 import { LAYERS } from "./layers";
 import { attachLayerControls } from "./layers/controls";
-import { runs, runsPainter, strokesOf, type RunsFile, type Stroke } from "./layers/runs";
+import { pickRun } from "./layers/pick";
+import {
+  describeStroke,
+  runs,
+  runsPainter,
+  strokesOf,
+  type RunsFile,
+  type Stroke,
+} from "./layers/runs";
 import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from "./terrain/renderer";
 import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
@@ -38,6 +46,8 @@ function resizeToDisplay(canvas: HTMLCanvasElement, maxSize: number): boolean {
  * pipeline/pyramid. BASE_URL is "/" in dev and "/facet/" when deployed.
  */
 const PYRAMID_URL = `${import.meta.env.BASE_URL}tiles/alta-dev/`;
+/** How far the pointer may move between going down and coming up, in pixels, and still be a click. */
+const CLICK_SLACK = 4;
 /**
  * The runs and lifts of the box, from the resort pipeline: one file, read
  * through the same Worker as the terrain (ADR 027). A new folder each time
@@ -209,13 +219,24 @@ async function start(): Promise<void> {
   // The runs layer's lines arrive after the first tiles, if they arrive.
   // Until then no tile has a picture of them.
   let strokes: Stroke[] | undefined;
+  // The run or lift the reader has clicked, drawn with a bright color round it.
+  let picked: Stroke | undefined;
   const paint = (tile: TerrainTile) => {
     if (!strokes) return;
     const { west, north, size, spacing } = tile.heightmap;
-    tile.paint(runs.id, runsPainter(strokes, { west, north, reach: (size - 1) * spacing }));
+    const ground = { west, north, reach: (size - 1) * spacing };
+    tile.paint(runs.id, runsPainter(strokes, ground, picked));
+  };
+  const pick = (stroke: Stroke | undefined) => {
+    if (stroke === picked) return;
+    picked = stroke;
+    // Every tile's picture is made again. Only the ones in view are made now.
+    terrain?.repaint();
+    showNote("#picked", stroke ? describeStroke(stroke) : "");
   };
 
   terrain = await loadTerrain(renderer, requestFrame, paint);
+  const loaded = terrain;
   camera = defaultViewOf(terrain.extent);
 
   new ResizeObserver(requestFrame).observe(canvas);
@@ -224,11 +245,39 @@ async function start(): Promise<void> {
   if (sunPanel) attachSunControls(sunPanel, sun, requestFrame);
   const layersPanel = document.querySelector<HTMLElement>("#layers");
   // The runs layer's switch cannot be used until its lines are here.
+  const layersChanged = () => {
+    // A run cannot stay picked while runs are not shown.
+    if (renderer.layerStrength(runs.id) === 0) pick(undefined);
+    requestFrame();
+  };
   const layers = layersPanel
-    ? attachLayerControls(layersPanel, renderer, requestFrame, [runs.id])
+    ? attachLayerControls(layersPanel, renderer, layersChanged, [runs.id])
     : undefined;
+
+  // A click picks the run or lift under it. A drag moves the camera, and
+  // ends in a click the browser reports all the same, so a click counts
+  // only if the pointer came up about where it went down.
+  let pressedAt: { x: number; y: number } | undefined;
+  canvas.addEventListener("pointerdown", (event) => {
+    pressedAt = { x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener("click", (event) => {
+    if (!strokes || !camera || renderer.layerStrength(runs.id) === 0) return;
+    if (!pressedAt) return;
+    if (Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > CLICK_SLACK) return;
+    const box = canvas.getBoundingClientRect();
+    pick(
+      pickRun(
+        strokes,
+        camera,
+        box,
+        event.clientX - box.left,
+        event.clientY - box.top,
+        loaded.heightAt,
+      ),
+    );
+  });
   requestFrame();
-  const loaded = terrain;
   loadRuns()
     .then((file) => {
       strokes = file.strokes;
