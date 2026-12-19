@@ -8,3 +8,5 @@ pillow>=11
 lerc>=4.0
 pymartini>=0.6
 quantized-mesh-encoder>=0.5
+# For bench_snapshot.py, which puts the snow grid on the terrain's grid.
+pyproj>=3.7
