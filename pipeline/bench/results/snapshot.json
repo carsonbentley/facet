@@ -1,0 +1,404 @@
+[
+  {
+    "day": "2026-12-19",
+    "sourceBytes": 16783360,
+    "layers": {
+      "snow-depth": {
+        "unit": "1 mm of snow",
+        "sourceCells": 9095,
+        "sourceCellsWithoutValue": 29,
+        "sourceMax": 911,
+        "sourceMean": 229.2,
+        "sourceWindow": "70 x 133",
+        "sourceWindowBytes": 8440,
+        "spacings": {
+          "250": {
+            "columns": 193,
+            "rows": 493,
+            "samplesWithoutValue": 200,
+            "bytes": {
+              "raw": 190298,
+              "gzip": 106413,
+              "zstd": 96821,
+              "brotli": 82304,
+              "differences, brotli": 61671,
+              "tile packing, brotli": 40367,
+              "png": 67434,
+              "json, brotli": 89534
+            },
+            "meanError": 3.66,
+            "p99Error": 19.6,
+            "maxError": 46.4
+          },
+          "500": {
+            "columns": 97,
+            "rows": 247,
+            "samplesWithoutValue": 49,
+            "bytes": {
+              "raw": 47918,
+              "gzip": 30289,
+              "zstd": 28249,
+              "brotli": 23679,
+              "differences, brotli": 20856,
+              "tile packing, brotli": 15911,
+              "png": 23120,
+              "json, brotli": 27599
+            },
+            "meanError": 7.0,
+            "p99Error": 36.6,
+            "maxError": 84.0
+          },
+          "1000": {
+            "columns": 49,
+            "rows": 124,
+            "samplesWithoutValue": 16,
+            "bytes": {
+              "raw": 12152,
+              "gzip": 8195,
+              "zstd": 7745,
+              "brotli": 6648,
+              "differences, brotli": 6412,
+              "tile packing, brotli": 5180,
+              "png": 7054,
+              "json, brotli": 7887
+            },
+            "meanError": 12.55,
+            "p99Error": 66.5,
+            "maxError": 178.6
+          }
+        }
+      },
+      "snow-water": {
+        "unit": "1 mm of water",
+        "sourceCells": 9095,
+        "sourceCellsWithoutValue": 29,
+        "sourceMax": 272,
+        "sourceMean": 54.9,
+        "sourceWindow": "70 x 133",
+        "sourceWindowBytes": 6060,
+        "spacings": {
+          "250": {
+            "columns": 193,
+            "rows": 493,
+            "samplesWithoutValue": 200,
+            "bytes": {
+              "raw": 190298,
+              "gzip": 67173,
+              "zstd": 57522,
+              "brotli": 51075,
+              "differences, brotli": 41864,
+              "tile packing, brotli": 25135,
+              "png": 40333,
+              "json, brotli": 56061
+            },
+            "meanError": 0.97,
+            "p99Error": 5.7,
+            "maxError": 13.6
+          },
+          "500": {
+            "columns": 97,
+            "rows": 247,
+            "samplesWithoutValue": 49,
+            "bytes": {
+              "raw": 47918,
+              "gzip": 21992,
+              "zstd": 20190,
+              "brotli": 16489,
+              "differences, brotli": 14948,
+              "tile packing, brotli": 10432,
+              "png": 15227,
+              "json, brotli": 19146
+            },
+            "meanError": 1.85,
+            "p99Error": 10.4,
+            "maxError": 22.6
+          },
+          "1000": {
+            "columns": 49,
+            "rows": 124,
+            "samplesWithoutValue": 16,
+            "bytes": {
+              "raw": 12152,
+              "gzip": 6479,
+              "zstd": 6028,
+              "brotli": 4742,
+              "differences, brotli": 4854,
+              "tile packing, brotli": 3674,
+              "png": 5098,
+              "json, brotli": 5859
+            },
+            "meanError": 3.32,
+            "p99Error": 19.1,
+            "maxError": 50.0
+          }
+        }
+      },
+      "new-snow": {
+        "unit": "0.1 mm of water in 24 h",
+        "sourceCells": 9095,
+        "sourceCellsWithoutValue": 0,
+        "sourceMax": 0,
+        "sourceMean": 0.0,
+        "sourceWindow": "70 x 133",
+        "sourceWindowBytes": 13,
+        "spacings": {
+          "250": {
+            "columns": 193,
+            "rows": 493,
+            "samplesWithoutValue": 0,
+            "bytes": {
+              "raw": 190298,
+              "gzip": 207,
+              "zstd": 25,
+              "brotli": 14,
+              "differences, brotli": 14,
+              "tile packing, brotli": 14,
+              "png": 265,
+              "json, brotli": 25
+            },
+            "meanError": 0.0,
+            "p99Error": 0.0,
+            "maxError": 0.0
+          },
+          "500": {
+            "columns": 97,
+            "rows": 247,
+            "samplesWithoutValue": 0,
+            "bytes": {
+              "raw": 47918,
+              "gzip": 69,
+              "zstd": 19,
+              "brotli": 13,
+              "differences, brotli": 13,
+              "tile packing, brotli": 13,
+              "png": 127,
+              "json, brotli": 24
+            },
+            "meanError": 0.0,
+            "p99Error": 0.0,
+            "maxError": 0.0
+          },
+          "1000": {
+            "columns": 49,
+            "rows": 124,
+            "samplesWithoutValue": 0,
+            "bytes": {
+              "raw": 12152,
+              "gzip": 35,
+              "zstd": 18,
+              "brotli": 13,
+              "differences, brotli": 13,
+              "tile packing, brotli": 13,
+              "png": 92,
+              "json, brotli": 23
+            },
+            "meanError": 0.0,
+            "p99Error": 0.0,
+            "maxError": 0.0
+          }
+        }
+      }
+    }
+  },
+  {
+    "day": "2023-04-01",
+    "sourceBytes": 24678400,
+    "layers": {
+      "snow-depth": {
+        "unit": "1 mm of snow",
+        "sourceCells": 9095,
+        "sourceCellsWithoutValue": 29,
+        "sourceMax": 4814,
+        "sourceMean": 1492.0,
+        "sourceWindow": "70 x 133",
+        "sourceWindowBytes": 10440,
+        "spacings": {
+          "250": {
+            "columns": 193,
+            "rows": 493,
+            "samplesWithoutValue": 200,
+            "bytes": {
+              "raw": 190298,
+              "gzip": 134169,
+              "zstd": 124784,
+              "brotli": 112452,
+              "differences, brotli": 79240,
+              "tile packing, brotli": 57982,
+              "png": 103263,
+              "json, brotli": 120773
+            },
+            "meanError": 15.9,
+            "p99Error": 83.0,
+            "maxError": 239.3
+          },
+          "500": {
+            "columns": 97,
+            "rows": 247,
+            "samplesWithoutValue": 49,
+            "bytes": {
+              "raw": 47918,
+              "gzip": 36150,
+              "zstd": 34860,
+              "brotli": 31099,
+              "differences, brotli": 24900,
+              "tile packing, brotli": 21513,
+              "png": 30157,
+              "json, brotli": 35365
+            },
+            "meanError": 30.2,
+            "p99Error": 149.6,
+            "maxError": 429.7
+          },
+          "1000": {
+            "columns": 49,
+            "rows": 124,
+            "samplesWithoutValue": 16,
+            "bytes": {
+              "raw": 12152,
+              "gzip": 9728,
+              "zstd": 9608,
+              "brotli": 8321,
+              "differences, brotli": 7287,
+              "tile packing, brotli": 6661,
+              "png": 8552,
+              "json, brotli": 9998
+            },
+            "meanError": 54.48,
+            "p99Error": 275.8,
+            "maxError": 763.8
+          }
+        }
+      },
+      "snow-water": {
+        "unit": "1 mm of water",
+        "sourceCells": 9095,
+        "sourceCellsWithoutValue": 29,
+        "sourceMax": 2055,
+        "sourceMean": 510.5,
+        "sourceWindow": "70 x 133",
+        "sourceWindowBytes": 8992,
+        "spacings": {
+          "250": {
+            "columns": 193,
+            "rows": 493,
+            "samplesWithoutValue": 200,
+            "bytes": {
+              "raw": 190298,
+              "gzip": 112950,
+              "zstd": 103609,
+              "brotli": 90126,
+              "differences, brotli": 65224,
+              "tile packing, brotli": 45057,
+              "png": 79129,
+              "json, brotli": 97378
+            },
+            "meanError": 6.69,
+            "p99Error": 35.9,
+            "maxError": 128.2
+          },
+          "500": {
+            "columns": 97,
+            "rows": 247,
+            "samplesWithoutValue": 49,
+            "bytes": {
+              "raw": 47918,
+              "gzip": 30461,
+              "zstd": 28728,
+              "brotli": 25426,
+              "differences, brotli": 21510,
+              "tile packing, brotli": 17436,
+              "png": 25525,
+              "json, brotli": 29200
+            },
+            "meanError": 12.68,
+            "p99Error": 65.1,
+            "maxError": 231.4
+          },
+          "1000": {
+            "columns": 49,
+            "rows": 124,
+            "samplesWithoutValue": 16,
+            "bytes": {
+              "raw": 12152,
+              "gzip": 8225,
+              "zstd": 7961,
+              "brotli": 6961,
+              "differences, brotli": 6393,
+              "tile packing, brotli": 5613,
+              "png": 7541,
+              "json, brotli": 8364
+            },
+            "meanError": 22.84,
+            "p99Error": 118.5,
+            "maxError": 298.9
+          }
+        }
+      },
+      "new-snow": {
+        "unit": "0.1 mm of water in 24 h",
+        "sourceCells": 9095,
+        "sourceCellsWithoutValue": 0,
+        "sourceMax": 249,
+        "sourceMean": 75.5,
+        "sourceWindow": "70 x 133",
+        "sourceWindowBytes": 2994,
+        "spacings": {
+          "250": {
+            "columns": 193,
+            "rows": 493,
+            "samplesWithoutValue": 0,
+            "bytes": {
+              "raw": 190298,
+              "gzip": 42185,
+              "zstd": 34825,
+              "brotli": 30877,
+              "differences, brotli": 20096,
+              "tile packing, brotli": 16070,
+              "png": 24924,
+              "json, brotli": 33896
+            },
+            "meanError": 0.23,
+            "p99Error": 1.9,
+            "maxError": 7.8
+          },
+          "500": {
+            "columns": 97,
+            "rows": 247,
+            "samplesWithoutValue": 0,
+            "bytes": {
+              "raw": 47918,
+              "gzip": 16870,
+              "zstd": 15229,
+              "brotli": 12839,
+              "differences, brotli": 8480,
+              "tile packing, brotli": 5386,
+              "png": 9706,
+              "json, brotli": 13900
+            },
+            "meanError": 0.39,
+            "p99Error": 3.6,
+            "maxError": 13.0
+          },
+          "1000": {
+            "columns": 49,
+            "rows": 124,
+            "samplesWithoutValue": 0,
+            "bytes": {
+              "raw": 12152,
+              "gzip": 6044,
+              "zstd": 5591,
+              "brotli": 4429,
+              "differences, brotli": 3409,
+              "tile packing, brotli": 2236,
+              "png": 3792,
+              "json, brotli": 5072
+            },
+            "meanError": 0.69,
+            "p99Error": 6.7,
+            "maxError": 26.8
+          }
+        }
+      }
+    }
+  }
+]

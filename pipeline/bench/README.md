@@ -1,6 +1,8 @@
-# Tile encoding benchmark
+# Format benchmarks
 
 The measurement behind ADR 010: how a terrain tile should be stored, and how big a tile should be. The findings are written up in [the benchmark page](../../docs/benchmarks/tile-encoding.md).
+
+The measurement behind ADR 028 is here too: how a day's snow should be stored for the page. Its findings are in [a page of their own](../../docs/benchmarks/snapshot-format.md).
 
 | File | What it is |
 | --- | --- |
@@ -8,6 +10,8 @@ The measurement behind ADR 010: how a terrain tile should be stored, and how big
 | `requirements.txt` | The Python packages it needs, including the formats under test |
 | [`results/sizes.md`](results/sizes.md), `results/sizes.json` | What it measured |
 | [`results/decode.md`](results/decode.md), `results/decode.json` | Decode times from [`client/bench/decode.mjs`](../../client/bench/decode.mjs), which runs in a browser |
+| `bench_snapshot.py` | Puts real SNODAS days on the terrain's grid at three spacings and measures every candidate encoding's size, and how far the result is from the source |
+| [`results/snapshot.md`](results/snapshot.md), `results/snapshot.json` | What it measured |
 | `data/` | Payload files for the browser test. Written by the script and ignored by git |
 
 ## Run it
@@ -28,4 +32,14 @@ The Python script reads about 8 million samples from the USGS file over HTTP, so
 
 The browser script needs Chrome or Chromium, found the same way as for the render test (`CHROME_PATH` overrides). Its times depend on the machine, so `decode.md` says which machine they are from.
 
-Neither script runs in CI. They are a measurement, rerun when a new format is worth trying, not a check.
+The snapshot script reads SNODAS's daily files, which are downloaded first. Each is about 17 MB:
+
+```sh
+curl -O https://noaadata.apps.nsidc.org/NOAA/G02158/masked/2026/12_Dec/SNODAS_20261219.tar
+curl -O https://noaadata.apps.nsidc.org/NOAA/G02158/masked/2023/04_Apr/SNODAS_20230401.tar
+.venv/bin/python pipeline/bench/bench_snapshot.py SNODAS_20261219.tar SNODAS_20230401.tar
+```
+
+It takes ten seconds and writes the same `snapshot.json` every time.
+
+No script here runs in CI. They are a measurement, rerun when a new format is worth trying, not a check.
