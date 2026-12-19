@@ -54,6 +54,8 @@ The whole-box terrain is 3.3 GB in 30,309 files. One copy fits, and so does a se
 
 The [weather archive](../../adr/024-weather-archive.md) goes through the same job every hour, into `weather/`. It adds two small files a run, about a third of a gigabyte a year. Each run costs about forty write operations, nearly all of them the listing of the bucket, which is about 30,000 a month. Two versions of the terrain and three years of archive fit under the storage cap together. If a cap is reached the hourly upload is refused like any other, and the weather service keeps those readings for seven days.
 
+Conditions go into `conditions/`, a snapshot a day for each snow layer ([ADR 028](../../adr/028-conditions-snapshot-format.md)). A day of all three is six files and at most 44 kB, so a year is 16 MB and about 2,200 files. The conditions job holds the folder to a ceiling of its own, 500 MB and 30,000 files, and stops publishing when it is reached.
+
 How it keeps the count honest:
 
 - **Only changed files are sent.** A file whose size and MD5 match the bucket's copy is skipped, so running the job twice costs one listing, not 30,000 uploads.
