@@ -128,6 +128,29 @@ def test_over_the_storage_cap_uploads_nothing(tmp_path, monkeypatch):
     assert bucket.ledger()[-1]["what"] == "refused terrain/v1"
 
 
+def test_a_folder_over_its_own_ceiling_uploads_nothing(tmp_path):
+    bucket = FakeBucket()
+    bucket.objects["conditions/snow-depth/a/grid.bin"] = b"x" * 600
+    bucket.objects["terrain/v1/0/0/0.bin"] = b"y" * 5000  # another folder does not count
+    folder = folder_of(tmp_path, {"snow-depth/b/grid.bin": b"z" * 500, "index.json": b"{}"})
+    with pytest.raises(OverBudget, match="conditions/ would hold 0.0 MB") as refusal:
+        publish(bucket, folder, "conditions", ceiling=(1000, 100), now=NOW, say=quiet)
+    assert len(refusal.value.problems) == 1
+    with pytest.raises(OverBudget, match="conditions/ would hold 3 files"):
+        publish(bucket, folder, "conditions", ceiling=(10**6, 2), now=NOW, say=quiet)
+    assert bucket.puts == [LEDGER_KEY, LEDGER_KEY]
+    assert bucket.ledger()[-1]["what"] == "refused conditions"
+
+
+def test_under_its_ceiling_a_folder_is_published_and_a_replaced_file_counts_once(tmp_path):
+    bucket = FakeBucket()
+    bucket.objects["conditions/index.json"] = b"old index"
+    folder = folder_of(tmp_path, {"snow-depth/b/grid.bin": b"z" * 500, "index.json": b"{}"})
+    publish(bucket, folder, "conditions", mutable=("index.json",), ceiling=(502, 2), now=NOW, say=quiet)
+    assert bucket.objects["conditions/index.json"] == b"{}"
+    assert bucket.puts[-1] == "conditions/index.json"
+
+
 def test_over_the_monthly_write_cap_uploads_nothing(tmp_path):
     bucket = FakeBucket()
     earlier = [{"at": (NOW - timedelta(days=30)).isoformat(), "classA": budget.CAP_CLASS_A_WINDOW - 5, "what": "x"}]
