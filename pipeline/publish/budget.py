@@ -135,6 +135,29 @@ def problems_with(plan: Plan, spent_in_window: int) -> list[str]:
     return problems
 
 
+def ceiling_problems(
+    folder: str, most_bytes: int, most_files: int, remote: dict[str, tuple[int, str]], plan: Plan
+) -> list[str]:
+    """What a folder's own ceiling says about the plan. Empty means it may run.
+
+    A folder that grows by a little every day, such as conditions/, is held
+    to a ceiling far under the bucket's caps, so that it is stopped long
+    before it could crowd out the terrain. Counted from the same listing
+    the plan was made from, so it costs no request of its own.
+    """
+    inside = folder.strip("/") + "/"
+    sizes = {key: size for key, (size, _) in remote.items() if key.startswith(inside)}
+    sizes.update({upload.key: upload.size for upload in plan.uploads if upload.key.startswith(inside)})
+    problems = []
+    if sum(sizes.values()) > most_bytes:
+        problems.append(
+            f"{inside} would hold {sum(sizes.values()) / 1e6:.1f} MB. Its ceiling is {most_bytes / 1e6:.0f} MB."
+        )
+    if len(sizes) > most_files:
+        problems.append(f"{inside} would hold {len(sizes):,} files. Its ceiling is {most_files:,}.")
+    return problems
+
+
 def spent(entries: list[dict], now: datetime) -> int:
     """Write operations the ledger records in the last 31 days."""
     since = now - timedelta(days=WINDOW_DAYS)

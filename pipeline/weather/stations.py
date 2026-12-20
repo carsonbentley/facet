@@ -74,6 +74,10 @@ def main() -> int:
             "triplet": site["stationTriplet"],
             "name": site["name"],
             "elevation": round(site["elevation"] * 0.3048),
+            # Where the site stands, for the conditions job's daily check
+            # of the snow grid against it (ADR 006).
+            "latitude": site["latitude"],
+            "longitude": site["longitude"],
         }
         for site in get(SNOTEL)
         if inside(box, site["longitude"], site["latitude"])

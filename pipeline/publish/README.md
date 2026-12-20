@@ -18,6 +18,8 @@ The only code that writes to the storage host ([ADR 018](../../docs/adr/018-stor
 .venv/bin/python -m pytest pipeline/publish
 ```
 
+`--ceiling 500 30000` also holds the prefix's top folder to 500 MB and 30,000 files, which is how `conditions/` is kept small. `--mutable index.json` names a file that is replaced in place: it gets five minutes of cache and is sent last.
+
 `--dry-run` says what would be uploaded and what it would cost, and uploads nothing but the ledger. Take it off to upload. The command reads `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` from the environment.
 
 Do not upload any other way. `aws s3 sync`, `rclone` and the dashboard's upload button all work, and none of them checks a cap or writes to the ledger.

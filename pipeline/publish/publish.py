@@ -31,6 +31,7 @@ from budget import (  # noqa: E402
     PUT_ATTEMPTS,
     OverBudget,
     Plan,
+    ceiling_problems,
     make_plan,
     problems_with,
     pruned,
@@ -112,6 +113,7 @@ def publish(
     bucket: str = BUCKET,
     content_encoding: str | None = None,
     mutable: tuple[str, ...] = (),
+    ceiling: tuple[int, int] | None = None,
     dry_run: bool = False,
     now: datetime | None = None,
     say=print,
@@ -121,7 +123,9 @@ def publish(
     Raises OverBudget, with nothing uploaded, if the result would pass a cap.
     `content_encoding` is set on every `.bin` file. Files named in `mutable`
     (paths under the folder) get the short cache time and are sent last, so
-    a pointer only moves once what it points at is there.
+    a pointer only moves once what it points at is there. `ceiling` is the
+    most bytes and the most files that the prefix's top folder may hold once
+    the upload is done.
     """
     if not prefix.strip("/") or prefix.startswith("_budget"):
         raise ValueError("Give a folder in the bucket to publish into, such as terrain/wasatch-1.")
@@ -136,6 +140,8 @@ def publish(
     remote, pages = list_bucket(client, bucket)
     plan = make_plan(local_files(folder, prefix), remote, pages)
     problems = problems_with(plan, already)
+    if ceiling is not None:
+        problems += ceiling_problems(prefix.strip("/").split("/")[0], *ceiling, remote, plan)
     say(
         f"{len(plan.uploads):,} files to upload, {plan.unchanged:,} already there. "
         f"The bucket goes from {plan.bytes_before / 1e9:.2f} GB to {plan.bytes_after / 1e9:.2f} GB."
@@ -200,6 +206,13 @@ def main() -> int:
     parser.add_argument("--bucket", default=BUCKET)
     parser.add_argument("--content-encoding", help="set on every .bin file, such as br")
     parser.add_argument("--mutable", action="append", default=[], help="a file that is replaced in place")
+    parser.add_argument(
+        "--ceiling",
+        nargs=2,
+        type=int,
+        metavar=("MEGABYTES", "FILES"),
+        help="the most the prefix's top folder may hold after the upload, such as 500 30000",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if not args.folder.is_dir():
@@ -215,6 +228,7 @@ def main() -> int:
             bucket=args.bucket,
             content_encoding=args.content_encoding,
             mutable=tuple(args.mutable),
+            ceiling=(args.ceiling[0] * 10**6, args.ceiling[1]) if args.ceiling else None,
             dry_run=args.dry_run,
         )
     except OverBudget as refusal:
