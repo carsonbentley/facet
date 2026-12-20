@@ -615,117 +615,163 @@
     {
       "triplet": "1308:UT:SNTL",
       "name": "Atwater",
-      "elevation": 2667
+      "elevation": 2667,
+      "latitude": 40.59124,
+      "longitude": -111.63775
     },
     {
       "triplet": "332:UT:SNTL",
       "name": "Ben Lomond Peak",
-      "elevation": 2344
+      "elevation": 2344,
+      "latitude": 41.37603,
+      "longitude": -111.94405
     },
     {
       "triplet": "333:UT:SNTL",
       "name": "Ben Lomond Trail",
-      "elevation": 1820
+      "elevation": 1820,
+      "latitude": 41.38291,
+      "longitude": -111.92103
     },
     {
       "triplet": "366:UT:SNTL",
       "name": "Brighton",
-      "elevation": 2679
+      "elevation": 2679,
+      "latitude": 40.59936,
+      "longitude": -111.58167
     },
     {
       "triplet": "455:UT:SNTL",
       "name": "Dry Bread Pond",
-      "elevation": 2527
+      "elevation": 2527,
+      "latitude": 41.41289,
+      "longitude": -111.5377
     },
     {
       "triplet": "474:UT:SNTL",
       "name": "Farmington",
-      "elevation": 2414
+      "elevation": 2414,
+      "latitude": 40.97462,
+      "longitude": -111.80975
     },
     {
       "triplet": "1054:UT:SNTL",
       "name": "Farmington Lower",
-      "elevation": 2088
+      "elevation": 2088,
+      "latitude": 40.992,
+      "longitude": -111.81702
     },
     {
       "triplet": "896:UT:SNTL",
       "name": "Hardscrabble",
-      "elevation": 2216
+      "elevation": 2216,
+      "latitude": 40.86833,
+      "longitude": -111.71865
     },
     {
       "triplet": "533:UT:SNTL",
       "name": "Horse Ridge",
-      "elevation": 2502
+      "elevation": 2502,
+      "latitude": 41.31372,
+      "longitude": -111.44624
     },
     {
       "triplet": "1145:UT:SNTL",
       "name": "Kilfoil Creek",
-      "elevation": 2204
+      "elevation": 2204,
+      "latitude": 41.24764,
+      "longitude": -111.41249
     },
     {
       "triplet": "1056:UT:SNTL",
       "name": "Lightning Ridge",
-      "elevation": 2499
+      "elevation": 2499,
+      "latitude": 41.35891,
+      "longitude": -111.48749
     },
     {
       "triplet": "582:UT:SNTL",
       "name": "Little Bear",
-      "elevation": 1993
+      "elevation": 1993,
+      "latitude": 41.40562,
+      "longitude": -111.82607
     },
     {
       "triplet": "596:UT:SNTL",
       "name": "Lookout Peak",
-      "elevation": 2484
+      "elevation": 2484,
+      "latitude": 40.83731,
+      "longitude": -111.70965
     },
     {
       "triplet": "972:UT:SNTL",
       "name": "Louis Meadow",
-      "elevation": 2054
+      "elevation": 2054,
+      "latitude": 40.83033,
+      "longitude": -111.76457
     },
     {
       "triplet": "1321:UT:SNTL",
       "name": "Mill Creek Canyon",
-      "elevation": 2121
+      "elevation": 2121,
+      "latitude": 40.69656,
+      "longitude": -111.67712
     },
     {
       "triplet": "628:UT:SNTL",
       "name": "Mill-D North",
-      "elevation": 2725
+      "elevation": 2725,
+      "latitude": 40.65883,
+      "longitude": -111.63683
     },
     {
       "triplet": "684:UT:SNTL",
       "name": "Parleys Summit",
-      "elevation": 2313
+      "elevation": 2313,
+      "latitude": 40.76184,
+      "longitude": -111.62917
     },
     {
       "triplet": "856:UT:SNTL",
       "name": "Parleys Upper",
-      "elevation": 2539
+      "elevation": 2539,
+      "latitude": 40.70194,
+      "longitude": -111.60619
     },
     {
       "triplet": "971:UT:SNTL",
       "name": "Parrish Creek",
-      "elevation": 2365
+      "elevation": 2365,
+      "latitude": 40.93417,
+      "longitude": -111.81372
     },
     {
       "triplet": "1300:UT:SNTL",
       "name": "Powder Mountain",
-      "elevation": 2588
+      "elevation": 2588,
+      "latitude": 41.37428,
+      "longitude": -111.76673
     },
     {
       "triplet": "766:UT:SNTL",
       "name": "Snowbird",
-      "elevation": 2795
+      "elevation": 2795,
+      "latitude": 40.56914,
+      "longitude": -111.65852
     },
     {
       "triplet": "814:UT:SNTL",
       "name": "Thaynes Canyon",
-      "elevation": 2822
+      "elevation": 2822,
+      "latitude": 40.6235,
+      "longitude": -111.53322
     },
     {
       "triplet": "820:UT:SNTL",
       "name": "Timpanogos Divide",
-      "elevation": 2493
+      "elevation": 2493,
+      "latitude": 40.42817,
+      "longitude": -111.61633
     }
   ]
 }

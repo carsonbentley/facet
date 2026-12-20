@@ -5,7 +5,7 @@ The hourly pull of station data, kept as it was received ([ADR 024](../../docs/a
 | File | What it is |
 | --- | --- |
 | `archive.py` | One pull: asks each source for the last three hours and writes one file a source. Standard library only |
-| `stations.json` | The stations pulled: 100 weather service stations in the box above 7,000 ft, and 23 SNOTEL sites |
+| `stations.json` | The stations pulled: 100 weather service stations in the box above 7,000 ft, and 23 SNOTEL sites with where each stands. The conditions job reads the sites from here for its daily check |
 | `stations.py` | Makes `stations.json` from the two services' own station lists. Run it again when stations come or go |
 | `test_archive.py` | Tests for the pull, with no network. They run in CI |
 
