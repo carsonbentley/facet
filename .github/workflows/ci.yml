@@ -32,10 +32,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - name: Install numpy and pytest
-        run: pip install "numpy>=2.0" "pytest>=8"
-      - name: Test the mosaic and pyramid arithmetic, the upload guard, the weather pull and the resort pipeline
-        run: python -m pytest pipeline/mosaic pipeline/pyramid pipeline/publish pipeline/weather pipeline/resorts
+      - name: Install numpy, brotli and pytest
+        run: pip install "numpy>=2.0" "brotli>=1.1" "pytest>=8"
+      - name: Test the mosaic and pyramid arithmetic, the upload guard, the weather pull, the resort pipeline and the conditions job
+        run: python -m pytest pipeline/mosaic pipeline/pyramid pipeline/publish pipeline/weather pipeline/resorts pipeline/conditions
 
   worker:
     name: Tile Worker

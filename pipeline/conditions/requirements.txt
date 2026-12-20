@@ -1,0 +1,4 @@
+numpy>=2.0
+brotli>=1.1
+# For the tests.
+pytest>=8
