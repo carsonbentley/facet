@@ -51,6 +51,18 @@ beforeEach(() => {
     },
     "_budget/ledger.json": { body: "{}" },
     "weather/2026/12/17.json.xz": { body: "x" },
+    "conditions/index.json": {
+      body: '{"format":"facet-conditions-index/1"}',
+      headers: { "Cache-Control": "public, max-age=300", "Content-Type": "application/json" },
+    },
+    "conditions/snow-depth/2026/12/20/0600/grid.bin": {
+      body: "grid bytes",
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": "application/octet-stream",
+        "Content-Encoding": "br",
+      },
+    },
     "resorts/wasatch-1/runs.json": {
       body: '{"runs":[]}',
       headers: {
@@ -200,4 +212,42 @@ test("the runs file is served from its own folder", async () => {
     response.headers.get("Access-Control-Allow-Origin"),
     "https://carsonbentley.github.io",
   );
+});
+
+test("a conditions snapshot is served as a tile is, already compressed and kept for good", async () => {
+  const path = "/conditions/snow-depth/2026/12/20/0600/grid.bin";
+  const response = await ask(path, { headers: { Origin: "https://carsonbentley.github.io" } });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "grid bytes");
+  assert.equal(response.headers.get("Content-Encoding"), "br");
+  assert.equal(response.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  assert.equal(
+    response.headers.get("Access-Control-Allow-Origin"),
+    "https://carsonbentley.github.io",
+  );
+  await ask(path);
+  assert.deepEqual(bucket.reads, [path.slice(1)]);
+});
+
+test("the conditions index keeps the five minutes the upload gave it", async () => {
+  const response = await ask("/conditions/index.json");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "public, max-age=300");
+  assert.equal(response.headers.get("Content-Encoding"), null);
+});
+
+test("opening conditions opened nothing else", async () => {
+  for (const path of [
+    "/weather/2026/12/17.json.xz",
+    "/_budget/ledger.json",
+    "/conditions",
+    "/conditions/",
+    "/conditions/../weather/2026/12/17.json.xz",
+    "/conditionsx/index.json",
+  ]) {
+    const response = await ask(path);
+    assert.equal(response.status, 404, path);
+  }
+  assert.equal((await ask("/conditions/index.json?now=1")).status, 400);
+  assert.deepEqual(bucket.reads, []);
 });

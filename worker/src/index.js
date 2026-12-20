@@ -10,7 +10,7 @@
 const ALLOWED_ORIGINS = new Set(["https://carsonbentley.github.io", "http://localhost:5173"]);
 
 /** The only folders of the bucket that are public. */
-const PUBLIC_PREFIXES = ["/terrain/", "/resorts/"];
+const PUBLIC_PREFIXES = ["/terrain/", "/resorts/", "/conditions/"];
 
 const SAFE_PATH = /^[A-Za-z0-9._\/-]{1,200}$/;
 const NOT_FOUND_CACHE = "public, max-age=300";

@@ -4,7 +4,7 @@ The only public way to read Facet's storage bucket. The bucket is private; this 
 
 | File | What it is |
 | --- | --- |
-| `src/index.js` | The Worker. Serves `/terrain/…` and `/resorts/…` with the headers the upload set, from Cloudflare's cache when it can. Refuses query strings, other folders and anything but GET and HEAD |
+| `src/index.js` | The Worker. Serves `/terrain/…`, `/resorts/…` and `/conditions/…` with the headers the upload set, from Cloudflare's cache when it can. Refuses query strings, other folders and anything but GET and HEAD |
 | `wrangler.toml` | Its name, its one binding to the bucket, and that it is served on `workers.dev` only |
 | `test/worker.test.mjs` | Tests against a stand-in bucket and cache that count what they are asked. They run in CI |
 
