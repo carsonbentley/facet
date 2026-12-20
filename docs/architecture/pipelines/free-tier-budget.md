@@ -30,7 +30,7 @@ The Worker also keeps most requests from reaching the bucket at all:
 
 - **Cloudflare's cache answers first.** A tile that the data center has seen is served from its cache and the bucket is not asked. A missing tile is remembered for five minutes.
 - **No query strings.** A random `?x=` on the end is how someone asks for one file a million times past a cache. The page never sends one, so the Worker refuses them.
-- **Only `/terrain/` and `/resorts/`.** Any other path, the ledger and the weather archive included, is refused without asking the bucket.
+- **Only `/terrain/`, `/resorts/` and `/conditions/`.** Any other path, the ledger and the weather archive included, is refused without asking the bucket. Conditions were opened on 2026-12-20, when the first snapshots were published. A visit reads the index and one grid for each layer it looks at, and one more grid for each day the slider stops on. The grids never change and are kept by the browser for a year. The index is the one file that is asked for again, and Cloudflare's cache answers for it for five minutes at a time.
 - **Only GET and HEAD.** The Worker has no code that writes or deletes.
 - **Only Facet's pages may read from a browser.** Cross-origin permission is given to `https://carsonbentley.github.io` and `http://localhost:5173`.
 
@@ -54,7 +54,7 @@ The whole-box terrain is 3.3 GB in 30,309 files. One copy fits, and so does a se
 
 The [weather archive](../../adr/024-weather-archive.md) goes through the same job every hour, into `weather/`. It adds two small files a run, about a third of a gigabyte a year. Each run costs about forty write operations, nearly all of them the listing of the bucket, which is about 30,000 a month. Two versions of the terrain and three years of archive fit under the storage cap together. If a cap is reached the hourly upload is refused like any other, and the weather service keeps those readings for seven days.
 
-Conditions go into `conditions/`, a snapshot a day for each snow layer ([ADR 028](../../adr/028-conditions-snapshot-format.md)). A day of all three is six files and at most 44 kB, so a year is 16 MB and about 2,200 files. The conditions job holds the folder to a ceiling of its own, 500 MB and 30,000 files, and stops publishing when it is reached.
+Conditions go into `conditions/`, a snapshot a day for each snow layer ([ADR 028](../../adr/028-conditions-snapshot-format.md)). A day of all three is six files and at most 44 kB, so a year is 16 MB and about 2,200 files. The folder is held to a ceiling of its own, 500 MB and 30,000 files. The guard checks it from the same listing as its other caps when [the conditions job](../../../pipeline/conditions/README.md) asks it to (`--ceiling 500 30000`), and refuses the upload when either would be passed. The job is asked for four times a day and uploads once: a run that finds nothing new reads the index and stops, without listing the bucket. The run that publishes a day costs about fifty write operations, which is about 1,500 a month.
 
 How it keeps the count honest:
 

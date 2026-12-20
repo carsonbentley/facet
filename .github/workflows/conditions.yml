@@ -1,0 +1,82 @@
+name: Conditions
+
+# A few times a day: looks in the conditions index for the last seven days,
+# and makes the snow snapshots of any day it lacks from that day's SNODAS
+# file (ADR 006, ADR 014, ADR 028). SNODAS posts a day at about 14:00 UTC.
+# The first run after that publishes it, and the later runs find nothing
+# new, upload nothing and cost nothing. A day that is late or missing is
+# left as a gap and tried again by the next run.
+#
+# The upload goes through pipeline/publish/publish.py and no other way, so
+# it is counted against the free-tier budget like every other upload, and
+# held to the ceiling of conditions/: 500 MB and 30,000 files
+# (docs/architecture/pipelines/free-tier-budget.md).
+#
+# Needs the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
+
+on:
+  schedule:
+    # GitHub starts scheduled runs in this repository hours late, and not
+    # every time. Four chances a day, none of them on the hour.
+    - cron: "23 15,17,20,23 * * *"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Days to make, as 2026-12-19 2026-12-20. Left empty, the last seven days are looked at."
+        required: false
+      dry_run:
+        description: "Make the snapshots, and say what an upload would cost, but upload nothing."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# The same group as the terrain upload and the weather archive: two uploads
+# at once would each count the bucket without the other.
+concurrency:
+  group: publish-terrain
+  cancel-in-progress: false
+
+jobs:
+  conditions:
+    name: Make the snapshots the index lacks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            pipeline/publish/requirements.txt
+            pipeline/conditions/requirements.txt
+      - run: pip install -r pipeline/publish/requirements.txt -r pipeline/conditions/requirements.txt
+      - name: Make what the index lacks
+        id: make
+        env:
+          DAYS: ${{ inputs.days }}
+        # Reads the index from the bucket, which is one read and no write.
+        run: |
+          named=""
+          for day in $DAYS; do
+            case "$day" in
+              [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) named="$named --day $day" ;;
+              *) echo "::error::A day is written 2026-12-19."; exit 1 ;;
+            esac
+          done
+          python pipeline/conditions/conditions.py --out conditions --from-bucket $named
+      - name: Publish
+        # Nothing new means nothing to upload, and the bucket is not even listed.
+        if: steps.make.outputs.made != '0'
+        env:
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        # The index is the one file replaced in place, and it is sent last.
+        run: |
+          python pipeline/publish/publish.py conditions --prefix conditions \
+            --content-encoding br --mutable index.json --ceiling 500 30000 $DRY_RUN
