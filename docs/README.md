@@ -55,7 +55,7 @@ Lighting is checked the same way. A small CPU copy of the shading model (`client
 
 The tile pyramid has its own test file (`client/test/pyramid.test.mjs`), which fetches real tiles through the app's loader and checks decoding, the choice of level of detail, the opening view, streaming, seams and missing ground. What it checks is listed on the [streaming page](architecture/renderer/streaming.md#how-it-is-tested).
 
-Layers have their own test file too (`client/test/layers.test.mjs`): the shader the layers make compiles, a layer's colors match a CPU copy, and with every layer off the frame is unchanged. See the [layers page](architecture/renderer/layers.md#how-it-is-tested).
+Layers have their own test file too (`client/test/layers.test.mjs`): the shader the layers make compiles, a layer's colors match a CPU copy, and with every layer off the frame is unchanged. See the [layers page](architecture/renderer/layers.md#how-it-is-tested). The snow depth layer and the time slider are tested in `client/test/conditions.test.mjs`, on made-up snapshots written by the pipeline's own packer.
 
 The camera has a test file too (`client/test/camera.test.mjs`): real pointer, wheel and key events are played into the app's controls, and the test checks that the ground follows a drag, that the target stays on the ground and inside the built area, and that a camera that would be inside a mountain is lifted over it.
 

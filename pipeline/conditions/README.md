@@ -13,6 +13,8 @@ Makes the snow the page draws: one small grid for the whole box for each layer a
 
 The job is [`.github/workflows/conditions.yml`](../../.github/workflows/conditions.yml), asked for four times a day. SNODAS posts a day at about 14:00 UTC, for 06:00 UTC that morning. The first run after that makes the day and hands the folder to [the upload guard](../publish/README.md), which adds it to the bucket under `conditions/`. The later runs find the day in the index, fetch nothing and upload nothing.
 
+The page reads these files in `client/src/conditions/`: the index once, then the grid of each day the time slider stops on ([the snow depth layer](../../docs/architecture/renderer/layers.md#the-snow-depth-layer)).
+
 ## Run it
 
 ```sh
