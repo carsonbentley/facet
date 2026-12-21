@@ -36,6 +36,10 @@ export function shade(terrain, height, gradient, sunDirection, layers = {}) {
     ground = ground.map((value, channel) => value + (color[channel] - value) * cover);
   };
   if ((layers.elevation ?? 0) > 0) lay(elevationColor(height), layers.elevation);
+  if (layers.snow_depth && layers.snow_depth.strength > 0) {
+    const { strength, depth, valued } = layers.snow_depth;
+    lay(snowColor(depth), snowCover(depth) * valued * strength);
+  }
   if ((layers.slope ?? 0) > 0) {
     const band = slopeBand(slopeDegrees(gradient));
     if (band >= 0) lay(SLOPE_COLORS[band], SLOPE_COVER * layers.slope);
@@ -75,6 +79,71 @@ export function elevationColor(height) {
   return ELEVATION_STOPS[below].map(
     (low, channel) => low + (ELEVATION_STOPS[below + 1][channel] - low) * (along - below),
   );
+}
+
+/** The depths, in millimeters, of the snow depth layer's colors. Also in src/layers/snow-depth.ts. */
+export const SNOW_STOPS = [100, 500, 1000, 1500, 2000, 3000];
+/** Its colors at those depths, in linear light. */
+const SNOW_COLORS = [
+  [0.78, 0.9, 0.95],
+  [0.42, 0.72, 0.88],
+  [0.16, 0.48, 0.78],
+  [0.1, 0.26, 0.62],
+  [0.16, 0.1, 0.45],
+  [0.3, 0.04, 0.36],
+];
+/** Snow shallower than this many millimeters is not drawn. */
+export const SNOW_LEAST = 10;
+const SNOW_COVER = 0.85;
+
+/** The snow depth layer's color for `depth` millimeters of snow, in linear light. */
+export function snowColor(depth) {
+  let color = SNOW_COLORS[0];
+  for (let above = 1; above < SNOW_STOPS.length; above++) {
+    const span = SNOW_STOPS[above] - SNOW_STOPS[above - 1];
+    const along = Math.min(1, Math.max(0, (depth - SNOW_STOPS[above - 1]) / span));
+    color = color.map((value, channel) => value + (SNOW_COLORS[above][channel] - value) * along);
+  }
+  return color;
+}
+
+/** How much of that color covers the ground's own: none for no snow, rising to the layer's most at the first stop. */
+export function snowCover(depth) {
+  const thick = (depth - SNOW_LEAST) / (SNOW_STOPS[0] - SNOW_LEAST);
+  return Math.min(1, Math.max(0, thick)) * SNOW_COVER;
+}
+
+/**
+ * What a grid for the whole box says at a world position, as `grid_at` in
+ * terrain.wgsl works it out: the value blended from the four samples
+ * round the place, leaving out any with no value (null), and how much of
+ * the blend had one. `grid` has `columns`, `rows`, `values` row by row
+ * from the north-west, and its `west`, `north` and `spacing` in meters.
+ */
+export function gridAt(grid, x, y) {
+  const column = (x - grid.west) / grid.spacing;
+  const row = (grid.north - y) / grid.spacing;
+  if (column < 0 || row < 0 || column > grid.columns - 1 || row > grid.rows - 1) {
+    return { value: 0, valued: 0 };
+  }
+  const west = Math.min(Math.floor(column), Math.max(grid.columns - 2, 0));
+  const north = Math.min(Math.floor(row), Math.max(grid.rows - 2, 0));
+  let sum = 0;
+  let valued = 0;
+  for (const [east, south] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ]) {
+    const stored = grid.values[(north + south) * grid.columns + west + east];
+    const alongColumn = east ? column - west : 1 - (column - west);
+    const alongRow = south ? row - north : 1 - (row - north);
+    if (stored === null) continue;
+    sum += stored * alongColumn * alongRow;
+    valued += alongColumn * alongRow;
+  }
+  return { value: sum / Math.max(valued, 1e-6), valued };
 }
 
 /** Where each band of the slope layer starts, in degrees. Also in src/layers/slope.ts. */

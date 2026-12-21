@@ -28,7 +28,7 @@ import { decodeTile } from "./fht1.mjs";
 import { heightAt } from "./raycast.mjs";
 import { depthAt, project, rayThrough, writePng } from "./image.mjs";
 import { easedCoarseness, morphed, shadedSlopeAt } from "./morph.mjs";
-import { WALL_COLOR } from "./shade.mjs";
+import { gridAt, WALL_COLOR } from "./shade.mjs";
 
 const NAME = "alta-dev";
 /** The whole range's manifest. Its 30,308 tiles are not kept in the repo, so flights over it use made-up ground. */
@@ -636,6 +636,63 @@ test("where the ground ends, a wall of one color closes it down to the floor", a
     assert.ok(other <= 0.02 * walls, `${name}: ${other} changed pixels are not wall`);
     assert.ok(lowest >= FLOOR - 1, `${name}: a wall goes down to ${lowest} m, below the floor`);
   }
+});
+
+test("a snapshot's snow lies on streamed tiles where the map has it", async () => {
+  // The made-up conditions of test/fixtures/conditions: (row * 17 + column) * 5 + 21
+  // millimeters on samples 3 km apart over the whole box, and one with no value.
+  const columns = 17;
+  const rows = 42;
+  const { worldOrigin } = await pyramidInfo(harness.page, NAME);
+  const grid = {
+    columns,
+    rows,
+    values: Array.from({ length: columns * rows }, (_, i) =>
+      i === 3 * 17 + 2 ? null : i * 5 + 21,
+    ),
+    west: 418_000 - worldOrigin.easting,
+    north: 4_588_000 - worldOrigin.northing,
+    spacing: 3000,
+  };
+  const colorRange = { minHeight: manifest.minHeight, maxHeight: manifest.maxHeight };
+  const view = VIEWS[2];
+  const { frame, heightmaps } = await draw(`snow-${view.name}`, view.camera, {
+    layers: { snow_depth: 1 },
+    snow: "/test/fixtures/conditions/snow-depth/2026/12/21/0600/grid.bin",
+  });
+  const slope = (heightmap, point) =>
+    shadedSlopeAt(
+      heightmap.decoded,
+      point,
+      frame.eye,
+      frame.fullDetailDistance,
+      heightmap.coarseness,
+    );
+  const depths = [];
+  const snowy = compareShading(frame, heightmaps, colorRange, slope, ([x, y]) => {
+    const { value, valued } = gridAt(grid, x, y);
+    depths.push(value);
+    return { snow_depth: { strength: 1, depth: value, valued } };
+  });
+  assert.ok(snowy.errors.length >= 100, `only ${snowy.errors.length} pixels were compared`);
+  // Alta is in the south of the box, where the made-up snow is deep.
+  assert.ok(Math.min(...depths) > 2000 && Math.max(...depths) < 3586, `${Math.min(...depths)}`);
+  const middle = (errors) => {
+    const offs = errors.map((error) => error.off).sort((a, b) => a - b);
+    return offs[Math.floor(offs.length / 2)];
+  };
+  const plain = compareShading(frame, heightmaps, colorRange, slope);
+  // As near the model as the same view is with no layer, and nothing like the bare ground.
+  assert.ok(middle(snowy.errors) <= 6, `median ${middle(snowy.errors)} from the model`);
+  assert.ok(middle(plain.errors) > 30, "the frame looks like the ground with no layer");
+  // Laid 3 km too far north, the snow would be 85 mm shallower: a color the eye cannot tell
+  // apart. Laid from the wrong corner of the box, it would be the shallow north's.
+  const turned = { ...grid, values: [...grid.values].reverse() };
+  const wrong = compareShading(frame, heightmaps, colorRange, slope, ([x, y]) => {
+    const { value, valued } = gridAt(turned, x, y);
+    return { snow_depth: { strength: 1, depth: value, valued } };
+  });
+  assert.ok(middle(wrong.errors) > 20, "the frame fits the grid turned round as well");
 });
 
 test("tiles drawn together are lit and colored as one piece of ground", async () => {

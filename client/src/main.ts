@@ -14,6 +14,15 @@ import { createDefaultSun, sunDirection } from "./lighting/sun";
 import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid, type Pyramid } from "./terrain/pyramid";
+import { attachTimeControls } from "./conditions/controls";
+import { createGridCache, placeInWorld } from "./conditions/grid";
+import {
+  CONDITIONS_URL,
+  gridUrl,
+  loadIndex,
+  snapshotsOf,
+  type Snapshot,
+} from "./conditions/snapshots";
 import { LAYERS } from "./layers";
 import { attachLayerControls } from "./layers/controls";
 import { pickRun } from "./layers/pick";
@@ -29,6 +38,7 @@ import { createTerrainRenderer, type TerrainRenderer, type TerrainTile } from ".
 import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
 import { defaultViewOf, openingViewOf } from "./terrain/view";
+import { snowDepth } from "./layers/snow-depth";
 import { showUnsupported } from "./unsupported";
 
 /** Matches the canvas's drawing buffer to its size on screen, in device pixels. */
@@ -86,6 +96,8 @@ interface Terrain {
   bounds: Bounds;
   /** Where on the map the world is measured from, in meters (UTM 12N). */
   worldOrigin: { easting: number; northing: number };
+  /** False for the stand-in hills, which are nowhere on the map and have no runs and no snow. */
+  mapped: boolean;
   /** Ground height at a world position, where it is known. */
   heightAt: GroundHeight;
   /**
@@ -142,6 +154,7 @@ async function loadTerrain(
       opening: openingViewOf(pyramid),
       bounds: pyramid.bounds,
       worldOrigin: pyramid.worldOrigin,
+      mapped: true,
       heightAt: streamed.heightAt,
       frame(view) {
         const frame = streamed.frame(view);
@@ -170,6 +183,7 @@ async function loadTerrain(
       },
       // Made-up hills are nowhere on the map.
       worldOrigin: { easting: 0, northing: 0 },
+      mapped: false,
       heightAt: (x, y) => heightAt(heightmap, x, y),
       frame: () => ({ tiles, status: "", easing: false, mending: false }),
       caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
@@ -189,6 +203,12 @@ async function loadRuns(origin: Terrain["worldOrigin"]): Promise<{
   const file = (await response.json()) as RunsFile;
   return { strokes: strokesOf(file, origin), credit: file.credit };
 }
+
+/** The name of the snow depth layer in the conditions index. */
+const SNOW_DEPTH = "snow-depth";
+/** Whose the snow is. The data center asks to be named (ADR 006). */
+const SNOW_CREDIT =
+  "Snow depth from SNODAS (NOHRSC, distributed by NSIDC), known to about a kilometer";
 
 /** Puts text in one of the page's corner notes, or hides the note if there is none. */
 function showNote(selector: string, text: string): void {
@@ -285,15 +305,27 @@ async function start(): Promise<void> {
   const sunPanel = document.querySelector<HTMLElement>("#sun");
   if (sunPanel) attachSunControls(sunPanel, sun, requestFrame);
   const layersPanel = document.querySelector<HTMLElement>("#layers");
-  // The runs layer's switch cannot be used until its lines are here.
+  const timePanel = document.querySelector<HTMLElement>("#time");
+  // Set once the conditions index has arrived and lists a snapshot.
+  let snowReady = false;
+  // A layer's switch cannot be used until what it shows is here: the runs
+  // layer's lines, and the snow layer's list of snapshots.
   const layersChanged = () => {
     // A run cannot stay picked while runs are not shown.
     if (renderer.layerStrength(runs.id) === 0) pick(undefined);
+    // The slider is on the page while the layer it moves is.
+    if (timePanel) timePanel.hidden = !snowReady || renderer.layerStrength(snowDepth.id) === 0;
     requestFrame();
   };
   const layers = layersPanel
-    ? attachLayerControls(layersPanel, renderer, layersChanged, [runs.id])
+    ? attachLayerControls(layersPanel, renderer, layersChanged, [runs.id, snowDepth.id])
     : undefined;
+  // Whose data is on the page, said in the corner note as each part arrives.
+  const credits: string[] = [];
+  const credit = (text: string) => {
+    credits.push(text);
+    showNote("#caption", `${loaded.caption} ${credits.join(". ")}.`);
+  };
 
   // A click picks the run or lift under it. A drag moves the camera, and
   // ends in a click the browser reports all the same, so a click counts
@@ -325,11 +357,54 @@ async function start(): Promise<void> {
       loaded.repaint();
       layers?.setAvailable(runs.id, true);
       // The lines are OpenStreetMap's, and the page says so (ADR 017).
-      showNote("#caption", `${loaded.caption} Runs and lifts ${file.credit}.`);
+      credit(`Runs and lifts ${file.credit}`);
     })
     .catch((error: unknown) => {
       console.warn("Could not load the runs and lifts. The layer stays off.", error);
     });
+
+  // The snow: the index of snapshots first, then only the grids the
+  // slider stops on (ADR 014). If the index never arrives the layer's
+  // switch stays unusable and the page is as it was without the layer.
+  if (loaded.mapped && timePanel) {
+    const grids = createGridCache();
+    // The snapshot the slider is on now. A grid that arrives after the
+    // slider has moved on is kept for later and not shown.
+    let wanted: Snapshot | undefined;
+    loadIndex(CONDITIONS_URL)
+      .then((index) => {
+        const snapshots = snapshotsOf(index, SNOW_DEPTH);
+        if (snapshots.length === 0) throw new Error("the index lists no snow depth snapshot");
+        const time = attachTimeControls(timePanel, snapshots, (snapshot) => {
+          wanted = snapshot;
+          grids.get(gridUrl(CONDITIONS_URL, snapshot)).then(
+            (grid) => {
+              if (wanted !== snapshot) return;
+              renderer.setGrid(snowDepth.id, {
+                ...grid,
+                ...placeInWorld(grid, loaded.worldOrigin),
+              });
+              requestFrame();
+            },
+            (error: unknown) => {
+              console.warn(`Could not load the snow depth for ${snapshot.for}.`, error);
+              if (wanted !== snapshot) return;
+              // The moment before must not be left on screen under this one's time.
+              renderer.setGrid(snowDepth.id, undefined);
+              time?.setTrouble("This snapshot could not be loaded.");
+              requestFrame();
+            },
+          );
+        });
+        if (!time) throw new Error("the page has no time slider");
+        snowReady = true;
+        layers?.setAvailable(snowDepth.id, true);
+        credit(SNOW_CREDIT);
+      })
+      .catch((error: unknown) => {
+        console.warn("Could not load the conditions index. The snow layer stays off.", error);
+      });
+  }
 
   // WebGPU validation errors do not throw. Without a listener they can pass
   // unseen, so they are sent to the console where a developer will find them.
