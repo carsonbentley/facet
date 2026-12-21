@@ -1,14 +1,15 @@
 # Layers
 
-A layer is a color laid over the ground: elevation, slope, aspect and ski runs now, then snow and wind. This page describes how the renderer draws any number of them without knowing what they are. The decision and the options turned down are in [ADR 012](../../adr/012-layer-plug-in-contract.md).
+A layer is a color laid over the ground: elevation, snow depth, slope, aspect and ski runs now, then wind. This page describes how the renderer draws any number of them without knowing what they are. The decision and the options turned down are in [ADR 012](../../adr/012-layer-plug-in-contract.md).
 
 ## In short
 
 - **A layer is one file.** It declares a name and a legend, one shader function, and a few numbers. `client/src/layers/elevation.ts` is the whole elevation layer, about 50 lines.
 - **The renderer joins the layers' shader functions to its own once, when the page starts.** There is one pipeline and the ground is drawn once, however many layers are on.
 - **On and off is one number per layer.** Nothing is rebuilt. With every layer off, the frame is bit for bit the one drawn before layers existed, and a test checks it.
-- **Elevation, slope, aspect and runs exist so far.** Each has a switch on the page and shows its legend while it is on. Any of them can be on together.
-- **A layer may have a picture of its own for each tile.** The runs layer does: the runs and lifts that cross the tile, drawn by the page. The first three need none.
+- **Elevation, snow depth, slope, aspect and runs exist so far.** Each has a switch on the page and shows its legend while it is on. Any of them can be on together.
+- **A layer may have a picture of its own for each tile.** The runs layer does: the runs and lifts that cross the tile, drawn by the page.
+- **Or one grid for the whole box at one moment.** The snow depth layer does: 97 by 247 numbers, the same for every tile, with a slider that moves through the days there are.
 
 ## What a layer declares
 
@@ -22,6 +23,7 @@ A layer is a color laid over the ground: elevation, slope, aspect and ski runs n
 | `wgsl` | One function, `fn layer_<id>(surface: Surface, values: LayerValues) -> vec4f`. It returns a color and, in `a`, how much of it to lay over what is beneath |
 | `values` | Up to 16 numbers of its own each frame: band edges, a threshold, a time |
 | `picture` | True if the layer has a picture for each tile. Its function then reads `layer_<id>_picture` |
+| `grid` | True if the layer has a grid for the whole box at one moment. Its function then reads `layer_<id>_grid` |
 
 The function is told about the ground under the pixel in a `Surface`: where it is in meters east, north and up, the unit normal, and where the pixel lies in its tile. Height and normal are the ones the terrain shader has already worked out for the level of detail drawn there, so a layer changes level as smoothly as the ground does and cannot pop.
 
@@ -78,13 +80,54 @@ Which way a slope faces, in eight sectors of 45 degrees: blues for the north sid
 
 ## A picture for each tile
 
-Slope and aspect are worked out from what every tile already carries. Runs are not: they are lines from a file, and snow and wind will be grids from files. A layer like that sets `picture`, and the shader is then given one more texture for the tile being drawn, `layer_<id>_picture`. The layer's function reads it with `picture_at`, which finds the pixel's place on the tile and returns the color there and how much of the pixel it covers.
+Slope and aspect are worked out from what every tile already carries. Runs are not: they are lines from a file. A layer like that sets `picture`, and the shader is then given one more texture for the tile being drawn, `layer_<id>_picture`. The layer's function reads it with `picture_at`, which finds the pixel's place on the tile and returns the color there and how much of the pixel it covers.
 
 - **The picture lies over the tile from its north-west sample to its south-east one**, so the pictures of two tiles meet exactly where the tiles do.
 - **A tile is given what makes its picture, not the picture.** `paint` on a tile takes a function that returns a canvas. The renderer calls it when the tile is first put on the GPU, frees the picture when it frees the rest of the tile, and calls it again if the tile comes back. A tile that is held and not drawn has no picture.
 - **A tile with nothing to show has no picture.** The function may return nothing, or the tile may be given no function at all. The shader then reads one clear texel that every such tile shares, and the layer adds nothing there.
 - **The picture is counted in the tile's memory**, four bytes a pixel, so the tile budget ([streaming](streaming.md)) sees it.
 - **Its numbers are a canvas's own:** sRGB, already multiplied by their cover. `picture_at` divides the cover out and turns the color into linear light. Blending between a line and clear ground therefore does not darken the line's edge.
+
+## A grid for the whole box
+
+Snow is known to about a kilometer, and the terrain is cut into 30,310 tiles that go down to 1 m. A picture of the snow for each tile would cut the same few numbers 30,310 ways. So a layer may instead set `grid`, and have one small grid for the whole box at one moment ([ADR 028](../../adr/028-conditions-snapshot-format.md)).
+
+- **One texture, the same for every tile.** It sits with the frame's own data, not a tile's, so a tile holds nothing for it: 48 kB on the GPU for a snow snapshot, where one terrain tile takes 2.77 MB.
+- **The page gives the renderer a grid with `setGrid`:** its columns, rows and numbers, where its north-west sample lies in the world and the meters between samples. Giving another frees the one before. The next frame draws it.
+- **The layer's function reads it with `grid_at`,** which finds the pixel's place in the box from its place in the world, reads the four samples around it and blends them. It returns the value and how much of the blend had one.
+- **The numbers stay whole numbers on the GPU**, as the file has them, and the shader does the blending. A GPU will not blend whole numbers itself, and it must not here: 65,535 means no value, and blended as a number it would be the deepest snow there is.
+- **A sample with no value takes no part.** Beside a lake the value is the land's alone, and the share that had a value falls toward the water, so the layer fades out there.
+- **Until a layer is given a grid, no place has a value** and the layer adds nothing. The frame is byte for byte the ground alone.
+- **Nothing is blended between two moments.** The grid on screen is one snapshot's ([ADR 014](../../adr/014-time-model.md)).
+
+## The snow depth layer
+
+![The Alta test area colored by the snow depth of 20 December 2026](snow-depth-layer.jpg)
+
+*The Alta test area from the test browser with the real snow depth for 2026-12-20, 23:00 MST the evening before. Four square kilometers is about sixty of the grid's samples, so the color hardly changes across it. That is what the source knows.*
+
+How deep the snow lies, from the daily SNODAS grid the [conditions job](../../../pipeline/conditions/README.md) publishes ([ADR 006](../../adr/006-snow-model.md)). `client/src/layers/snow-depth.ts` is the layer, and `client/src/conditions/` reads the files.
+
+- **Six colors by depth:** pale ice at 10 cm, through blue at 50 cm, 1 m and 1.5 m, to violet at 2 m and 3 m and deeper, blended between. Blue and not white, because bare high ground is drawn pale already.
+- **Snow under 1 cm is not drawn.** From there to 10 cm the first color comes in gradually, so the snow line is not a hard edge the source does not have.
+- **The color covers 85% of the ground's own**, before the light, so the relief still reads through it.
+- **It is laid before the slope layer.** With both on, the slope bands show over the snow.
+- **The grid's place follows from the box.** Every conditions grid spans the box from edge to edge, so the page needs only the grid's counts of columns and rows to know where each sample lies. A grid whose counts do not have the box's shape is refused.
+- **`grid.bin` is unpacked with the code that unpacks a terrain tile.** The packing is the same under another header (`unpackSamples` in `client/src/terrain/fht1.ts`).
+- **The switch is gray until the index of snapshots has arrived**, and for good if it never does. The page is then as it was without the layer.
+- **The page credits SNODAS** in its corner note once the layer can be used.
+
+## The time slider
+
+`client/src/conditions/controls.ts` is the slider, and `client/src/conditions/snapshots.ts` reads the index it moves through.
+
+- **One stop for each snapshot there is.** The page reads `conditions/index.json` once, and the slider has as many stops as the index lists snow depth snapshots, oldest on the left. It opens on the newest.
+- **A grid is fetched when the slider stops on it.** One request of 16 to 22 kB. The last eight looked at are kept, so going back costs nothing, and a snapshot never changes, so the browser keeps each for good as well.
+- **The moment is said in mountain time with its zone,** such as "Sun, Dec 20, 11 PM MST", whatever the reader's own zone. SNODAS is for 06:00 UTC, which is 11 at night the evening before in Utah's winter.
+- **A gap is said, not filled.** When days are missing between a snapshot and the one before it, a line under the slider says how many. The slider never stops on a day that has no snapshot.
+- **A grid that arrives after the slider has moved on is kept and not shown.** What is on screen is always the moment the text says.
+- **A snapshot that cannot be loaded leaves the ground bare** and says so under the slider. The snapshot before is not left on screen under this one's time.
+- **The slider is on the page while the snow layer is on.**
 
 ## The runs layer
 
@@ -121,7 +164,7 @@ A click on a run or lift picks it. `client/src/layers/pick.ts` is the whole of i
 Each layer has a switch on the page, and a layer that is on shows its legend under its switch. `client/src/layers/controls.ts` is the whole of it.
 
 - **The panel is made from the renderer's list of layers.** The page itself holds an empty panel. A switch and a legend are made for each layer from its title and its legend, so a new layer needs no change to the page or to this file.
-- **Each switch works alone.** Any of the layers can be on together. They are laid over the ground in the order of the list: elevation first, then slope, then aspect, so with all three on the later ones show most. Runs are ink over the lit ground and show over all of them.
+- **Each switch works alone.** Any of the layers can be on together. They are laid over the ground in the order of the list: elevation first, then snow depth, slope and aspect, so with several on the later ones show most. Runs are ink over the lit ground and show over all of them.
 - **A layer can be waiting for what it shows.** Its switch is gray and cannot be used until the page says the layer is available. If a layer loses what it shows while it is on, it is switched off.
 - **A switch sets one number**, the layer's strength, to 1 or 0, and asks for one new frame. Nothing is compiled or uploaded.
 - **Everything starts off**, so the page opens showing the ground as it is.
@@ -174,10 +217,27 @@ For the runs layer, in `client/test/runs.test.mjs`, a made-up run, lift and open
 - **A picked run** is yellow beside its line and still green on it, and every pixel more than 8 m from it is exactly as it was.
 - Seen to fail with tiles not handed to the painter, repainting left out, the picture upside down, every tile given every line, a reach of 20 pixels, the ray upside down, the picked run drawn like the rest, and open slopes never counted as hit.
 
+For a grid for the whole box, the snow depth layer and the slider, in `client/test/conditions.test.mjs`. The index and grids it reads are made up, and written by the pipeline's own packer (`client/test/fixtures/conditions/make.py`):
+
+- **The files are read as the pipeline wrote them:** every number of three days' grids, the sample with no value, and where the grid lies in the world.
+- **What is not a grid is refused:** another header, a wrong length, and counts that do not have the box's shape.
+- **The depth is blended as the model says.** A grid of sixteen depths from none to past the last color is laid over the made-up hills, and every compared pixel is within 8 steps of the CPU copy of `grid_at` and the colors. The same frame does not fit the grid turned round.
+- **No value takes no part.** A grid with a column of no value down its middle fits the model, and does not fit a model that reads 65,535 as a depth.
+- **A grid over half the ground** leaves the other half byte for byte as it was. So do no grid at all, a grid with no values, and snow of 1 cm.
+- **On streamed tiles** the made-up grid, placed as the page places a snapshot, colors the Alta test tiles as the model says for that place in the box (`client/test/pyramid.test.mjs`).
+- **The grid cache** fetches nothing it holds, drops the one asked for longest ago, and tries a failed one again.
+- **The app's own slider is moved.** It opens on the newest snapshot, each stop says its moment in mountain time and tells the page which snapshot to show, the missing day is said at the stop after it, and trouble is said until the slider moves.
+- Seen to fail with 65,535 blended as a depth, north and south swapped, thin snow drawn, the share with a value ignored, and the count of missing days off by one.
+
 ## What is not built yet
 
+- **The snow layer has not been seen on the live page.** The tests draw it on test frames and move the slider on its own panel. That the two work together on the real canvas, with the real index, needs a person to look.
+- **SNOTEL sites as points** with their own readings are [issue 146](https://github.com/carsonbentley/facet/issues/146). Where the page gets their places has to be settled first.
+- **Snow water and new snow** are published each day beside snow depth and have no layer yet. Each would be a file like `snow-depth.ts` and a line in the list, on the same slider.
+- **The index is read once.** A page left open past the index's five minutes does not ask again, so a snapshot published meanwhile shows after a reload.
+- **The snow's colors have not been judged by eye over a whole winter.** The steps were chosen from the record depths in ADR 028. If most of the season sits in two colors, the steps move.
+
 - **The real runs have not been seen on the page.** The file of lines has to be published first, and the page then looked at by a person. Until it is published the runs switch stays gray on the live page.
-- **Pictures that are fetched.** Snow and wind (M6) will fetch a tile's picture where runs draw it. The renderer takes either: a painter may return an image that was fetched. What is not built is the fetching and throwing away.
 - **A picture is counted once it is made, not before.** A tile with runs holds 1 MB more on the GPU than a tile without, and the stream learns that in the frame the tile is first drawn. About one tile in 27 has a picture. How the budget behaves with many of them in view has not been measured.
 - **The click itself has not been tried on the page.** The tests pick with the page's own function at chosen pixels. That a click on the real canvas reaches it, and that a drag does not, needs a person.
 - **A picked run's numbers on the live page.** The note adds length, fall, steepness and facing when the file carries them ([how they are measured](../pipelines/resort-runs.md)). The published file gets them once the whole-range terrain is published, because the measuring reads those tiles.

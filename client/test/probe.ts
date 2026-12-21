@@ -12,6 +12,15 @@ import {
   viewProjection,
   type OrbitCamera,
 } from "../src/camera/orbit";
+import { attachTimeControls } from "../src/conditions/controls";
+import { createGridCache, decodeGrid, fetchGrid, placeInWorld } from "../src/conditions/grid";
+import {
+  daysMissingBefore,
+  gridUrl,
+  loadIndex,
+  mountainTime,
+  snapshotsOf,
+} from "../src/conditions/snapshots";
 import { DEPTH_FORMAT } from "../src/gpu/targets";
 import { attachSunControls } from "../src/lighting/controls";
 import { createDefaultSun, sunDirection, type Sun } from "../src/lighting/sun";
@@ -841,6 +850,12 @@ export interface PyramidShotOptions {
    * after the tiles.
    */
   runsLate?: boolean;
+  /**
+   * The address of a conditions grid to give the snow depth layer for
+   * this frame, laid over the box where the pyramid's world has it, as
+   * the page lays a snapshot.
+   */
+  snow?: string;
 }
 
 /** What paints the runs layer's picture of a tile from `strokes`, as the page does it. */
@@ -1100,6 +1115,10 @@ export async function renderPyramid(
   const layered = await getRenderer(await getDevice());
   const strengths = Object.entries(options.layers ?? {});
   for (const [id, strength] of strengths) layered.setLayer(id, strength);
+  if (options.snow) {
+    const grid = await fetchGrid(options.snow);
+    layered.setGrid("snow_depth", { ...grid, ...placeInWorld(grid, pyramid.worldOrigin) });
+  }
   const frame = await capture(shot, async (renderer) => {
     watched = watchedStream(name, pyramid, renderer, options);
     const { stream, lines } = watched;
@@ -1133,6 +1152,7 @@ export async function renderPyramid(
     return picked.tiles;
   });
   for (const [id] of strengths) layered.setLayer(id, 0);
+  if (options.snow) layered.setGrid("snow_depth", undefined);
   if (!memory || !watched) throw new Error("The frame was not drawn");
   return {
     ...frame,
@@ -2583,4 +2603,210 @@ export async function timeMend(name: string, id: TileId, times: number) {
     /** Normals worked out in one go: every edge sample of every level. */
     texels,
   };
+}
+
+/** Where the made-up conditions of the tests are served from. See test/fixtures/conditions/make.py. */
+const CONDITIONS_FIXTURE = "/test/fixtures/conditions/";
+
+/**
+ * Reads the made-up conditions the way the page reads the real ones: the
+ * index, then every snow depth grid it lists. Returns each snapshot with
+ * its grid, its time as a reader sees it and the days missing before it.
+ */
+export async function conditionsFixture() {
+  const snapshots = snapshotsOf(await loadIndex(CONDITIONS_FIXTURE), "snow-depth");
+  return Promise.all(
+    snapshots.map(async (snapshot, at) => {
+      const grid = await fetchGrid(gridUrl(CONDITIONS_FIXTURE, snapshot));
+      return {
+        snapshot,
+        shown: mountainTime(snapshot.for),
+        missingBefore: daysMissingBefore(snapshots, at),
+        grid: { ...grid, stored: Array.from(grid.stored) },
+        place: placeInWorld(grid, { easting: 442_000, northing: 4_526_500 }),
+      };
+    }),
+  );
+}
+
+/** What reading the index under `base` throws, or null if it reads. */
+export async function conditionsIndexError(base: string): Promise<string | null> {
+  try {
+    await loadIndex(base);
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** What decoding `bytes` as a conditions grid throws, or null if it decodes. */
+export function gridError(bytes: number[]): string | null {
+  try {
+    decodeGrid(new Uint8Array(bytes));
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** What placing a grid of these counts in the world throws, or null if it has the box's shape. */
+export function placeError(columns: number, rows: number): string | null {
+  try {
+    placeInWorld({ columns, rows }, { easting: 0, northing: 0 });
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/**
+ * Asks a grid cache that keeps `keep` grids for `asks`, one after another,
+ * with a fetcher that fails for the addresses in `failing`. Returns the
+ * addresses that were really fetched, in order, and what each ask got.
+ */
+export async function gridCacheTrial(keep: number, asks: string[], failing: string[] = []) {
+  const fetched: string[] = [];
+  const cache = createGridCache(keep, async (url) => {
+    fetched.push(url);
+    if (failing.includes(url)) throw new Error(`${url} is not there`);
+    return { columns: 2, rows: 2, stored: new Uint16Array(4), least: 0, most: 0, missing: 0 };
+  });
+  const got: boolean[] = [];
+  for (const url of asks) {
+    got.push(
+      await cache.get(url).then(
+        () => true,
+        () => false,
+      ),
+    );
+  }
+  return { fetched, got, held: cache.size };
+}
+
+/** A grid for the whole box as a test gives it: `null` for a sample with no value. */
+export interface ProbeBoxGrid {
+  columns: number;
+  rows: number;
+  values: (number | null)[];
+  west: number;
+  north: number;
+  spacing: number;
+}
+
+/**
+ * Draws one frame of `source` with the snow depth layer on and given
+ * `grid`, or given no grid at all with `null`. The grid is taken away
+ * again, so every other frame of the tests has none.
+ */
+export async function renderSnow(
+  grid: ProbeBoxGrid | null,
+  width: number,
+  height: number,
+  source: ProbeSource = SYNTHETIC,
+  layerStrengths: Record<string, number> = { snow_depth: 1 },
+): Promise<ProbeFrame & { gridBytes: number }> {
+  const renderer = await getRenderer(await getDevice());
+  if (grid) {
+    renderer.setGrid("snow_depth", {
+      ...grid,
+      stored: Uint16Array.from(grid.values, (value) => value ?? 0xffff),
+    });
+  }
+  try {
+    const gridBytes = renderer.gridBytes;
+    return { ...(await renderFrame({}, width, height, source, {}, layerStrengths)), gridBytes };
+  } finally {
+    renderer.setGrid("snow_depth", undefined);
+  }
+}
+
+/** What giving a layer a grid throws, or null if it is taken. */
+export async function setGridError(id: string, samples: number): Promise<string | null> {
+  const renderer = await getRenderer(await getDevice());
+  try {
+    renderer.setGrid(id, {
+      columns: 2,
+      rows: 2,
+      stored: new Uint16Array(samples),
+      west: 0,
+      north: 0,
+      spacing: 1,
+    });
+    renderer.setGrid(id, undefined);
+    return null;
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** What the time slider shows, and the snapshot the page was last told to show. */
+interface ProbeTimeSlider {
+  value: string;
+  max: string;
+  disabled: boolean;
+  text: string;
+  spoken: string | null;
+  note: string;
+  noteShown: boolean;
+  picked: string;
+  picks: number;
+}
+
+/**
+ * Takes the time panel out of the app's own index.html, attaches the
+ * app's slider to it over the made-up conditions, or over only their
+ * first `count` snapshots, and moves it to each of `stops` the way a
+ * person would. Returns what it shows before the first move and after
+ * each. A stop of "trouble" is not a move: the page says the snapshot
+ * could not be loaded.
+ */
+export async function moveTimeSlider(stops: (number | "trouble")[], count?: number) {
+  const html = await (await fetch("/index.html")).text();
+  const panel = new DOMParser().parseFromString(html, "text/html").querySelector("#time");
+  if (!(panel instanceof HTMLElement)) throw new Error("index.html has no #time panel");
+  const hiddenInPage = panel.hidden;
+  const sheet = document.createElement("link");
+  sheet.rel = "stylesheet";
+  sheet.href = "/src/style.css";
+  await new Promise((resolve, reject) => {
+    sheet.addEventListener("load", resolve);
+    sheet.addEventListener("error", () => reject(new Error("style.css did not load")));
+    document.head.append(sheet);
+  });
+  document.body.append(document.adoptNode(panel));
+  panel.hidden = false;
+
+  const all = snapshotsOf(await loadIndex(CONDITIONS_FIXTURE), "snow-depth");
+  let picked = "";
+  let picks = 0;
+  const controls = attachTimeControls(panel, all.slice(0, count), (snapshot) => {
+    picked = snapshot.for;
+    picks++;
+  });
+  const slider = panel.querySelector<HTMLInputElement>("#time-step");
+  const note = panel.querySelector<HTMLElement>("#time-note");
+  if (!controls || !slider || !note) throw new Error("the time slider was not attached");
+  const read = (): ProbeTimeSlider => ({
+    value: slider.value,
+    max: slider.max,
+    disabled: slider.disabled,
+    text: panel.querySelector<HTMLOutputElement>("#time-text")?.value ?? "",
+    spoken: slider.getAttribute("aria-valuetext"),
+    note: note.textContent ?? "",
+    noteShown: getComputedStyle(note).display !== "none",
+    picked,
+    picks,
+  });
+  const states = [read()];
+  for (const stop of stops) {
+    if (stop === "trouble") controls.setTrouble("This snapshot could not be loaded.");
+    else {
+      slider.value = String(stop);
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    states.push(read());
+  }
+  panel.remove();
+  sheet.remove();
+  return { hiddenInPage, states, current: controls.current.for };
 }

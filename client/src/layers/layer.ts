@@ -60,6 +60,20 @@ export interface Layer {
    * there.
    */
   picture?: boolean;
+  /**
+   * True if the layer has a grid for the whole box at one moment: snow
+   * depth, and later wind (ADR 028). The shader then has
+   *
+   *     layer_<id>_grid: texture_2d<u32>
+   *
+   * one small texture of whole numbers for every tile alike, and the
+   * layer's piece reads it with `grid_at(layer_<id>_grid, values, surface)`
+   * from terrain.wgsl, which finds the pixel's place in the box and blends
+   * the four samples around it. The renderer is given the grid with
+   * `setGrid` (LayerControls in terrain/renderer.ts). Until it is given
+   * one, no place has a value and the layer adds nothing.
+   */
+  grid?: boolean;
 }
 
 /** Bytes of one `LayerValues` in the shader: its strength and four `vec4f`. */
@@ -70,12 +84,16 @@ const STAGES = { ground: "// LAYERS: ground", ink: "// LAYERS: ink" } as const;
 
 /** Where the layers' pictures of a tile start among the tile's bindings. */
 export const FIRST_PICTURE_BINDING = 3;
+/** Where the layers' grids for the whole box start among the frame's bindings. */
+export const FIRST_GRID_BINDING = 3;
 
 /** A shader put together from the terrain's and the layers'. */
 export interface ComposedShader {
   code: string;
   /** The layers that have a picture for each tile, and where the tile's bind group holds each. */
   pictures: { id: string; binding: number }[];
+  /** The layers that have a grid for the whole box, and where the frame's bind group holds each. */
+  grids: { id: string; binding: number }[];
   /** Which lines of `code` each layer wrote, counted from 1, to name a layer in a compiler message. */
   lines: { id: string; from: number; to: number }[];
 }
@@ -88,7 +106,7 @@ export interface ComposedShader {
  */
 export function composeShader(base: string, layers: readonly Layer[]): ComposedShader {
   const seen = new Set<string>();
-  for (const { id, wgsl, picture } of layers) {
+  for (const { id, wgsl, picture, grid } of layers) {
     if (!/^[a-z][a-z0-9_]*$/.test(id)) throw new Error(`"${id}" cannot name a layer`);
     if (seen.has(id)) throw new Error(`two layers are named "${id}"`);
     seen.add(id);
@@ -100,11 +118,15 @@ export function composeShader(base: string, layers: readonly Layer[]): ComposedS
     if (picture && !wgsl.includes(`layer_${id}_picture`)) {
       throw new Error(`layer "${id}" has a picture and does not read layer_${id}_picture`);
     }
+    // The same holds for a grid and the frame's bind group.
+    if (grid && !wgsl.includes(`layer_${id}_grid`)) {
+      throw new Error(`layer "${id}" has a grid and does not read layer_${id}_grid`);
+    }
   }
   for (const marker of [DECLARATIONS, ...Object.values(STAGES)]) {
     if (base.split(marker).length !== 2) throw new Error(`the shader needs one "${marker}"`);
   }
-  if (layers.length === 0) return { code: base, lines: [], pictures: [] };
+  if (layers.length === 0) return { code: base, lines: [], pictures: [], grids: [] };
 
   const call = ({ id, stage }: Layer, index: number) => {
     const over = stage === "ground" ? "ground" : "color";
@@ -130,7 +152,13 @@ export function composeShader(base: string, layers: readonly Layer[]): ComposedS
   for (const { id, binding } of pictures) {
     declared += `@group(1) @binding(${binding}) var layer_${id}_picture: texture_2d<f32>;\n`;
   }
-  let line = before.split("\n").length + 1 + pictures.length;
+  const grids = layers
+    .filter((layer) => layer.grid)
+    .map(({ id }, index) => ({ id, binding: FIRST_GRID_BINDING + index }));
+  for (const { id, binding } of grids) {
+    declared += `@group(0) @binding(${binding}) var layer_${id}_grid: texture_2d<u32>;\n`;
+  }
+  let line = before.split("\n").length + 1 + pictures.length + grids.length;
   for (const { id, wgsl } of layers) {
     const piece = wgsl.trim();
     const length = piece.split("\n").length;
@@ -141,7 +169,7 @@ export function composeShader(base: string, layers: readonly Layer[]): ComposedS
   const code = (before + declared + after)
     .replace(STAGES.ground, calls("ground"))
     .replace(STAGES.ink, calls("ink"));
-  return { code, lines, pictures };
+  return { code, lines, pictures, grids };
 }
 
 /** The layer that wrote a line of a composed shader, if one did. */
