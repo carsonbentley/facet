@@ -164,6 +164,22 @@ export interface TerrainRenderer {
   render(target: FrameTarget, view: FrameView, tiles: readonly TerrainTile[]): void;
 }
 
+/**
+ * A layer's values over the whole box at one moment (ADR 028): whole
+ * numbers on a grid of the terrain's own projection, row by row from the
+ * north-west corner. 65,535 means no value there.
+ */
+export interface BoxGrid {
+  columns: number;
+  rows: number;
+  stored: Uint16Array;
+  /** The world position of the north-west sample, in meters. */
+  west: number;
+  north: number;
+  /** Meters between samples. */
+  spacing: number;
+}
+
 /** The layers a renderer lays over the ground (ADR 012), and how strongly. */
 export interface LayerControls {
   /** The layers the renderer was made with, in the order they are laid over the ground. */
@@ -176,6 +192,16 @@ export interface LayerControls {
   /** What `setLayer` last gave the layer. */
   layerStrength(id: string): number;
   /**
+   * Gives a layer that has a grid for the whole box (`grid` in
+   * layers/layer.ts) the grid of one moment, or takes it away with
+   * `undefined`. Drawn from the next frame on, on every tile alike. The
+   * grid before it is freed. Until a layer is given one, no place has a
+   * value and the layer adds nothing.
+   */
+  setGrid(id: string, grid: BoxGrid | undefined): void;
+  /** Bytes the layers' grids hold on the GPU now. 48 kB for one snow snapshot. */
+  readonly gridBytes: number;
+  /**
    * What the shader compiler said was wrong, each message starting with
    * the layer whose piece of shader it is about, if it is about one.
    * Empty when the shader is sound.
@@ -183,6 +209,10 @@ export interface LayerControls {
   shaderErrors(): Promise<string[]>;
 }
 
+/** The stored number that means "no value" in a grid for the whole box. GRID_NO_VALUE in terrain.wgsl. */
+const GRID_NO_VALUE = 0xffff;
+/** Bytes of one sample of such a grid on the GPU. */
+const GRID_TEXEL_BYTES = Uint16Array.BYTES_PER_ELEMENT;
 /** Bytes in the per-frame uniform block. See `Frame` in terrain.wgsl. */
 const FRAME_UNIFORM_SIZE = 96;
 /** Where the sun direction starts in that block, after the mat4x4f. */
@@ -369,26 +399,42 @@ export function createTerrainRenderer(
     if (index < 0) throw new Error(`the renderer has no layer "${id}"`);
     return index;
   };
-  const frameBindGroup = device.createBindGroup({
-    label: "frame",
-    layout: pipeline.getBindGroupLayout(0),
-    entries: [
-      // The shader has the layers' block only if there are layers.
-      ...(layers.length > 0 ? [{ binding: 2, resource: { buffer: layerUniforms } }] : []),
-      { binding: 0, resource: { buffer: frameUniforms } },
-      {
-        binding: 1,
-        // Normals are blended between samples and never repeat past an edge.
-        resource: device.createSampler({
-          label: "normals",
-          magFilter: "linear",
-          minFilter: "linear",
-          addressModeU: "clamp-to-edge",
-          addressModeV: "clamp-to-edge",
-        }),
-      },
-    ],
+  // Normals are blended between samples and never repeat past an edge.
+  const normalSampler = device.createSampler({
+    label: "normals",
+    magFilter: "linear",
+    minFilter: "linear",
+    addressModeU: "clamp-to-edge",
+    addressModeV: "clamp-to-edge",
   });
+  // What a layer with a grid for the whole box reads before it is given
+  // one: a single sample with no value.
+  const noGrid = device.createTexture({
+    label: "no grid",
+    size: [1, 1],
+    format: "r16uint",
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+  device.queue.writeTexture({ texture: noGrid }, new Uint16Array([GRID_NO_VALUE]), {}, [1, 1]);
+  /** The grids the layers have been given, by the layer's id. */
+  const boxGrids = new Map<string, GPUTexture>();
+  const makeFrameBindGroup = () =>
+    device.createBindGroup({
+      label: "frame",
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        // The shader has the layers' block only if there are layers.
+        ...(layers.length > 0 ? [{ binding: 2, resource: { buffer: layerUniforms } }] : []),
+        { binding: 0, resource: { buffer: frameUniforms } },
+        { binding: 1, resource: normalSampler },
+        ...shader.grids.map(({ id, binding }) => ({
+          binding,
+          resource: (boxGrids.get(id) ?? noGrid).createView(),
+        })),
+      ],
+    });
+  // Made again whenever a layer is given another grid.
+  let frameBindGroup = makeFrameBindGroup();
   const tileLayout = pipeline.getBindGroupLayout(1);
 
   // Every tile of one size has the same triangles, so they share one index
@@ -570,6 +616,44 @@ export function createTerrainRenderer(
     },
     layerStrength: (id) => layerData[(layerIndex(id) * LAYER_BLOCK_BYTES) / 4] ?? 0,
     shaderErrors: () => shaderErrors,
+    setGrid(id, grid) {
+      if (!shader.grids.some((entry) => entry.id === id)) {
+        throw new Error(`the renderer has no layer "${id}" with a grid`);
+      }
+      if (grid && grid.stored.length !== grid.columns * grid.rows) {
+        throw new Error(
+          `a grid of ${grid.columns} by ${grid.rows} has not ${grid.stored.length} samples`,
+        );
+      }
+      boxGrids.get(id)?.destroy();
+      boxGrids.delete(id);
+      // Where the grid lies, beside the layer's strength (`LayerValues` in terrain.wgsl).
+      const start = (layerIndex(id) * LAYER_BLOCK_BYTES) / 4;
+      layerData.set(grid ? [grid.west, grid.north, grid.spacing] : [0, 0, 0], start + 1);
+      if (grid) {
+        const texture = device.createTexture({
+          label: `grid of ${id}`,
+          size: [grid.columns, grid.rows],
+          // The file's own 16-bit numbers. The shader blends them itself:
+          // a GPU does not blend whole numbers, and 65,535 must not be blended.
+          format: "r16uint",
+          usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+        });
+        device.queue.writeTexture(
+          { texture },
+          grid.stored,
+          { bytesPerRow: grid.columns * GRID_TEXEL_BYTES },
+          [grid.columns, grid.rows],
+        );
+        boxGrids.set(id, texture);
+      }
+      frameBindGroup = makeFrameBindGroup();
+    },
+    get gridBytes() {
+      let bytes = 0;
+      for (const { width, height } of boxGrids.values()) bytes += width * height * GRID_TEXEL_BYTES;
+      return bytes;
+    },
     createTile(heightmap, options = {}) {
       const { size } = heightmap;
       const tile: DrawnTile = {
