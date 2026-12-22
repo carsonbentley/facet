@@ -52,6 +52,8 @@ M5 has started with its data: [every resort's runs and lifts](architecture/pipel
 
 **The snow itself is somebody else's measurement.** Depth, water and new snow come from SNODAS, the National Weather Service's daily snow grid, and the SNOTEL sites are drawn beside it as points ([ADR 006](adr/006-snow-model.md)). Facet simulates nothing. The grid is new once a day and knows the snow to about a kilometre, [within 8 cm of the stations](benchmarks/snodas-against-snotel.md) on the day it was checked, and the map says so. A day's snow reaches the page as [one small grid for the whole box](benchmarks/snapshot-format.md), 16 to 22 kB for depth, and every day is kept ([ADR 028](adr/028-conditions-snapshot-format.md)). [The conditions job](../pipeline/conditions/README.md) makes them, a few hours after SNODAS posts each day.
 
+**The wind is a weather model's, and says so.** It comes from HRRR, NOAA's hourly model, whose cells are 3 km wide. [Measured against 58 stations in the box](benchmarks/wind-source.md), it is close on open ridges, 3 to 6 m/s too low on the summits and far too high in the trees, and the stations are too few and too sheltered to make a field of their own. So the map shows the model as it is, with the stations as points beside it ([ADR 029](adr/029-wind-source-and-hours-kept.md)). An hour of wind is one 17 kB file. The slider holds the last 30 days of hours, and a summary of each day is kept for good.
+
 ### Backcountry and polish
 
 | # | Milestone | Done when | Effort |
