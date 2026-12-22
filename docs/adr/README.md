@@ -27,6 +27,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | [019](019-station-data-source.md) | Station data source | Public sources (SNOTEL, NWS API) as the base; Synoptic optional if approved | Accepted | M6 |
 | [024](024-weather-archive.md) | Weather archive | Every hourly station pull is kept as it was received, in files that are never rewritten, in the storage bucket; nothing keeps only the latest | Accepted | M6 |
 | [028](028-conditions-snapshot-format.md) | What a snapshot holds | One small grid for the whole box for each layer and moment, 500 m apart on the terrain's grid, packed as a tile is; every daily snapshot is kept and no job deletes one | Accepted | M6 |
+| [029](029-wind-source-and-hours-kept.md) | Wind, and how many hours are kept | The HRRR model's wind as it is, labelled as a model's, in one file of three grids an hour; 30 days of hours on the slider and a summary of every day kept for good | Accepted | M6 |
 | 025 | Modelled snowpack | SLF SNOWPACK run as a separate program by a scheduled job, for stations and virtual slopes; shown as modelled layers, never as stability | Decided | M11 |
 | 026 | Offline copy on a phone | How the day's tiles and conditions are saved on the phone, how much, and when they are thrown away | Open | M12 |
 | [020](020-normals-for-lighting.md) | Normals for lighting | Worked out by the client from each tile's own heights, one picture per level in a texture; the pipeline publishes none | Accepted | M3 |
