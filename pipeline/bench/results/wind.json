@@ -1,0 +1,3449 @@
+{
+  "days": [
+    "2026-12-19",
+    "2026-12-20",
+    "2026-12-21"
+  ],
+  "grid": {
+    "columns": 97,
+    "rows": 247,
+    "spacing": 500
+  },
+  "model": {
+    "cellMetres": 3000.0,
+    "cellsInBox": 656,
+    "windAlongItsOwnGrid": true,
+    "gridTurnDegrees": 8.38
+  },
+  "daySummaries": [
+    {
+      "day": "2026-12-19",
+      "bytes": 22847
+    },
+    {
+      "day": "2026-12-20",
+      "bytes": 22435
+    },
+    {
+      "day": "2026-12-21",
+      "bytes": 20728
+    }
+  ],
+  "hours": [
+    {
+      "for": "2026-12-19T00:00:00Z",
+      "fetchedBytes": 7962490,
+      "fetchedBytesFor10mAndGust": 5731653,
+      "meanSpeed": 2.97,
+      "maxSpeed": 13.96,
+      "maxGust": 16.69,
+      "bytes": {
+        "east": 5904,
+        "north": 5483,
+        "gust": 5500,
+        "partsOneFile": 16785,
+        "speed": 6430,
+        "direction": 10666,
+        "speedDirectionOneFile": 22562,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 800,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T01:00:00Z",
+      "fetchedBytes": 8295728,
+      "fetchedBytesFor10mAndGust": 6007519,
+      "meanSpeed": 3.0,
+      "maxSpeed": 13.32,
+      "maxGust": 16.25,
+      "bytes": {
+        "east": 5912,
+        "north": 5626,
+        "gust": 5592,
+        "partsOneFile": 17040,
+        "speed": 6529,
+        "direction": 10760,
+        "speedDirectionOneFile": 22843,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 687,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T02:00:00Z",
+      "fetchedBytes": 8334629,
+      "fetchedBytesFor10mAndGust": 6030091,
+      "meanSpeed": 3.05,
+      "maxSpeed": 14.79,
+      "maxGust": 17.62,
+      "bytes": {
+        "east": 5976,
+        "north": 5512,
+        "gust": 5590,
+        "partsOneFile": 16982,
+        "speed": 6528,
+        "direction": 10748,
+        "speedDirectionOneFile": 22776,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 790,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T03:00:00Z",
+      "fetchedBytes": 8127971,
+      "fetchedBytesFor10mAndGust": 5804586,
+      "meanSpeed": 3.35,
+      "maxSpeed": 17.38,
+      "maxGust": 20.56,
+      "bytes": {
+        "east": 5901,
+        "north": 5470,
+        "gust": 5631,
+        "partsOneFile": 16936,
+        "speed": 6390,
+        "direction": 10247,
+        "speedDirectionOneFile": 22228,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 611,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T04:00:00Z",
+      "fetchedBytes": 8161515,
+      "fetchedBytesFor10mAndGust": 5812449,
+      "meanSpeed": 3.29,
+      "maxSpeed": 15.29,
+      "maxGust": 18.51,
+      "bytes": {
+        "east": 5985,
+        "north": 5509,
+        "gust": 5705,
+        "partsOneFile": 17122,
+        "speed": 6506,
+        "direction": 10507,
+        "speedDirectionOneFile": 22643,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 618,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T05:00:00Z",
+      "fetchedBytes": 8183140,
+      "fetchedBytesFor10mAndGust": 5823957,
+      "meanSpeed": 3.36,
+      "maxSpeed": 16.75,
+      "maxGust": 20.41,
+      "bytes": {
+        "east": 5993,
+        "north": 5495,
+        "gust": 5699,
+        "partsOneFile": 17126,
+        "speed": 6542,
+        "direction": 10416,
+        "speedDirectionOneFile": 22625,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 651,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T06:00:00Z",
+      "fetchedBytes": 8195193,
+      "fetchedBytesFor10mAndGust": 5826966,
+      "meanSpeed": 3.48,
+      "maxSpeed": 18.14,
+      "maxGust": 20.87,
+      "bytes": {
+        "east": 6016,
+        "north": 5519,
+        "gust": 5798,
+        "partsOneFile": 17257,
+        "speed": 6571,
+        "direction": 10381,
+        "speedDirectionOneFile": 22719,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 587,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T07:00:00Z",
+      "fetchedBytes": 8209021,
+      "fetchedBytesFor10mAndGust": 5836472,
+      "meanSpeed": 3.52,
+      "maxSpeed": 17.98,
+      "maxGust": 20.22,
+      "bytes": {
+        "east": 6040,
+        "north": 5579,
+        "gust": 5909,
+        "partsOneFile": 17422,
+        "speed": 6612,
+        "direction": 10681,
+        "speedDirectionOneFile": 23153,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 718,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T08:00:00Z",
+      "fetchedBytes": 8215588,
+      "fetchedBytesFor10mAndGust": 5838289,
+      "meanSpeed": 3.44,
+      "maxSpeed": 16.83,
+      "maxGust": 19.74,
+      "bytes": {
+        "east": 6108,
+        "north": 5624,
+        "gust": 5949,
+        "partsOneFile": 17584,
+        "speed": 6709,
+        "direction": 11013,
+        "speedDirectionOneFile": 23642,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 901,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T09:00:00Z",
+      "fetchedBytes": 8200780,
+      "fetchedBytesFor10mAndGust": 5840325,
+      "meanSpeed": 3.53,
+      "maxSpeed": 18.76,
+      "maxGust": 20.74,
+      "bytes": {
+        "east": 6059,
+        "north": 5582,
+        "gust": 5947,
+        "partsOneFile": 17516,
+        "speed": 6674,
+        "direction": 10876,
+        "speedDirectionOneFile": 23394,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 753,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T10:00:00Z",
+      "fetchedBytes": 8192905,
+      "fetchedBytesFor10mAndGust": 5831346,
+      "meanSpeed": 3.31,
+      "maxSpeed": 17.35,
+      "maxGust": 20.24,
+      "bytes": {
+        "east": 6132,
+        "north": 5539,
+        "gust": 5881,
+        "partsOneFile": 17458,
+        "speed": 6726,
+        "direction": 10883,
+        "speedDirectionOneFile": 23444,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 638,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T11:00:00Z",
+      "fetchedBytes": 8394658,
+      "fetchedBytesFor10mAndGust": 6067220,
+      "meanSpeed": 3.37,
+      "maxSpeed": 14.58,
+      "maxGust": 17.94,
+      "bytes": {
+        "east": 6114,
+        "north": 5609,
+        "gust": 5916,
+        "partsOneFile": 17537,
+        "speed": 6749,
+        "direction": 10783,
+        "speedDirectionOneFile": 23334,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 632,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T12:00:00Z",
+      "fetchedBytes": 8209660,
+      "fetchedBytesFor10mAndGust": 5839162,
+      "meanSpeed": 3.51,
+      "maxSpeed": 14.85,
+      "maxGust": 16.9,
+      "bytes": {
+        "east": 6141,
+        "north": 5702,
+        "gust": 5974,
+        "partsOneFile": 17758,
+        "speed": 6824,
+        "direction": 11005,
+        "speedDirectionOneFile": 23716,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 795,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T13:00:00Z",
+      "fetchedBytes": 8219302,
+      "fetchedBytesFor10mAndGust": 5841858,
+      "meanSpeed": 3.54,
+      "maxSpeed": 14.45,
+      "maxGust": 16.45,
+      "bytes": {
+        "east": 6203,
+        "north": 5611,
+        "gust": 6021,
+        "partsOneFile": 17751,
+        "speed": 6741,
+        "direction": 10499,
+        "speedDirectionOneFile": 23206,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 499,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T14:00:00Z",
+      "fetchedBytes": 8185349,
+      "fetchedBytesFor10mAndGust": 5829823,
+      "meanSpeed": 3.44,
+      "maxSpeed": 14.55,
+      "maxGust": 16.7,
+      "bytes": {
+        "east": 6119,
+        "north": 5564,
+        "gust": 5926,
+        "partsOneFile": 17506,
+        "speed": 6779,
+        "direction": 10803,
+        "speedDirectionOneFile": 23452,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 679,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T15:00:00Z",
+      "fetchedBytes": 8148518,
+      "fetchedBytesFor10mAndGust": 5804955,
+      "meanSpeed": 3.38,
+      "maxSpeed": 13.57,
+      "maxGust": 15.38,
+      "bytes": {
+        "east": 6067,
+        "north": 5579,
+        "gust": 5877,
+        "partsOneFile": 17436,
+        "speed": 6641,
+        "direction": 10534,
+        "speedDirectionOneFile": 23000,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 578,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T16:00:00Z",
+      "fetchedBytes": 8074597,
+      "fetchedBytesFor10mAndGust": 5766484,
+      "meanSpeed": 3.31,
+      "maxSpeed": 13.69,
+      "maxGust": 16.78,
+      "bytes": {
+        "east": 6008,
+        "north": 5526,
+        "gust": 5741,
+        "partsOneFile": 17186,
+        "speed": 6582,
+        "direction": 10609,
+        "speedDirectionOneFile": 22878,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 607,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T17:00:00Z",
+      "fetchedBytes": 7957460,
+      "fetchedBytesFor10mAndGust": 5724839,
+      "meanSpeed": 2.9,
+      "maxSpeed": 13.48,
+      "maxGust": 18.21,
+      "bytes": {
+        "east": 5828,
+        "north": 5429,
+        "gust": 5515,
+        "partsOneFile": 16718,
+        "speed": 6463,
+        "direction": 11182,
+        "speedDirectionOneFile": 23138,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 1011,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T18:00:00Z",
+      "fetchedBytes": 8111525,
+      "fetchedBytesFor10mAndGust": 5919883,
+      "meanSpeed": 3.09,
+      "maxSpeed": 14.23,
+      "maxGust": 18.43,
+      "bytes": {
+        "east": 5787,
+        "north": 5359,
+        "gust": 5532,
+        "partsOneFile": 16625,
+        "speed": 6350,
+        "direction": 10571,
+        "speedDirectionOneFile": 22379,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 651,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T19:00:00Z",
+      "fetchedBytes": 8078523,
+      "fetchedBytesFor10mAndGust": 5901240,
+      "meanSpeed": 3.5,
+      "maxSpeed": 15.29,
+      "maxGust": 19.24,
+      "bytes": {
+        "east": 5649,
+        "north": 5307,
+        "gust": 5464,
+        "partsOneFile": 16384,
+        "speed": 6133,
+        "direction": 9938,
+        "speedDirectionOneFile": 21387,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 503,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T20:00:00Z",
+      "fetchedBytes": 8057575,
+      "fetchedBytesFor10mAndGust": 5893871,
+      "meanSpeed": 3.61,
+      "maxSpeed": 12.66,
+      "maxGust": 17.05,
+      "bytes": {
+        "east": 5630,
+        "north": 5251,
+        "gust": 5397,
+        "partsOneFile": 16216,
+        "speed": 6114,
+        "direction": 9783,
+        "speedDirectionOneFile": 21268,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 600,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T21:00:00Z",
+      "fetchedBytes": 8062747,
+      "fetchedBytesFor10mAndGust": 5898096,
+      "meanSpeed": 3.66,
+      "maxSpeed": 12.1,
+      "maxGust": 15.48,
+      "bytes": {
+        "east": 5535,
+        "north": 5198,
+        "gust": 5295,
+        "partsOneFile": 15986,
+        "speed": 6091,
+        "direction": 9470,
+        "speedDirectionOneFile": 20812,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 621,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T22:00:00Z",
+      "fetchedBytes": 7959619,
+      "fetchedBytesFor10mAndGust": 5887324,
+      "meanSpeed": 3.43,
+      "maxSpeed": 12.12,
+      "maxGust": 16.1,
+      "bytes": {
+        "east": 5572,
+        "north": 5253,
+        "gust": 5330,
+        "partsOneFile": 16128,
+        "speed": 5989,
+        "direction": 9614,
+        "speedDirectionOneFile": 20842,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 434,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-19T23:00:00Z",
+      "fetchedBytes": 8083759,
+      "fetchedBytesFor10mAndGust": 5919051,
+      "meanSpeed": 3.89,
+      "maxSpeed": 10.7,
+      "maxGust": 15.63,
+      "bytes": {
+        "east": 5647,
+        "north": 5308,
+        "gust": 5552,
+        "partsOneFile": 16446,
+        "speed": 6307,
+        "direction": 9272,
+        "speedDirectionOneFile": 21074,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 349,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T00:00:00Z",
+      "fetchedBytes": 8189429,
+      "fetchedBytesFor10mAndGust": 5969622,
+      "meanSpeed": 4.07,
+      "maxSpeed": 10.5,
+      "maxGust": 15.23,
+      "bytes": {
+        "east": 5681,
+        "north": 5317,
+        "gust": 5654,
+        "partsOneFile": 16603,
+        "speed": 6353,
+        "direction": 9210,
+        "speedDirectionOneFile": 21201,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 308,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T01:00:00Z",
+      "fetchedBytes": 8259556,
+      "fetchedBytesFor10mAndGust": 6003508,
+      "meanSpeed": 4.15,
+      "maxSpeed": 10.88,
+      "maxGust": 13.82,
+      "bytes": {
+        "east": 5709,
+        "north": 5335,
+        "gust": 5803,
+        "partsOneFile": 16804,
+        "speed": 6285,
+        "direction": 9003,
+        "speedDirectionOneFile": 21020,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 297,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T02:00:00Z",
+      "fetchedBytes": 8301484,
+      "fetchedBytesFor10mAndGust": 6021693,
+      "meanSpeed": 4.26,
+      "maxSpeed": 10.65,
+      "maxGust": 13.62,
+      "bytes": {
+        "east": 5725,
+        "north": 5402,
+        "gust": 5869,
+        "partsOneFile": 16948,
+        "speed": 6267,
+        "direction": 8774,
+        "speedDirectionOneFile": 20889,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 242,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T03:00:00Z",
+      "fetchedBytes": 8315660,
+      "fetchedBytesFor10mAndGust": 6017198,
+      "meanSpeed": 4.36,
+      "maxSpeed": 11.43,
+      "maxGust": 14.23,
+      "bytes": {
+        "east": 5719,
+        "north": 5415,
+        "gust": 5866,
+        "partsOneFile": 16933,
+        "speed": 6278,
+        "direction": 8662,
+        "speedDirectionOneFile": 20774,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 257,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T04:00:00Z",
+      "fetchedBytes": 8350662,
+      "fetchedBytesFor10mAndGust": 6039093,
+      "meanSpeed": 4.31,
+      "maxSpeed": 11.67,
+      "maxGust": 14.55,
+      "bytes": {
+        "east": 5735,
+        "north": 5515,
+        "gust": 5900,
+        "partsOneFile": 17067,
+        "speed": 6403,
+        "direction": 9198,
+        "speedDirectionOneFile": 21410,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 352,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T05:00:00Z",
+      "fetchedBytes": 8368851,
+      "fetchedBytesFor10mAndGust": 6043568,
+      "meanSpeed": 4.45,
+      "maxSpeed": 11.82,
+      "maxGust": 15.24,
+      "bytes": {
+        "east": 5757,
+        "north": 5525,
+        "gust": 5960,
+        "partsOneFile": 17196,
+        "speed": 6421,
+        "direction": 9121,
+        "speedDirectionOneFile": 21427,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 317,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T06:00:00Z",
+      "fetchedBytes": 8405108,
+      "fetchedBytesFor10mAndGust": 6048046,
+      "meanSpeed": 4.4,
+      "maxSpeed": 12.09,
+      "maxGust": 14.63,
+      "bytes": {
+        "east": 5753,
+        "north": 5468,
+        "gust": 5865,
+        "partsOneFile": 17038,
+        "speed": 6461,
+        "direction": 9283,
+        "speedDirectionOneFile": 21541,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 342,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T07:00:00Z",
+      "fetchedBytes": 8426382,
+      "fetchedBytesFor10mAndGust": 6054206,
+      "meanSpeed": 4.35,
+      "maxSpeed": 12.45,
+      "maxGust": 14.75,
+      "bytes": {
+        "east": 5762,
+        "north": 5486,
+        "gust": 5881,
+        "partsOneFile": 17106,
+        "speed": 6413,
+        "direction": 9324,
+        "speedDirectionOneFile": 21559,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 426,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T08:00:00Z",
+      "fetchedBytes": 8438628,
+      "fetchedBytesFor10mAndGust": 6057973,
+      "meanSpeed": 4.27,
+      "maxSpeed": 11.64,
+      "maxGust": 13.93,
+      "bytes": {
+        "east": 5813,
+        "north": 5492,
+        "gust": 5911,
+        "partsOneFile": 17125,
+        "speed": 6383,
+        "direction": 9318,
+        "speedDirectionOneFile": 21509,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 409,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T09:00:00Z",
+      "fetchedBytes": 8448591,
+      "fetchedBytesFor10mAndGust": 6062111,
+      "meanSpeed": 4.42,
+      "maxSpeed": 11.94,
+      "maxGust": 14.63,
+      "bytes": {
+        "east": 5737,
+        "north": 5533,
+        "gust": 5902,
+        "partsOneFile": 17083,
+        "speed": 6323,
+        "direction": 9092,
+        "speedDirectionOneFile": 21287,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 397,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T10:00:00Z",
+      "fetchedBytes": 8439504,
+      "fetchedBytesFor10mAndGust": 6062283,
+      "meanSpeed": 4.49,
+      "maxSpeed": 11.44,
+      "maxGust": 13.97,
+      "bytes": {
+        "east": 5735,
+        "north": 5537,
+        "gust": 5769,
+        "partsOneFile": 16970,
+        "speed": 6269,
+        "direction": 8812,
+        "speedDirectionOneFile": 20784,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 265,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T11:00:00Z",
+      "fetchedBytes": 8416795,
+      "fetchedBytesFor10mAndGust": 6056008,
+      "meanSpeed": 4.54,
+      "maxSpeed": 11.32,
+      "maxGust": 14.49,
+      "bytes": {
+        "east": 5749,
+        "north": 5658,
+        "gust": 5837,
+        "partsOneFile": 17181,
+        "speed": 6322,
+        "direction": 8767,
+        "speedDirectionOneFile": 20833,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 212,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T12:00:00Z",
+      "fetchedBytes": 8453967,
+      "fetchedBytesFor10mAndGust": 6066355,
+      "meanSpeed": 4.5,
+      "maxSpeed": 12.02,
+      "maxGust": 14.38,
+      "bytes": {
+        "east": 5775,
+        "north": 5767,
+        "gust": 5860,
+        "partsOneFile": 17351,
+        "speed": 6449,
+        "direction": 8907,
+        "speedDirectionOneFile": 21116,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 253,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T13:00:00Z",
+      "fetchedBytes": 8477920,
+      "fetchedBytesFor10mAndGust": 6073076,
+      "meanSpeed": 4.49,
+      "maxSpeed": 12.39,
+      "maxGust": 14.73,
+      "bytes": {
+        "east": 5642,
+        "north": 5802,
+        "gust": 5782,
+        "partsOneFile": 17166,
+        "speed": 6438,
+        "direction": 8922,
+        "speedDirectionOneFile": 21071,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 306,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T14:00:00Z",
+      "fetchedBytes": 8482817,
+      "fetchedBytesFor10mAndGust": 6070809,
+      "meanSpeed": 5.09,
+      "maxSpeed": 13.81,
+      "maxGust": 17.58,
+      "bytes": {
+        "east": 5682,
+        "north": 5862,
+        "gust": 5887,
+        "partsOneFile": 17348,
+        "speed": 6381,
+        "direction": 8275,
+        "speedDirectionOneFile": 20499,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 167,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T15:00:00Z",
+      "fetchedBytes": 8452141,
+      "fetchedBytesFor10mAndGust": 6053835,
+      "meanSpeed": 5.09,
+      "maxSpeed": 13.8,
+      "maxGust": 17.91,
+      "bytes": {
+        "east": 5661,
+        "north": 5885,
+        "gust": 5922,
+        "partsOneFile": 17403,
+        "speed": 6401,
+        "direction": 8521,
+        "speedDirectionOneFile": 20756,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 241,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T16:00:00Z",
+      "fetchedBytes": 8371746,
+      "fetchedBytesFor10mAndGust": 6013672,
+      "meanSpeed": 4.81,
+      "maxSpeed": 13.3,
+      "maxGust": 17.69,
+      "bytes": {
+        "east": 5619,
+        "north": 5896,
+        "gust": 5880,
+        "partsOneFile": 17296,
+        "speed": 6407,
+        "direction": 8764,
+        "speedDirectionOneFile": 20966,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 312,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T17:00:00Z",
+      "fetchedBytes": 8289436,
+      "fetchedBytesFor10mAndGust": 5979383,
+      "meanSpeed": 4.81,
+      "maxSpeed": 13.6,
+      "maxGust": 18.05,
+      "bytes": {
+        "east": 5570,
+        "north": 5944,
+        "gust": 5926,
+        "partsOneFile": 17345,
+        "speed": 6427,
+        "direction": 8682,
+        "speedDirectionOneFile": 20987,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 234,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T18:00:00Z",
+      "fetchedBytes": 8205038,
+      "fetchedBytesFor10mAndGust": 5949189,
+      "meanSpeed": 4.64,
+      "maxSpeed": 13.5,
+      "maxGust": 18.19,
+      "bytes": {
+        "east": 5349,
+        "north": 5728,
+        "gust": 5803,
+        "partsOneFile": 16834,
+        "speed": 6281,
+        "direction": 8865,
+        "speedDirectionOneFile": 20866,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 372,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T19:00:00Z",
+      "fetchedBytes": 8180716,
+      "fetchedBytesFor10mAndGust": 5937757,
+      "meanSpeed": 5.04,
+      "maxSpeed": 14.19,
+      "maxGust": 20.35,
+      "bytes": {
+        "east": 5257,
+        "north": 5684,
+        "gust": 5674,
+        "partsOneFile": 16563,
+        "speed": 6073,
+        "direction": 8290,
+        "speedDirectionOneFile": 19993,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 260,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T20:00:00Z",
+      "fetchedBytes": 8166940,
+      "fetchedBytesFor10mAndGust": 5932877,
+      "meanSpeed": 5.52,
+      "maxSpeed": 14.96,
+      "maxGust": 20.25,
+      "bytes": {
+        "east": 5165,
+        "north": 5593,
+        "gust": 5642,
+        "partsOneFile": 16334,
+        "speed": 5945,
+        "direction": 7865,
+        "speedDirectionOneFile": 19382,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 250,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T21:00:00Z",
+      "fetchedBytes": 8173647,
+      "fetchedBytesFor10mAndGust": 5938097,
+      "meanSpeed": 5.33,
+      "maxSpeed": 13.85,
+      "maxGust": 19.58,
+      "bytes": {
+        "east": 5161,
+        "north": 5441,
+        "gust": 5504,
+        "partsOneFile": 16082,
+        "speed": 5771,
+        "direction": 7473,
+        "speedDirectionOneFile": 18713,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 164,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T22:00:00Z",
+      "fetchedBytes": 8182403,
+      "fetchedBytesFor10mAndGust": 5948228,
+      "meanSpeed": 5.2,
+      "maxSpeed": 13.9,
+      "maxGust": 20.15,
+      "bytes": {
+        "east": 5133,
+        "north": 5444,
+        "gust": 5600,
+        "partsOneFile": 16123,
+        "speed": 5849,
+        "direction": 7595,
+        "speedDirectionOneFile": 19029,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 181,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-20T23:00:00Z",
+      "fetchedBytes": 8214941,
+      "fetchedBytesFor10mAndGust": 5965998,
+      "meanSpeed": 5.9,
+      "maxSpeed": 14.97,
+      "maxGust": 20.03,
+      "bytes": {
+        "east": 5210,
+        "north": 5731,
+        "gust": 5748,
+        "partsOneFile": 16628,
+        "speed": 5955,
+        "direction": 7535,
+        "speedDirectionOneFile": 19152,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 185,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T00:00:00Z",
+      "fetchedBytes": 8318483,
+      "fetchedBytesFor10mAndGust": 6007664,
+      "meanSpeed": 6.33,
+      "maxSpeed": 16.12,
+      "maxGust": 21.22,
+      "bytes": {
+        "east": 5306,
+        "north": 5704,
+        "gust": 5757,
+        "partsOneFile": 16713,
+        "speed": 5928,
+        "direction": 7237,
+        "speedDirectionOneFile": 18861,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 128,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T01:00:00Z",
+      "fetchedBytes": 8409673,
+      "fetchedBytesFor10mAndGust": 6049121,
+      "meanSpeed": 6.39,
+      "maxSpeed": 15.92,
+      "maxGust": 19.55,
+      "bytes": {
+        "east": 5311,
+        "north": 5734,
+        "gust": 5843,
+        "partsOneFile": 16813,
+        "speed": 5923,
+        "direction": 7152,
+        "speedDirectionOneFile": 18861,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 81,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T02:00:00Z",
+      "fetchedBytes": 8461421,
+      "fetchedBytesFor10mAndGust": 6070238,
+      "meanSpeed": 7.43,
+      "maxSpeed": 16.29,
+      "maxGust": 23.13,
+      "bytes": {
+        "east": 5367,
+        "north": 5867,
+        "gust": 5930,
+        "partsOneFile": 17103,
+        "speed": 6025,
+        "direction": 6863,
+        "speedDirectionOneFile": 18804,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 99,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T03:00:00Z",
+      "fetchedBytes": 8491537,
+      "fetchedBytesFor10mAndGust": 6081875,
+      "meanSpeed": 8.45,
+      "maxSpeed": 19.73,
+      "maxGust": 26.98,
+      "bytes": {
+        "east": 5387,
+        "north": 6050,
+        "gust": 6083,
+        "partsOneFile": 17385,
+        "speed": 6125,
+        "direction": 6236,
+        "speedDirectionOneFile": 18330,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 29,
+        "worstDegrees": 179.9
+      }
+    },
+    {
+      "for": "2026-12-21T04:00:00Z",
+      "fetchedBytes": 8512157,
+      "fetchedBytesFor10mAndGust": 6090686,
+      "meanSpeed": 9.0,
+      "maxSpeed": 18.95,
+      "maxGust": 25.38,
+      "bytes": {
+        "east": 5420,
+        "north": 6082,
+        "gust": 6177,
+        "partsOneFile": 17585,
+        "speed": 6258,
+        "direction": 6266,
+        "speedDirectionOneFile": 18597,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 67,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T05:00:00Z",
+      "fetchedBytes": 8526266,
+      "fetchedBytesFor10mAndGust": 6094717,
+      "meanSpeed": 9.74,
+      "maxSpeed": 19.47,
+      "maxGust": 27.6,
+      "bytes": {
+        "east": 5472,
+        "north": 6243,
+        "gust": 6108,
+        "partsOneFile": 17720,
+        "speed": 6411,
+        "direction": 6174,
+        "speedDirectionOneFile": 18598,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 41,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T06:00:00Z",
+      "fetchedBytes": 8533276,
+      "fetchedBytesFor10mAndGust": 6095047,
+      "meanSpeed": 9.64,
+      "maxSpeed": 18.26,
+      "maxGust": 28.44,
+      "bytes": {
+        "east": 5444,
+        "north": 6222,
+        "gust": 6066,
+        "partsOneFile": 17613,
+        "speed": 6342,
+        "direction": 6071,
+        "speedDirectionOneFile": 18362,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 65,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T07:00:00Z",
+      "fetchedBytes": 8542936,
+      "fetchedBytesFor10mAndGust": 6099235,
+      "meanSpeed": 10.58,
+      "maxSpeed": 20.24,
+      "maxGust": 28.99,
+      "bytes": {
+        "east": 5447,
+        "north": 6229,
+        "gust": 5808,
+        "partsOneFile": 17427,
+        "speed": 6337,
+        "direction": 5673,
+        "speedDirectionOneFile": 17719,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 15,
+        "worstDegrees": 179.8
+      }
+    },
+    {
+      "for": "2026-12-21T08:00:00Z",
+      "fetchedBytes": 8552540,
+      "fetchedBytesFor10mAndGust": 6102872,
+      "meanSpeed": 10.58,
+      "maxSpeed": 19.56,
+      "maxGust": 28.92,
+      "bytes": {
+        "east": 5482,
+        "north": 6212,
+        "gust": 5579,
+        "partsOneFile": 17190,
+        "speed": 6249,
+        "direction": 5409,
+        "speedDirectionOneFile": 17195,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 0,
+        "worstDegrees": 6.9
+      }
+    },
+    {
+      "for": "2026-12-21T09:00:00Z",
+      "fetchedBytes": 8550308,
+      "fetchedBytesFor10mAndGust": 6101353,
+      "meanSpeed": 10.44,
+      "maxSpeed": 19.85,
+      "maxGust": 30.71,
+      "bytes": {
+        "east": 5488,
+        "north": 6095,
+        "gust": 5487,
+        "partsOneFile": 17023,
+        "speed": 6306,
+        "direction": 5645,
+        "speedDirectionOneFile": 17414,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 16,
+        "worstDegrees": 179.8
+      }
+    },
+    {
+      "for": "2026-12-21T10:00:00Z",
+      "fetchedBytes": 8526402,
+      "fetchedBytesFor10mAndGust": 6095676,
+      "meanSpeed": 11.55,
+      "maxSpeed": 21.31,
+      "maxGust": 32.46,
+      "bytes": {
+        "east": 5612,
+        "north": 6123,
+        "gust": 5313,
+        "partsOneFile": 16951,
+        "speed": 6384,
+        "direction": 5358,
+        "speedDirectionOneFile": 16994,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 8,
+        "worstDegrees": 177.4
+      }
+    },
+    {
+      "for": "2026-12-21T11:00:00Z",
+      "fetchedBytes": 8488497,
+      "fetchedBytesFor10mAndGust": 6084977,
+      "meanSpeed": 10.96,
+      "maxSpeed": 20.73,
+      "maxGust": 30.57,
+      "bytes": {
+        "east": 5656,
+        "north": 6028,
+        "gust": 5506,
+        "partsOneFile": 17072,
+        "speed": 6324,
+        "direction": 5504,
+        "speedDirectionOneFile": 17273,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 13,
+        "worstDegrees": 179.2
+      }
+    },
+    {
+      "for": "2026-12-21T12:00:00Z",
+      "fetchedBytes": 8524686,
+      "fetchedBytesFor10mAndGust": 6095232,
+      "meanSpeed": 12.3,
+      "maxSpeed": 23.55,
+      "maxGust": 32.72,
+      "bytes": {
+        "east": 5796,
+        "north": 6103,
+        "gust": 5550,
+        "partsOneFile": 17337,
+        "speed": 6416,
+        "direction": 5423,
+        "speedDirectionOneFile": 17304,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 11,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T13:00:00Z",
+      "fetchedBytes": 8530010,
+      "fetchedBytesFor10mAndGust": 6095524,
+      "meanSpeed": 10.61,
+      "maxSpeed": 20.19,
+      "maxGust": 29.24,
+      "bytes": {
+        "east": 5573,
+        "north": 5677,
+        "gust": 5669,
+        "partsOneFile": 16779,
+        "speed": 6069,
+        "direction": 5550,
+        "speedDirectionOneFile": 17172,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 57,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T14:00:00Z",
+      "fetchedBytes": 8520664,
+      "fetchedBytesFor10mAndGust": 6089638,
+      "meanSpeed": 8.73,
+      "maxSpeed": 16.4,
+      "maxGust": 27.63,
+      "bytes": {
+        "east": 5320,
+        "north": 5317,
+        "gust": 5321,
+        "partsOneFile": 15905,
+        "speed": 5697,
+        "direction": 5810,
+        "speedDirectionOneFile": 16722,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 95,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T15:00:00Z",
+      "fetchedBytes": 8453364,
+      "fetchedBytesFor10mAndGust": 6050311,
+      "meanSpeed": 6.97,
+      "maxSpeed": 15.88,
+      "maxGust": 21.0,
+      "bytes": {
+        "east": 5269,
+        "north": 5072,
+        "gust": 5063,
+        "partsOneFile": 15364,
+        "speed": 5414,
+        "direction": 5796,
+        "speedDirectionOneFile": 16223,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 215,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T16:00:00Z",
+      "fetchedBytes": 8355043,
+      "fetchedBytesFor10mAndGust": 6006372,
+      "meanSpeed": 6.0,
+      "maxSpeed": 13.67,
+      "maxGust": 20.12,
+      "bytes": {
+        "east": 5218,
+        "north": 5038,
+        "gust": 5203,
+        "partsOneFile": 15368,
+        "speed": 5395,
+        "direction": 6313,
+        "speedDirectionOneFile": 16887,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 202,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T17:00:00Z",
+      "fetchedBytes": 8212723,
+      "fetchedBytesFor10mAndGust": 5945775,
+      "meanSpeed": 4.78,
+      "maxSpeed": 12.31,
+      "maxGust": 17.56,
+      "bytes": {
+        "east": 5131,
+        "north": 4899,
+        "gust": 5127,
+        "partsOneFile": 15113,
+        "speed": 5286,
+        "direction": 6965,
+        "speedDirectionOneFile": 17375,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 362,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T18:00:00Z",
+      "fetchedBytes": 8125420,
+      "fetchedBytesFor10mAndGust": 5919411,
+      "meanSpeed": 4.76,
+      "maxSpeed": 12.78,
+      "maxGust": 16.6,
+      "bytes": {
+        "east": 4981,
+        "north": 4864,
+        "gust": 4957,
+        "partsOneFile": 14736,
+        "speed": 5094,
+        "direction": 6322,
+        "speedDirectionOneFile": 16336,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 379,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T19:00:00Z",
+      "fetchedBytes": 8081691,
+      "fetchedBytesFor10mAndGust": 5905018,
+      "meanSpeed": 4.27,
+      "maxSpeed": 10.91,
+      "maxGust": 14.78,
+      "bytes": {
+        "east": 4890,
+        "north": 4821,
+        "gust": 4882,
+        "partsOneFile": 14554,
+        "speed": 5111,
+        "direction": 6565,
+        "speedDirectionOneFile": 16518,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 280,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T20:00:00Z",
+      "fetchedBytes": 8056437,
+      "fetchedBytesFor10mAndGust": 5897098,
+      "meanSpeed": 4.6,
+      "maxSpeed": 10.43,
+      "maxGust": 14.18,
+      "bytes": {
+        "east": 4962,
+        "north": 4846,
+        "gust": 4842,
+        "partsOneFile": 14597,
+        "speed": 5071,
+        "direction": 6435,
+        "speedDirectionOneFile": 16330,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 419,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T21:00:00Z",
+      "fetchedBytes": 8047540,
+      "fetchedBytesFor10mAndGust": 5894510,
+      "meanSpeed": 4.84,
+      "maxSpeed": 9.39,
+      "maxGust": 13.38,
+      "bytes": {
+        "east": 4884,
+        "north": 4828,
+        "gust": 4765,
+        "partsOneFile": 14397,
+        "speed": 4976,
+        "direction": 6291,
+        "speedDirectionOneFile": 15998,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 443,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T22:00:00Z",
+      "fetchedBytes": 7814043,
+      "fetchedBytesFor10mAndGust": 5669349,
+      "meanSpeed": 5.04,
+      "maxSpeed": 11.42,
+      "maxGust": 14.78,
+      "bytes": {
+        "east": 4828,
+        "north": 4864,
+        "gust": 4793,
+        "partsOneFile": 14443,
+        "speed": 4950,
+        "direction": 5551,
+        "speedDirectionOneFile": 15254,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 253,
+        "worstDegrees": 180.0
+      }
+    },
+    {
+      "for": "2026-12-21T23:00:00Z",
+      "fetchedBytes": 7851413,
+      "fetchedBytesFor10mAndGust": 5690176,
+      "meanSpeed": 3.8,
+      "maxSpeed": 11.15,
+      "maxGust": 15.03,
+      "bytes": {
+        "east": 4748,
+        "north": 4857,
+        "gust": 4778,
+        "partsOneFile": 14308,
+        "speed": 4909,
+        "direction": 5898,
+        "speedDirectionOneFile": 15559,
+        "raw": 143754
+      },
+      "directionBlend": {
+        "pairs": 47574,
+        "pairsEitherSideOfNorth": 225,
+        "worstDegrees": 180.0
+      }
+    }
+  ],
+  "stations": {
+    "asked": 100,
+    "withWind": 58,
+    "withWindHigh": 7,
+    "all": {
+      "pairs": 3227,
+      "stations": 58,
+      "stationMean": 4.91,
+      "model10": {
+        "mean": 7.66,
+        "bias": 2.75,
+        "meanError": 4.11,
+        "correlation": 0.36
+      },
+      "model80": {
+        "mean": 11.56,
+        "bias": 6.65,
+        "meanError": 7.08,
+        "correlation": 0.33
+      },
+      "gust": {
+        "pairs": 1525,
+        "stationMean": 9.6,
+        "mean": 12.02,
+        "bias": 2.42,
+        "meanError": 4.82
+      },
+      "direction": {
+        "pairs": 1979,
+        "meanErrorDegrees": 32.2
+      }
+    },
+    "high": {
+      "pairs": 372,
+      "stations": 7,
+      "stationMean": 8.42,
+      "model10": {
+        "mean": 8.51,
+        "bias": 0.09,
+        "meanError": 2.84,
+        "correlation": 0.49
+      },
+      "model80": {
+        "mean": 12.9,
+        "bias": 4.48,
+        "meanError": 5.43,
+        "correlation": 0.47
+      },
+      "gust": {
+        "pairs": 190,
+        "stationMean": 15.19,
+        "mean": 13.64,
+        "bias": -1.55,
+        "meanError": 3.75
+      },
+      "direction": {
+        "pairs": 364,
+        "meanErrorDegrees": 19.5
+      }
+    },
+    "lower": {
+      "pairs": 2855,
+      "stations": 51,
+      "stationMean": 4.45,
+      "model10": {
+        "mean": 7.55,
+        "bias": 3.1,
+        "meanError": 4.28,
+        "correlation": 0.33
+      },
+      "model80": {
+        "mean": 11.38,
+        "bias": 6.93,
+        "meanError": 7.29,
+        "correlation": 0.3
+      },
+      "gust": {
+        "pairs": 1335,
+        "stationMean": 8.81,
+        "mean": 11.79,
+        "bias": 2.98,
+        "meanError": 4.97
+      },
+      "direction": {
+        "pairs": 1615,
+        "meanErrorDegrees": 35.0
+      }
+    },
+    "fromTheOthers": {
+      "all": {
+        "pairs": 3227,
+        "bias": -0.16,
+        "meanError": 3.0,
+        "correlation": 0.32
+      },
+      "high": {
+        "pairs": 372,
+        "bias": -3.37,
+        "meanError": 3.62,
+        "correlation": 0.58
+      },
+      "lower": {
+        "pairs": 2855,
+        "bias": 0.26,
+        "meanError": 2.92,
+        "correlation": 0.28
+      }
+    },
+    "each": {
+      "AMB ALTA - MT BALDY": {
+        "elevation": 3373,
+        "pairs": 49,
+        "stations": 1,
+        "stationMean": 12.71,
+        "model10": {
+          "mean": 8.31,
+          "bias": -4.4,
+          "meanError": 4.67,
+          "correlation": 0.01
+        },
+        "model80": {
+          "mean": 12.33,
+          "bias": -0.38,
+          "meanError": 3.34,
+          "correlation": 0.1
+        },
+        "gust": {
+          "pairs": 23,
+          "stationMean": 20.05,
+          "mean": 13.05,
+          "bias": -7.0,
+          "meanError": 7.0
+        },
+        "direction": {
+          "pairs": 49,
+          "meanErrorDegrees": 15.6
+        }
+      },
+      "HDP Hidden Peak": {
+        "elevation": 3353,
+        "pairs": 45,
+        "stations": 1,
+        "stationMean": 12.92,
+        "model10": {
+          "mean": 9.54,
+          "bias": -3.38,
+          "meanError": 4.75,
+          "correlation": -0.39
+        },
+        "model80": {
+          "mean": 13.63,
+          "bias": 0.71,
+          "meanError": 4.46,
+          "correlation": -0.33
+        },
+        "gust": {
+          "pairs": 29,
+          "stationMean": 20.38,
+          "mean": 14.2,
+          "bias": -6.18,
+          "meanError": 7.33
+        },
+        "direction": {
+          "pairs": 45,
+          "meanErrorDegrees": 21.9
+        }
+      },
+      "BRW BRIGHTON GREAT WESTERN": {
+        "elevation": 3220,
+        "pairs": 65,
+        "stations": 1,
+        "stationMean": 6.79,
+        "model10": {
+          "mean": 8.32,
+          "bias": 1.52,
+          "meanError": 1.86,
+          "correlation": 0.82
+        },
+        "model80": {
+          "mean": 12.73,
+          "bias": 5.94,
+          "meanError": 5.94,
+          "correlation": 0.87
+        },
+        "gust": {
+          "pairs": 34,
+          "stationMean": 12.39,
+          "mean": 13.19,
+          "bias": 0.8,
+          "meanError": 1.98
+        },
+        "direction": {
+          "pairs": 64,
+          "meanErrorDegrees": 13.1
+        }
+      },
+      "ALT ALTA - TOP OF COLLINS": {
+        "elevation": 3183,
+        "pairs": 46,
+        "stations": 1,
+        "stationMean": 7.74,
+        "model10": {
+          "mean": 8.61,
+          "bias": 0.88,
+          "meanError": 2.26,
+          "correlation": 0.22
+        },
+        "model80": {
+          "mean": 12.45,
+          "bias": 4.71,
+          "meanError": 4.71,
+          "correlation": 0.29
+        },
+        "gust": {
+          "pairs": 22,
+          "stationMean": 12.49,
+          "mean": 12.77,
+          "bias": 0.28,
+          "meanError": 2.58
+        },
+        "direction": {
+          "pairs": 46,
+          "meanErrorDegrees": 29.6
+        }
+      },
+      "IFF CARDIFF PEAK": {
+        "elevation": 3066,
+        "pairs": 66,
+        "stations": 1,
+        "stationMean": 6.36,
+        "model10": {
+          "mean": 8.07,
+          "bias": 1.7,
+          "meanError": 2.31,
+          "correlation": 0.85
+        },
+        "model80": {
+          "mean": 12.59,
+          "bias": 6.22,
+          "meanError": 6.22,
+          "correlation": 0.86
+        },
+        "gust": {
+          "pairs": 34,
+          "stationMean": 12.7,
+          "mean": 13.54,
+          "bias": 0.84,
+          "meanError": 2.65
+        },
+        "direction": {
+          "pairs": 61,
+          "meanErrorDegrees": 18.2
+        }
+      },
+      "PKC PC - Jupiter": {
+        "elevation": 3053,
+        "pairs": 48,
+        "stations": 1,
+        "stationMean": 7.94,
+        "model10": {
+          "mean": 9.0,
+          "bias": 1.06,
+          "meanError": 1.91,
+          "correlation": 0.89
+        },
+        "model80": {
+          "mean": 13.52,
+          "bias": 5.58,
+          "meanError": 5.62,
+          "correlation": 0.86
+        },
+        "gust": {
+          "pairs": 24,
+          "stationMean": 17.38,
+          "mean": 15.61,
+          "bias": -1.77,
+          "meanError": 2.12
+        },
+        "direction": {
+          "pairs": 48,
+          "meanErrorDegrees": 18.7
+        }
+      },
+      "PCM04 PC - 9990": {
+        "elevation": 3045,
+        "pairs": 53,
+        "stations": 1,
+        "stationMean": 6.21,
+        "model10": {
+          "mean": 8.06,
+          "bias": 1.85,
+          "meanError": 2.72,
+          "correlation": 0.71
+        },
+        "model80": {
+          "mean": 13.24,
+          "bias": 7.03,
+          "meanError": 7.03,
+          "correlation": 0.81
+        },
+        "gust": {
+          "pairs": 24,
+          "stationMean": 12.01,
+          "mean": 13.1,
+          "bias": 1.1,
+          "meanError": 3.09
+        },
+        "direction": {
+          "pairs": 51,
+          "meanErrorDegrees": 22.6
+        }
+      },
+      "CLN ALTA - COLLINS": {
+        "elevation": 2945,
+        "pairs": 34,
+        "stations": 1,
+        "stationMean": 0.86,
+        "model10": {
+          "mean": 7.16,
+          "bias": 6.3,
+          "meanError": 6.3,
+          "correlation": 0.63
+        },
+        "model80": {
+          "mean": 10.83,
+          "bias": 9.97,
+          "meanError": 9.97,
+          "correlation": 0.65
+        },
+        "direction": {
+          "pairs": 1,
+          "meanErrorDegrees": 15.4
+        }
+      },
+      "OGP SNOWBASIN - MOUNT OGDEN": {
+        "elevation": 2917,
+        "pairs": 53,
+        "stations": 1,
+        "stationMean": 13.17,
+        "model10": {
+          "mean": 7.31,
+          "bias": -5.86,
+          "meanError": 5.94,
+          "correlation": 0.51
+        },
+        "model80": {
+          "mean": 10.17,
+          "bias": -3.0,
+          "meanError": 3.66,
+          "correlation": 0.62
+        },
+        "gust": {
+          "pairs": 32,
+          "stationMean": 16.51,
+          "mean": 11.36,
+          "bias": -5.16,
+          "meanError": 5.39
+        },
+        "direction": {
+          "pairs": 53,
+          "meanErrorDegrees": 26.4
+        }
+      },
+      "EMPUT DV - EMPIRE PK": {
+        "elevation": 2917,
+        "pairs": 30,
+        "stations": 1,
+        "stationMean": 10.28,
+        "model10": {
+          "mean": 12.01,
+          "bias": 1.74,
+          "meanError": 2.28,
+          "correlation": 0.84
+        },
+        "model80": {
+          "mean": 16.53,
+          "bias": 6.25,
+          "meanError": 6.25,
+          "correlation": 0.86
+        },
+        "gust": {
+          "pairs": 18,
+          "stationMean": 15.45,
+          "mean": 15.86,
+          "bias": 0.41,
+          "meanError": 2.35
+        },
+        "direction": {
+          "pairs": 28,
+          "meanErrorDegrees": 12.1
+        }
+      },
+      "UTPW3 James Peak": {
+        "elevation": 2873,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 7.29,
+        "model10": {
+          "mean": 7.89,
+          "bias": 0.6,
+          "meanError": 1.63,
+          "correlation": 0.57
+        },
+        "model80": {
+          "mean": 11.01,
+          "bias": 3.72,
+          "meanError": 3.82,
+          "correlation": 0.63
+        },
+        "gust": {
+          "pairs": 29,
+          "stationMean": 11.61,
+          "mean": 12.37,
+          "bias": 0.76,
+          "meanError": 2.13
+        },
+        "direction": {
+          "pairs": 70,
+          "meanErrorDegrees": 39.7
+        }
+      },
+      "REY Reynolds Peak": {
+        "elevation": 2865,
+        "pairs": 64,
+        "stations": 1,
+        "stationMean": 8.09,
+        "model10": {
+          "mean": 5.69,
+          "bias": -2.4,
+          "meanError": 2.82,
+          "correlation": 0.74
+        },
+        "model80": {
+          "mean": 11.14,
+          "bias": 3.05,
+          "meanError": 3.35,
+          "correlation": 0.8
+        },
+        "gust": {
+          "pairs": 38,
+          "stationMean": 12.44,
+          "mean": 10.68,
+          "bias": -1.76,
+          "meanError": 2.6
+        },
+        "direction": {
+          "pairs": 62,
+          "meanErrorDegrees": 31.9
+        }
+      },
+      "G8159 GW8159 PARK CITY": {
+        "elevation": 2853,
+        "pairs": 71,
+        "stations": 1,
+        "stationMean": 7.07,
+        "model10": {
+          "mean": 7.69,
+          "bias": 0.62,
+          "meanError": 2.81,
+          "correlation": 0.59
+        },
+        "model80": {
+          "mean": 10.88,
+          "bias": 3.81,
+          "meanError": 4.23,
+          "correlation": 0.62
+        },
+        "gust": {
+          "pairs": 33,
+          "stationMean": 14.28,
+          "mean": 12.12,
+          "bias": -2.16,
+          "meanError": 4.2
+        },
+        "direction": {
+          "pairs": 60,
+          "meanErrorDegrees": 28.6
+        }
+      },
+      "MBY DV - MOUNT BALDY": {
+        "elevation": 2849,
+        "pairs": 26,
+        "stations": 1,
+        "stationMean": 10.05,
+        "model10": {
+          "mean": 8.31,
+          "bias": -1.74,
+          "meanError": 2.84,
+          "correlation": 0.43
+        },
+        "model80": {
+          "mean": 11.64,
+          "bias": 1.59,
+          "meanError": 2.62,
+          "correlation": 0.49
+        },
+        "gust": {
+          "pairs": 13,
+          "stationMean": 14.63,
+          "mean": 10.0,
+          "bias": -4.63,
+          "meanError": 4.85
+        },
+        "direction": {
+          "pairs": 26,
+          "meanErrorDegrees": 23.5
+        }
+      },
+      "PCM01 PC - Murdock": {
+        "elevation": 2843,
+        "pairs": 46,
+        "stations": 1,
+        "stationMean": 8.92,
+        "model10": {
+          "mean": 7.68,
+          "bias": -1.24,
+          "meanError": 1.84,
+          "correlation": 0.67
+        },
+        "model80": {
+          "mean": 12.02,
+          "bias": 3.1,
+          "meanError": 3.53,
+          "correlation": 0.67
+        },
+        "gust": {
+          "pairs": 20,
+          "stationMean": 15.37,
+          "mean": 12.27,
+          "bias": -3.1,
+          "meanError": 3.52
+        },
+        "direction": {
+          "pairs": 46,
+          "meanErrorDegrees": 20.4
+        }
+      },
+      "PCT PC - Summit": {
+        "elevation": 2835,
+        "pairs": 54,
+        "stations": 1,
+        "stationMean": 6.03,
+        "model10": {
+          "mean": 9.93,
+          "bias": 3.9,
+          "meanError": 4.14,
+          "correlation": 0.8
+        },
+        "model80": {
+          "mean": 13.72,
+          "bias": 7.7,
+          "meanError": 7.76,
+          "correlation": 0.78
+        },
+        "gust": {
+          "pairs": 25,
+          "stationMean": 13.28,
+          "mean": 14.22,
+          "bias": 0.95,
+          "meanError": 2.02
+        },
+        "direction": {
+          "pairs": 52,
+          "meanErrorDegrees": 18.0
+        }
+      },
+      "PCM06 PC - Daybreak": {
+        "elevation": 2816,
+        "pairs": 55,
+        "stations": 1,
+        "stationMean": 0.86,
+        "model10": {
+          "mean": 8.57,
+          "bias": 7.71,
+          "meanError": 7.71,
+          "correlation": 0.75
+        },
+        "model80": {
+          "mean": 13.55,
+          "bias": 12.69,
+          "meanError": 12.69,
+          "correlation": 0.71
+        },
+        "gust": {
+          "pairs": 20,
+          "stationMean": 3.17,
+          "mean": 13.92,
+          "bias": 10.76,
+          "meanError": 10.76
+        }
+      },
+      "SB2 SNOWBASIN - STRAW TOP": {
+        "elevation": 2805,
+        "pairs": 68,
+        "stations": 1,
+        "stationMean": 9.01,
+        "model10": {
+          "mean": 8.2,
+          "bias": -0.81,
+          "meanError": 2.34,
+          "correlation": 0.61
+        },
+        "model80": {
+          "mean": 11.44,
+          "bias": 2.43,
+          "meanError": 3.57,
+          "correlation": 0.66
+        },
+        "gust": {
+          "pairs": 36,
+          "stationMean": 15.39,
+          "mean": 12.49,
+          "bias": -2.91,
+          "meanError": 3.37
+        },
+        "direction": {
+          "pairs": 68,
+          "meanErrorDegrees": 27.2
+        }
+      },
+      "DVO DV - Ontario": {
+        "elevation": 2774,
+        "pairs": 46,
+        "stations": 1,
+        "stationMean": 1.23,
+        "model10": {
+          "mean": 10.6,
+          "bias": 9.37,
+          "meanError": 9.37,
+          "correlation": 0.21
+        },
+        "model80": {
+          "mean": 15.01,
+          "bias": 13.78,
+          "meanError": 13.78,
+          "correlation": 0.2
+        }
+      },
+      "SHPUT Sharp Mountain": {
+        "elevation": 2769,
+        "pairs": 42,
+        "stations": 1,
+        "stationMean": 5.42,
+        "model10": {
+          "mean": 8.88,
+          "bias": 3.46,
+          "meanError": 3.55,
+          "correlation": 0.8
+        },
+        "model80": {
+          "mean": 12.8,
+          "bias": 7.38,
+          "meanError": 7.38,
+          "correlation": 0.73
+        },
+        "gust": {
+          "pairs": 16,
+          "stationMean": 11.94,
+          "mean": 13.63,
+          "bias": 1.69,
+          "meanError": 2.04
+        },
+        "direction": {
+          "pairs": 37,
+          "meanErrorDegrees": 30.0
+        }
+      },
+      "PCLML PC - Limelite": {
+        "elevation": 2755,
+        "pairs": 30,
+        "stations": 1,
+        "stationMean": 8.14,
+        "model10": {
+          "mean": 6.2,
+          "bias": -1.94,
+          "meanError": 2.69,
+          "correlation": 0.35
+        },
+        "model80": {
+          "mean": 9.45,
+          "bias": 1.31,
+          "meanError": 2.18,
+          "correlation": 0.49
+        },
+        "gust": {
+          "pairs": 14,
+          "stationMean": 14.32,
+          "mean": 9.51,
+          "bias": -4.8,
+          "meanError": 4.94
+        },
+        "direction": {
+          "pairs": 30,
+          "meanErrorDegrees": 12.7
+        }
+      },
+      "PC064 Albion Basin": {
+        "elevation": 2751,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 2.03,
+        "model10": {
+          "mean": 8.87,
+          "bias": 6.84,
+          "meanError": 6.84,
+          "correlation": 0.86
+        },
+        "model80": {
+          "mean": 12.87,
+          "bias": 10.85,
+          "meanError": 10.85,
+          "correlation": 0.8
+        },
+        "gust": {
+          "pairs": 29,
+          "stationMean": 5.7,
+          "mean": 13.25,
+          "bias": 7.55,
+          "meanError": 7.55
+        },
+        "direction": {
+          "pairs": 20,
+          "meanErrorDegrees": 33.7
+        }
+      },
+      "PCM02 PC - Condor": {
+        "elevation": 2742,
+        "pairs": 50,
+        "stations": 1,
+        "stationMean": 6.08,
+        "model10": {
+          "mean": 7.92,
+          "bias": 1.84,
+          "meanError": 2.07,
+          "correlation": 0.89
+        },
+        "model80": {
+          "mean": 12.13,
+          "bias": 6.05,
+          "meanError": 6.05,
+          "correlation": 0.92
+        },
+        "gust": {
+          "pairs": 21,
+          "stationMean": 12.73,
+          "mean": 12.04,
+          "bias": -0.68,
+          "meanError": 1.52
+        },
+        "direction": {
+          "pairs": 49,
+          "meanErrorDegrees": 18.5
+        }
+      },
+      "PCM05 PC - Tombstone": {
+        "elevation": 2721,
+        "pairs": 53,
+        "stations": 1,
+        "stationMean": 4.8,
+        "model10": {
+          "mean": 9.05,
+          "bias": 4.25,
+          "meanError": 4.25,
+          "correlation": 0.83
+        },
+        "model80": {
+          "mean": 13.28,
+          "bias": 8.48,
+          "meanError": 8.48,
+          "correlation": 0.81
+        },
+        "gust": {
+          "pairs": 24,
+          "stationMean": 13.18,
+          "mean": 13.6,
+          "bias": 0.42,
+          "meanError": 1.96
+        },
+        "direction": {
+          "pairs": 52,
+          "meanErrorDegrees": 15.6
+        }
+      },
+      "UTPWD Powder Mountain": {
+        "elevation": 2712,
+        "pairs": 37,
+        "stations": 1,
+        "stationMean": 9.85,
+        "model10": {
+          "mean": 6.37,
+          "bias": -3.48,
+          "meanError": 3.83,
+          "correlation": 0.13
+        },
+        "model80": {
+          "mean": 8.55,
+          "bias": -1.3,
+          "meanError": 2.39,
+          "correlation": 0.38
+        },
+        "gust": {
+          "pairs": 16,
+          "stationMean": 13.43,
+          "mean": 9.07,
+          "bias": -4.36,
+          "meanError": 4.69
+        },
+        "direction": {
+          "pairs": 37,
+          "meanErrorDegrees": 15.5
+        }
+      },
+      "DVP DV - Park Peak": {
+        "elevation": 2703,
+        "pairs": 48,
+        "stations": 1,
+        "stationMean": 3.68,
+        "model10": {
+          "mean": 7.91,
+          "bias": 4.23,
+          "meanError": 4.23,
+          "correlation": 0.75
+        },
+        "model80": {
+          "mean": 11.85,
+          "bias": 8.17,
+          "meanError": 8.17,
+          "correlation": 0.76
+        },
+        "gust": {
+          "pairs": 22,
+          "stationMean": 5.45,
+          "mean": 11.95,
+          "bias": 6.49,
+          "meanError": 6.57
+        },
+        "direction": {
+          "pairs": 27,
+          "meanErrorDegrees": 21.2
+        }
+      },
+      "AGD ALTA - GUARD HOUSE": {
+        "elevation": 2682,
+        "pairs": 67,
+        "stations": 1,
+        "stationMean": 4.39,
+        "model10": {
+          "mean": 8.03,
+          "bias": 3.65,
+          "meanError": 3.79,
+          "correlation": 0.5
+        },
+        "model80": {
+          "mean": 12.26,
+          "bias": 7.87,
+          "meanError": 7.87,
+          "correlation": 0.46
+        },
+        "gust": {
+          "pairs": 39,
+          "stationMean": 7.87,
+          "mean": 12.62,
+          "bias": 4.75,
+          "meanError": 4.93
+        },
+        "direction": {
+          "pairs": 47,
+          "meanErrorDegrees": 30.8
+        }
+      },
+      "ATH20 Atwater Study Plot": {
+        "elevation": 2668,
+        "pairs": 52,
+        "stations": 1,
+        "stationMean": 1.6,
+        "model10": {
+          "mean": 8.05,
+          "bias": 6.44,
+          "meanError": 6.44,
+          "correlation": 0.38
+        },
+        "model80": {
+          "mean": 12.37,
+          "bias": 10.76,
+          "meanError": 10.76,
+          "correlation": 0.28
+        },
+        "gust": {
+          "pairs": 23,
+          "stationMean": 4.46,
+          "mean": 12.59,
+          "bias": 8.13,
+          "meanError": 8.13
+        },
+        "direction": {
+          "pairs": 5,
+          "meanErrorDegrees": 29.5
+        }
+      },
+      "UTBTN SR-190 at MP 16 Brighton": {
+        "elevation": 2661,
+        "pairs": 70,
+        "stations": 1,
+        "stationMean": 2.99,
+        "model10": {
+          "mean": 8.37,
+          "bias": 5.38,
+          "meanError": 5.38,
+          "correlation": 0.81
+        },
+        "model80": {
+          "mean": 13.28,
+          "bias": 10.29,
+          "meanError": 10.29,
+          "correlation": 0.83
+        },
+        "gust": {
+          "pairs": 35,
+          "stationMean": 6.3,
+          "mean": 12.97,
+          "bias": 6.67,
+          "meanError": 6.67
+        },
+        "direction": {
+          "pairs": 25,
+          "meanErrorDegrees": 14.6
+        }
+      },
+      "PC056 Brighton": {
+        "elevation": 2650,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 2.73,
+        "model10": {
+          "mean": 8.03,
+          "bias": 5.3,
+          "meanError": 5.31,
+          "correlation": 0.8
+        },
+        "model80": {
+          "mean": 13.2,
+          "bias": 10.47,
+          "meanError": 10.47,
+          "correlation": 0.74
+        },
+        "gust": {
+          "pairs": 29,
+          "stationMean": 7.5,
+          "mean": 14.14,
+          "bias": 6.64,
+          "meanError": 6.64
+        },
+        "direction": {
+          "pairs": 30,
+          "meanErrorDegrees": 25.8
+        }
+      },
+      "ATB ALTA - BASE": {
+        "elevation": 2609,
+        "pairs": 47,
+        "stations": 1,
+        "stationMean": 2.75,
+        "model10": {
+          "mean": 7.86,
+          "bias": 5.11,
+          "meanError": 5.11,
+          "correlation": 0.23
+        },
+        "model80": {
+          "mean": 11.96,
+          "bias": 9.21,
+          "meanError": 9.21,
+          "correlation": 0.15
+        },
+        "gust": {
+          "pairs": 19,
+          "stationMean": 7.34,
+          "mean": 12.54,
+          "bias": 5.2,
+          "meanError": 5.35
+        },
+        "direction": {
+          "pairs": 18,
+          "meanErrorDegrees": 48.2
+        }
+      },
+      "PC298 The Head": {
+        "elevation": 2603,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 8.58,
+        "model10": {
+          "mean": 5.28,
+          "bias": -3.3,
+          "meanError": 3.52,
+          "correlation": 0.74
+        },
+        "model80": {
+          "mean": 8.62,
+          "bias": 0.04,
+          "meanError": 2.2,
+          "correlation": 0.77
+        },
+        "gust": {
+          "pairs": 30,
+          "stationMean": 11.39,
+          "mean": 8.91,
+          "bias": -2.48,
+          "meanError": 3.05
+        },
+        "direction": {
+          "pairs": 71,
+          "meanErrorDegrees": 26.2
+        }
+      },
+      "UTALC Alta - Little Cottonwood Canyon": {
+        "elevation": 2602,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 3.64,
+        "model10": {
+          "mean": 7.99,
+          "bias": 4.35,
+          "meanError": 4.35,
+          "correlation": 0.67
+        },
+        "model80": {
+          "mean": 12.43,
+          "bias": 8.79,
+          "meanError": 8.79,
+          "correlation": 0.64
+        },
+        "gust": {
+          "pairs": 37,
+          "stationMean": 6.54,
+          "mean": 12.64,
+          "bias": 6.1,
+          "meanError": 6.1
+        },
+        "direction": {
+          "pairs": 38,
+          "meanErrorDegrees": 41.5
+        }
+      },
+      "DVB DV - BALD EAGLE": {
+        "elevation": 2560,
+        "pairs": 48,
+        "stations": 1,
+        "stationMean": 3.75,
+        "model10": {
+          "mean": 9.25,
+          "bias": 5.51,
+          "meanError": 5.51,
+          "correlation": 0.6
+        },
+        "model80": {
+          "mean": 13.46,
+          "bias": 9.71,
+          "meanError": 9.71,
+          "correlation": 0.62
+        },
+        "gust": {
+          "pairs": 22,
+          "stationMean": 6.81,
+          "mean": 13.18,
+          "bias": 6.38,
+          "meanError": 6.38
+        },
+        "direction": {
+          "pairs": 32,
+          "meanErrorDegrees": 25.8
+        }
+      },
+      "SBT15 SNOWBASIN - STRAWBERRY TOWER 15": {
+        "elevation": 2552,
+        "pairs": 45,
+        "stations": 1,
+        "stationMean": 4.86,
+        "model10": {
+          "mean": 9.31,
+          "bias": 4.44,
+          "meanError": 4.58,
+          "correlation": 0.51
+        },
+        "model80": {
+          "mean": 12.56,
+          "bias": 7.69,
+          "meanError": 7.72,
+          "correlation": 0.57
+        },
+        "gust": {
+          "pairs": 20,
+          "stationMean": 15.76,
+          "mean": 13.79,
+          "bias": -1.97,
+          "meanError": 3.58
+        },
+        "direction": {
+          "pairs": 35,
+          "meanErrorDegrees": 80.8
+        }
+      },
+      "PCM03 PC - Lookout": {
+        "elevation": 2522,
+        "pairs": 56,
+        "stations": 1,
+        "stationMean": 6.12,
+        "model10": {
+          "mean": 8.9,
+          "bias": 2.78,
+          "meanError": 2.83,
+          "correlation": 0.87
+        },
+        "model80": {
+          "mean": 12.64,
+          "bias": 6.52,
+          "meanError": 6.52,
+          "correlation": 0.85
+        },
+        "gust": {
+          "pairs": 28,
+          "stationMean": 13.35,
+          "mean": 12.78,
+          "bias": -0.56,
+          "meanError": 1.97
+        },
+        "direction": {
+          "pairs": 49,
+          "meanErrorDegrees": 17.9
+        }
+      },
+      "SND Arrowhead Summit": {
+        "elevation": 2515,
+        "pairs": 56,
+        "stations": 1,
+        "stationMean": 8.34,
+        "model10": {
+          "mean": 5.89,
+          "bias": -2.46,
+          "meanError": 2.84,
+          "correlation": 0.44
+        },
+        "model80": {
+          "mean": 8.91,
+          "bias": 0.56,
+          "meanError": 1.95,
+          "correlation": 0.67
+        },
+        "gust": {
+          "pairs": 30,
+          "stationMean": 13.0,
+          "mean": 10.2,
+          "bias": -2.8,
+          "meanError": 2.99
+        },
+        "direction": {
+          "pairs": 53,
+          "meanErrorDegrees": 45.8
+        }
+      },
+      "DVVUL DV - Vulcan": {
+        "elevation": 2510,
+        "pairs": 48,
+        "stations": 1,
+        "stationMean": 3.71,
+        "model10": {
+          "mean": 7.89,
+          "bias": 4.19,
+          "meanError": 4.29,
+          "correlation": 0.35
+        },
+        "model80": {
+          "mean": 11.46,
+          "bias": 7.75,
+          "meanError": 7.75,
+          "correlation": 0.38
+        },
+        "gust": {
+          "pairs": 23,
+          "stationMean": 7.16,
+          "mean": 11.59,
+          "bias": 4.43,
+          "meanError": 4.64
+        },
+        "direction": {
+          "pairs": 27,
+          "meanErrorDegrees": 31.9
+        }
+      },
+      "G8160 GW8160 PARK CITY": {
+        "elevation": 2498,
+        "pairs": 71,
+        "stations": 1,
+        "stationMean": 3.75,
+        "model10": {
+          "mean": 5.75,
+          "bias": 1.99,
+          "meanError": 2.36,
+          "correlation": 0.72
+        },
+        "model80": {
+          "mean": 8.11,
+          "bias": 4.35,
+          "meanError": 4.44,
+          "correlation": 0.72
+        },
+        "gust": {
+          "pairs": 40,
+          "stationMean": 7.9,
+          "mean": 8.88,
+          "bias": 0.97,
+          "meanError": 2.38
+        },
+        "direction": {
+          "pairs": 36,
+          "meanErrorDegrees": 53.6
+        }
+      },
+      "UTPOW SR-158 at MP 11.5 Powder Mountain": {
+        "elevation": 2498,
+        "pairs": 65,
+        "stations": 1,
+        "stationMean": 4.7,
+        "model10": {
+          "mean": 7.32,
+          "bias": 2.62,
+          "meanError": 2.79,
+          "correlation": 0.49
+        },
+        "model80": {
+          "mean": 10.34,
+          "bias": 5.64,
+          "meanError": 5.65,
+          "correlation": 0.58
+        },
+        "gust": {
+          "pairs": 34,
+          "stationMean": 9.63,
+          "mean": 11.44,
+          "bias": 1.81,
+          "meanError": 2.76
+        },
+        "direction": {
+          "pairs": 57,
+          "meanErrorDegrees": 48.9
+        }
+      },
+      "PC018 Park City Mountain Resort": {
+        "elevation": 2494,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 3.43,
+        "model10": {
+          "mean": 9.24,
+          "bias": 5.82,
+          "meanError": 5.82,
+          "correlation": 0.86
+        },
+        "model80": {
+          "mean": 12.72,
+          "bias": 9.29,
+          "meanError": 9.29,
+          "correlation": 0.86
+        },
+        "gust": {
+          "pairs": 30,
+          "stationMean": 7.93,
+          "mean": 13.37,
+          "bias": 5.44,
+          "meanError": 5.45
+        },
+        "direction": {
+          "pairs": 34,
+          "meanErrorDegrees": 65.9
+        }
+      },
+      "WPKUT West Peak - Utah Olympic Park": {
+        "elevation": 2467,
+        "pairs": 22,
+        "stations": 1,
+        "stationMean": 4.51,
+        "model10": {
+          "mean": 6.12,
+          "bias": 1.6,
+          "meanError": 2.15,
+          "correlation": 0.82
+        },
+        "model80": {
+          "mean": 9.25,
+          "bias": 4.73,
+          "meanError": 4.87,
+          "correlation": 0.8
+        },
+        "gust": {
+          "pairs": 10,
+          "stationMean": 7.9,
+          "mean": 9.67,
+          "bias": 1.78,
+          "meanError": 2.5
+        },
+        "direction": {
+          "pairs": 13,
+          "meanErrorDegrees": 17.8
+        }
+      },
+      "TCRUT Canyon Rim - Timpanogos Cave": {
+        "elevation": 2445,
+        "pairs": 53,
+        "stations": 1,
+        "stationMean": 1.12,
+        "model10": {
+          "mean": 3.84,
+          "bias": 2.72,
+          "meanError": 2.81,
+          "correlation": 0.41
+        },
+        "model80": {
+          "mean": 8.26,
+          "bias": 7.14,
+          "meanError": 7.14,
+          "correlation": 0.42
+        },
+        "gust": {
+          "pairs": 27,
+          "stationMean": 2.98,
+          "mean": 8.87,
+          "bias": 5.89,
+          "meanError": 5.89
+        }
+      },
+      "SBBWK SNOWBASIN - BOARDWALK": {
+        "elevation": 2436,
+        "pairs": 68,
+        "stations": 1,
+        "stationMean": 2.05,
+        "model10": {
+          "mean": 8.46,
+          "bias": 6.41,
+          "meanError": 6.41,
+          "correlation": 0.39
+        },
+        "model80": {
+          "mean": 11.82,
+          "bias": 9.77,
+          "meanError": 9.77,
+          "correlation": 0.38
+        },
+        "gust": {
+          "pairs": 34,
+          "stationMean": 6.2,
+          "mean": 12.99,
+          "bias": 6.79,
+          "meanError": 6.88
+        },
+        "direction": {
+          "pairs": 19,
+          "meanErrorDegrees": 95.3
+        }
+      },
+      "G4028 GW4028 COALVILLE": {
+        "elevation": 2409,
+        "pairs": 45,
+        "stations": 1,
+        "stationMean": 0.74,
+        "model10": {
+          "mean": 6.16,
+          "bias": 5.43,
+          "meanError": 5.43,
+          "correlation": 0.62
+        },
+        "model80": {
+          "mean": 9.9,
+          "bias": 9.17,
+          "meanError": 9.17,
+          "correlation": 0.6
+        },
+        "gust": {
+          "pairs": 23,
+          "stationMean": 1.77,
+          "mean": 9.75,
+          "bias": 7.98,
+          "meanError": 7.98
+        },
+        "direction": {
+          "pairs": 1,
+          "meanErrorDegrees": 172.3
+        }
+      },
+      "UTONM SR-224 at MP 3 Ontario Mine": {
+        "elevation": 2354,
+        "pairs": 70,
+        "stations": 1,
+        "stationMean": 3.31,
+        "model10": {
+          "mean": 8.61,
+          "bias": 5.3,
+          "meanError": 5.35,
+          "correlation": 0.63
+        },
+        "model80": {
+          "mean": 12.08,
+          "bias": 8.77,
+          "meanError": 8.77,
+          "correlation": 0.62
+        },
+        "gust": {
+          "pairs": 34,
+          "stationMean": 6.01,
+          "mean": 11.95,
+          "bias": 5.95,
+          "meanError": 5.95
+        },
+        "direction": {
+          "pairs": 39,
+          "meanErrorDegrees": 69.1
+        }
+      },
+      "SWI SNOWBASIN - WILDCAT": {
+        "elevation": 2348,
+        "pairs": 67,
+        "stations": 1,
+        "stationMean": 5.5,
+        "model10": {
+          "mean": 9.09,
+          "bias": 3.59,
+          "meanError": 3.79,
+          "correlation": 0.56
+        },
+        "model80": {
+          "mean": 12.44,
+          "bias": 6.94,
+          "meanError": 6.94,
+          "correlation": 0.66
+        },
+        "gust": {
+          "pairs": 33,
+          "stationMean": 12.08,
+          "mean": 13.53,
+          "bias": 1.45,
+          "meanError": 2.82
+        },
+        "direction": {
+          "pairs": 63,
+          "meanErrorDegrees": 70.1
+        }
+      },
+      "UTWLC White Pine - Little Cottonwood Canyon": {
+        "elevation": 2341,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 2.1,
+        "model10": {
+          "mean": 6.78,
+          "bias": 4.68,
+          "meanError": 4.68,
+          "correlation": 0.82
+        },
+        "model80": {
+          "mean": 11.2,
+          "bias": 9.1,
+          "meanError": 9.1,
+          "correlation": 0.8
+        },
+        "gust": {
+          "pairs": 38,
+          "stationMean": 5.05,
+          "mean": 11.64,
+          "bias": 6.59,
+          "meanError": 6.59
+        },
+        "direction": {
+          "pairs": 22,
+          "meanErrorDegrees": 78.8
+        }
+      },
+      "ELBUT UDOT LCC Elberts": {
+        "elevation": 2316,
+        "pairs": 67,
+        "stations": 1,
+        "stationMean": 0.35,
+        "model10": {
+          "mean": 6.31,
+          "bias": 5.96,
+          "meanError": 5.96,
+          "correlation": 0.77
+        },
+        "model80": {
+          "mean": 10.58,
+          "bias": 10.23,
+          "meanError": 10.23,
+          "correlation": 0.75
+        },
+        "gust": {
+          "pairs": 35,
+          "stationMean": 1.23,
+          "mean": 11.25,
+          "bias": 10.03,
+          "meanError": 10.03
+        }
+      },
+      "PC065 Aerie": {
+        "elevation": 2280,
+        "pairs": 63,
+        "stations": 1,
+        "stationMean": 4.13,
+        "model10": {
+          "mean": 5.32,
+          "bias": 1.19,
+          "meanError": 1.98,
+          "correlation": 0.88
+        },
+        "model80": {
+          "mean": 8.24,
+          "bias": 4.11,
+          "meanError": 4.49,
+          "correlation": 0.88
+        },
+        "gust": {
+          "pairs": 27,
+          "stationMean": 9.7,
+          "mean": 9.61,
+          "bias": -0.09,
+          "meanError": 2.93
+        },
+        "direction": {
+          "pairs": 26,
+          "meanErrorDegrees": 29.8
+        }
+      },
+      "UTBIG SR-65 at Big Mountain Pass": {
+        "elevation": 2266,
+        "pairs": 46,
+        "stations": 1,
+        "stationMean": 5.31,
+        "model10": {
+          "mean": 5.69,
+          "bias": 0.38,
+          "meanError": 2.58,
+          "correlation": 0.27
+        },
+        "model80": {
+          "mean": 8.36,
+          "bias": 3.05,
+          "meanError": 3.69,
+          "correlation": 0.52
+        },
+        "gust": {
+          "pairs": 27,
+          "stationMean": 8.88,
+          "mean": 8.96,
+          "bias": 0.08,
+          "meanError": 3.05
+        },
+        "direction": {
+          "pairs": 33,
+          "meanErrorDegrees": 33.2
+        }
+      },
+      "PC409 MWS UT 5 Big Mountain Pass": {
+        "elevation": 2265,
+        "pairs": 69,
+        "stations": 1,
+        "stationMean": 5.86,
+        "model10": {
+          "mean": 6.14,
+          "bias": 0.28,
+          "meanError": 2.51,
+          "correlation": 0.53
+        },
+        "model80": {
+          "mean": 9.24,
+          "bias": 3.38,
+          "meanError": 3.92,
+          "correlation": 0.63
+        },
+        "gust": {
+          "pairs": 32,
+          "stationMean": 8.92,
+          "mean": 10.45,
+          "bias": 1.53,
+          "meanError": 3.31
+        },
+        "direction": {
+          "pairs": 53,
+          "meanErrorDegrees": 19.7
+        }
+      },
+      "SNI SNOWBASIN - MID  BOWL": {
+        "elevation": 2256,
+        "pairs": 71,
+        "stations": 1,
+        "stationMean": 2.29,
+        "model10": {
+          "mean": 9.17,
+          "bias": 6.89,
+          "meanError": 6.89,
+          "correlation": 0.18
+        },
+        "model80": {
+          "mean": 12.58,
+          "bias": 10.3,
+          "meanError": 10.3,
+          "correlation": 0.22
+        },
+        "gust": {
+          "pairs": 37,
+          "stationMean": 6.23,
+          "mean": 13.57,
+          "bias": 7.34,
+          "meanError": 7.34
+        },
+        "direction": {
+          "pairs": 10,
+          "meanErrorDegrees": 46.7
+        }
+      },
+      "SPC SPRUCES": {
+        "elevation": 2256,
+        "pairs": 67,
+        "stations": 1,
+        "stationMean": 0.33,
+        "model10": {
+          "mean": 5.17,
+          "bias": 4.85,
+          "meanError": 4.85,
+          "correlation": 0.85
+        },
+        "model80": {
+          "mean": 10.34,
+          "bias": 10.01,
+          "meanError": 10.01,
+          "correlation": 0.83
+        },
+        "gust": {
+          "pairs": 35,
+          "stationMean": 1.5,
+          "mean": 10.52,
+          "bias": 9.02,
+          "meanError": 9.02
+        }
+      },
+      "DVE DV - BURNS": {
+        "elevation": 2235,
+        "pairs": 48,
+        "stations": 1,
+        "stationMean": 1.55,
+        "model10": {
+          "mean": 9.27,
+          "bias": 7.73,
+          "meanError": 7.73,
+          "correlation": 0.08
+        },
+        "model80": {
+          "mean": 13.6,
+          "bias": 12.05,
+          "meanError": 12.05,
+          "correlation": 0.01
+        },
+        "gust": {
+          "pairs": 23,
+          "stationMean": 3.11,
+          "mean": 13.61,
+          "bias": 10.5,
+          "meanError": 10.5
+        },
+        "direction": {
+          "pairs": 4,
+          "meanErrorDegrees": 69.5
+        }
+      },
+      "UTCDF Cardiff - Big Cottonwood Canyon": {
+        "elevation": 2224,
+        "pairs": 72,
+        "stations": 1,
+        "stationMean": 1.61,
+        "model10": {
+          "mean": 5.64,
+          "bias": 4.02,
+          "meanError": 4.08,
+          "correlation": 0.45
+        },
+        "model80": {
+          "mean": 11.22,
+          "bias": 9.61,
+          "meanError": 9.61,
+          "correlation": 0.39
+        },
+        "gust": {
+          "pairs": 39,
+          "stationMean": 4.53,
+          "mean": 11.0,
+          "bias": 6.47,
+          "meanError": 6.47
+        },
+        "direction": {
+          "pairs": 10,
+          "meanErrorDegrees": 79.5
+        }
+      },
+      "UUSSD UVU Sundance Study Plot": {
+        "elevation": 2184,
+        "pairs": 45,
+        "stations": 1,
+        "stationMean": 3.98,
+        "model10": {
+          "mean": 6.17,
+          "bias": 2.19,
+          "meanError": 2.92,
+          "correlation": 0.48
+        },
+        "model80": {
+          "mean": 9.31,
+          "bias": 5.34,
+          "meanError": 5.37,
+          "correlation": 0.6
+        },
+        "gust": {
+          "pairs": 20,
+          "stationMean": 11.04,
+          "mean": 10.5,
+          "bias": -0.53,
+          "meanError": 2.73
+        },
+        "direction": {
+          "pairs": 27,
+          "meanErrorDegrees": 46.5
+        }
+      },
+      "ABGUT Airbag - Utah Olympic Park": {
+        "elevation": 2152,
+        "pairs": 46,
+        "stations": 1,
+        "stationMean": 2.9,
+        "model10": {
+          "mean": 5.5,
+          "bias": 2.6,
+          "meanError": 2.93,
+          "correlation": 0.79
+        },
+        "model80": {
+          "mean": 8.97,
+          "bias": 6.07,
+          "meanError": 6.22,
+          "correlation": 0.75
+        },
+        "gust": {
+          "pairs": 16,
+          "stationMean": 7.1,
+          "mean": 8.33,
+          "bias": 1.23,
+          "meanError": 2.41
+        },
+        "direction": {
+          "pairs": 20,
+          "meanErrorDegrees": 19.5
+        }
+      }
+    }
+  }
+}
