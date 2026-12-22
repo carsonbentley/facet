@@ -2,6 +2,8 @@
 
 The measurement behind ADR 010: how a terrain tile should be stored, and how big a tile should be. The findings are written up in [the benchmark page](../../docs/benchmarks/tile-encoding.md).
 
+The measurement behind ADR 029, where wind comes from and how big an hour of it is, has [its own page](../../docs/benchmarks/wind-source.md) as well.
+
 The measurement behind ADR 028 is here too: how a day's snow should be stored for the page. Its findings are in [a page of their own](../../docs/benchmarks/snapshot-format.md).
 
 | File | What it is |
@@ -12,6 +14,8 @@ The measurement behind ADR 028 is here too: how a day's snow should be stored fo
 | [`results/decode.md`](results/decode.md), `results/decode.json` | Decode times from [`client/bench/decode.mjs`](../../client/bench/decode.mjs), which runs in a browser |
 | `bench_snapshot.py` | Puts real SNODAS days on the terrain's grid at three spacings and measures every candidate encoding's size, and how far the result is from the source |
 | [`results/snapshot.md`](results/snapshot.md), `results/snapshot.json` | What it measured |
+| `bench_wind.py` | Reads real hours of the HRRR model's wind, puts them on the conditions grid, and measures how big an hour is and how far the model is from the stations in the box |
+| [`results/wind.md`](results/wind.md), `results/wind.json` | What it measured |
 | `data/` | Payload files for the browser test. Written by the script and ignored by git |
 
 ## Run it
@@ -41,5 +45,13 @@ curl -O https://noaadata.apps.nsidc.org/NOAA/G02158/masked/2023/04_Apr/SNODAS_20
 ```
 
 It takes ten seconds and writes the same `snapshot.json` every time.
+
+The wind script fetches what it needs itself, about 9 MB for each hour, and asks the National Weather Service for the stations' readings. The weather service keeps those for about a week, so the days must be in the last seven:
+
+```sh
+.venv/bin/python pipeline/bench/bench_wind.py 2026-12-19 2026-12-20 2026-12-21
+```
+
+It takes about two minutes a day the first time and keeps what it fetched in `wind-cache/`. Its numbers are for the days it is given, so a later run writes a different `wind.json`.
 
 No script here runs in CI. They are a measurement, rerun when a new format is worth trying, not a check.

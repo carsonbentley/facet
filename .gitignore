@@ -19,3 +19,4 @@ __pycache__/
 
 # Frames saved by the client render test
 client/test/output/
+wind-cache/
