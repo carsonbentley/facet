@@ -135,6 +135,18 @@ def problems_with(plan: Plan, spent_in_window: int) -> list[str]:
     return problems
 
 
+def ceiling_use(folder: str, remote: dict[str, tuple[int, str]], plan: Plan) -> tuple[int, int]:
+    """What a folder would hold once the plan is done: (bytes, files).
+
+    Counted from the same listing the plan was made from, so it costs no
+    request of its own. A file the plan replaces counts once.
+    """
+    inside = folder.strip("/") + "/"
+    sizes = {key: size for key, (size, _) in remote.items() if key.startswith(inside)}
+    sizes.update({upload.key: upload.size for upload in plan.uploads if upload.key.startswith(inside)})
+    return sum(sizes.values()), len(sizes)
+
+
 def ceiling_problems(
     folder: str, most_bytes: int, most_files: int, remote: dict[str, tuple[int, str]], plan: Plan
 ) -> list[str]:
@@ -142,20 +154,36 @@ def ceiling_problems(
 
     A folder that grows by a little every day, such as conditions/, is held
     to a ceiling far under the bucket's caps, so that it is stopped long
-    before it could crowd out the terrain. Counted from the same listing
-    the plan was made from, so it costs no request of its own.
+    before it could crowd out the terrain.
     """
     inside = folder.strip("/") + "/"
-    sizes = {key: size for key, (size, _) in remote.items() if key.startswith(inside)}
-    sizes.update({upload.key: upload.size for upload in plan.uploads if upload.key.startswith(inside)})
+    held_bytes, held_files = ceiling_use(folder, remote, plan)
     problems = []
-    if sum(sizes.values()) > most_bytes:
-        problems.append(
-            f"{inside} would hold {sum(sizes.values()) / 1e6:.1f} MB. Its ceiling is {most_bytes / 1e6:.0f} MB."
-        )
-    if len(sizes) > most_files:
-        problems.append(f"{inside} would hold {len(sizes):,} files. Its ceiling is {most_files:,}.")
+    if held_bytes > most_bytes:
+        problems.append(f"{inside} would hold {held_bytes / 1e6:.1f} MB. Its ceiling is {most_bytes / 1e6:.0f} MB.")
+    if held_files > most_files:
+        problems.append(f"{inside} would hold {held_files:,} files. Its ceiling is {most_files:,}.")
     return problems
+
+
+def ceiling_warning(
+    folder: str, most_bytes: int, most_files: int, remote: dict[str, tuple[int, str]], plan: Plan
+) -> str | None:
+    """Says so when a folder is past half of its ceiling, while there is still time to clean it up.
+
+    Nothing deletes by itself (ADR 029): hours of wind that have left the
+    index stay in the bucket until a person removes them. This is how that
+    person hears of it, months before the ceiling refuses an upload.
+    """
+    inside = folder.strip("/") + "/"
+    held_bytes, held_files = ceiling_use(folder, remote, plan)
+    if held_bytes * 2 <= most_bytes and held_files * 2 <= most_files:
+        return None
+    return (
+        f"{inside} holds {held_files:,} files and {held_bytes / 1e6:.1f} MB, past half of its ceiling of "
+        f"{most_files:,} files and {most_bytes / 1e6:.0f} MB. Uploads stop at the ceiling. "
+        "Clean up the folders the index no longer names."
+    )
 
 
 def spent(entries: list[dict], now: datetime) -> int:

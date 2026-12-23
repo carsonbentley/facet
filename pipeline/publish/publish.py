@@ -32,6 +32,7 @@ from budget import (  # noqa: E402
     OverBudget,
     Plan,
     ceiling_problems,
+    ceiling_warning,
     make_plan,
     problems_with,
     pruned,
@@ -157,6 +158,10 @@ def publish(
 
     if problems:
         raise OverBudget(problems)
+    if ceiling is not None:
+        warning = ceiling_warning(prefix.strip("/").split("/")[0], *ceiling, remote, plan)
+        if warning:
+            warn(warning, say)
     if dry_run:
         say(f"Dry run: it would cost up to {plan.class_a:,} write operations. Nothing was uploaded.")
         return plan
@@ -182,6 +187,15 @@ def publish(
                     raise
     say(f"Uploaded {len(plan.uploads):,} files in {tried:,} requests.")
     return plan
+
+
+def warn(text: str, say=print) -> None:
+    """A warning a person will see: on the run's page in GitHub, and in its summary."""
+    say(f"::warning::{text}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as out:
+            out.write(f"> [!WARNING]\n> {text}\n")
 
 
 def r2_client(account_id: str, access_key: str, secret_key: str):

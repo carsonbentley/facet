@@ -151,6 +151,32 @@ def test_under_its_ceiling_a_folder_is_published_and_a_replaced_file_counts_once
     assert bucket.puts[-1] == "conditions/index.json"
 
 
+def test_past_half_of_its_ceiling_a_folder_is_published_with_a_warning(tmp_path, monkeypatch):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    said = []
+    bucket = FakeBucket()
+    for hour in range(4):
+        bucket.objects[f"conditions/wind/{hour}/grid.bin"] = b"x" * 10
+    bucket.objects["terrain/v1/0/0/0.bin"] = b"y" * 5000  # another folder does not count
+    folder = folder_of(tmp_path / "out", {"wind/4/grid.bin": b"z" * 10})
+    # Five files of a ceiling of ten: half, and not past it.
+    publish(bucket, folder, "conditions", ceiling=(10**6, 10), now=NOW, say=said.append)
+    assert not any("::warning::" in line for line in said) and not summary.exists()
+    # Six of ten.
+    folder = folder_of(tmp_path / "more", {"wind/5/grid.bin": b"z" * 10})
+    publish(bucket, folder, "conditions", ceiling=(10**6, 10), now=NOW, say=said.append)
+    warnings = [line for line in said if line.startswith("::warning::")]
+    assert len(warnings) == 1 and "conditions/ holds 6 files" in warnings[0] and "ceiling of 10 files" in warnings[0]
+    assert "conditions/ holds 6 files" in summary.read_text()
+    assert "conditions/wind/5/grid.bin" in bucket.objects
+    # Bytes count as files do.
+    folder = folder_of(tmp_path / "big", {"wind/6/grid.bin": b"z" * 10})
+    said.clear()
+    publish(bucket, folder, "conditions", ceiling=(130, 100), now=NOW, say=said.append)
+    assert any(line.startswith("::warning::") for line in said)
+
+
 def test_over_the_monthly_write_cap_uploads_nothing(tmp_path):
     bucket = FakeBucket()
     earlier = [{"at": (NOW - timedelta(days=30)).isoformat(), "classA": budget.CAP_CLASS_A_WINDOW - 5, "what": "x"}]
