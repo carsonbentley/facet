@@ -20,6 +20,9 @@ Snapshots are listed oldest first. A folder is counted from the index's own
 folder. It is the only conditions file that is ever replaced, and it is
 written last, so it never names a snapshot that is not there yet.
 
+Moments are written as 2026-12-20T06:00:00Z, always in UTC and always in
+that form, so two of them compare as text.
+
 Standard library only.
 """
 
@@ -75,17 +78,35 @@ def with_snapshot(index: dict, layer: str, unit: str, entry: dict) -> dict:
     return new
 
 
-def check(old: dict, new: dict) -> None:
+def without_older(index: dict, layer: str, oldest: str) -> dict:
+    """A copy of the index that no longer lists the snapshots of `layer` for moments before `oldest`.
+
+    For a layer that is new every hour (ADR 029). Only the listing goes:
+    the folders stay in the bucket until a person cleans up.
+    """
+    new = copy.deepcopy(index)
+    listed = new["layers"].get(layer)
+    if listed:
+        listed["snapshots"] = [entry for entry in listed["snapshots"] if entry["for"] >= oldest]
+    return new
+
+
+def check(old: dict, new: dict, leaving: dict[str, str] | None = None) -> None:
     """Refuses an index that lists fewer moments than the last one did.
 
     The index is the one file whose loss takes every snapshot off the page,
     so a run may add to it and repoint an entry, and nothing else.
     Removing entries is a cleanup, done by a person.
+
+    The one exception is named in `leaving`: for each layer in it, the
+    moment before which its snapshots are expected to leave the listing.
+    A snapshot from that moment on that has gone is still a loss.
     """
     for layer, listed in old["layers"].items():
         before = {entry["for"] for entry in listed["snapshots"]}
         after = {entry["for"] for entry in new["layers"].get(layer, {}).get("snapshots", [])}
-        gone = sorted(before - after)
+        expected = (leaving or {}).get(layer)
+        gone = sorted(moment for moment in before - after if expected is None or moment >= expected)
         if gone:
             raise IndexRefused(f"the new index would drop {len(gone)} snapshots of {layer}, the first for {gone[0]}")
 

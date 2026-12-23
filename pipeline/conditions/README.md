@@ -1,17 +1,24 @@
 # Conditions job
 
-Makes the snow the page draws: one small grid for the whole box for each layer and day, and the index that lists them. What the snow is and where it comes from is in [ADR 006](../../docs/adr/006-snow-model.md), how a moment is named and listed in [ADR 014](../../docs/adr/014-time-model.md), and what the files hold in [ADR 028](../../docs/adr/028-conditions-snapshot-format.md).
+Makes the snow and the wind the page draws: one small grid for the whole box for each layer and moment, and the index that lists them. Snow is new once a day and wind every hour. What the snow is and where it comes from is in [ADR 006](../../docs/adr/006-snow-model.md), the same for wind in [ADR 029](../../docs/adr/029-wind-source-and-hours-kept.md), how a moment is named and listed in [ADR 014](../../docs/adr/014-time-model.md), and what the files hold in [ADR 028](../../docs/adr/028-conditions-snapshot-format.md).
 
 | File | What it is |
 | --- | --- |
-| `conditions.py` | The job. Looks in the index for the last seven days, fetches the SNODAS file of each day it lacks, and writes that day's folders and the new index |
-| `snodas.py` | Reads a day of SNODAS and blends it onto the snapshot grid. The three layers and their units are listed here |
-| `snapshot_grid.py` | The grid, 97 by 247 samples 500 m apart, and the `grid.bin` file: the terrain tile's packing under a header of its own |
-| `snapshot_index.py` | The index: adding a snapshot, pointing an entry at a correction, and refusing an index that would drop one |
+| `conditions.py` | The job. Looks in the index for the last seven days of snow and the last 48 hours of wind, makes what it lacks, and writes those folders and the new index |
+| `snodas.py` | Reads a day of SNODAS and blends it onto the snapshot grid. The three snow layers and their units are listed here |
+| `hrrr.py` | Reads an hour of the HRRR model's wind from NOAA's archive, three fields by their byte ranges, and turns it onto the terrain's grid |
+| `wind.py` | The hourly wind: which hours a run looks at, the three grids of a snapshot and its description, and the 30 days the index lists |
+| `snapshot_grid.py` | The grid, 97 by 247 samples 500 m apart, and the `grid.bin` file in its two versions: one grid (`FCG1`) or several (`FCG2`), each packed as a terrain tile is |
+| `snapshot_index.py` | The index: adding a snapshot, pointing an entry at a correction, letting old hours leave, and refusing an index that would drop anything else |
 | `site_check.py` | The day's comparison of the depth grid with each SNOTEL site |
-| `fake_snodas.py`, `test_*.py` | A stand-in SNODAS day and the tests, with no network. They run in CI |
+| `fake_snodas.py`, `test_*.py` | A stand-in SNODAS day and the tests, with no network and no GRIB library. They run in CI |
 
-The job is [`.github/workflows/conditions.yml`](../../.github/workflows/conditions.yml), asked for four times a day. SNODAS posts a day at about 14:00 UTC, for 06:00 UTC that morning. The first run after that makes the day and hands the folder to [the upload guard](../publish/README.md), which adds it to the bucket under `conditions/`. The later runs find the day in the index, fetch nothing and upload nothing.
+The job is [`.github/workflows/conditions.yml`](../../.github/workflows/conditions.yml), asked for every hour. GitHub starts it every few hours in practice, which is why each run catches up.
+
+- **Snow.** SNODAS posts a day at about 14:00 UTC, for 06:00 UTC that morning. The first run after that makes the day. The later runs find the day in the index and fetch nothing.
+- **Wind.** The HRRR model's run for an hour is in NOAA's archive 50 to 55 minutes after it. A run makes every hour of the last 48 that the index does not list, so the newest wind is as old as the last run plus about an hour.
+
+What a run made goes to [the upload guard](../publish/README.md), which adds it to the bucket under `conditions/`. A run that made nothing uploads nothing.
 
 The page reads these files in `client/src/conditions/`: the index once, then the grid of each day the time slider stops on ([the snow depth layer](../../docs/architecture/renderer/layers.md#the-snow-depth-layer)).
 
@@ -19,10 +26,13 @@ The page reads these files in `client/src/conditions/`: the index once, then the
 
 ```sh
 pip install -r pipeline/conditions/requirements.txt
-python pipeline/conditions/conditions.py --out conditions                    # the last seven days, from an empty index
-python pipeline/conditions/conditions.py --out conditions --day 2026-12-19   # one day
+python pipeline/conditions/conditions.py --out conditions                    # seven days of snow and 48 hours of wind, from an empty index
+python pipeline/conditions/conditions.py --out conditions --no-wind          # the snow alone
+python pipeline/conditions/conditions.py --out conditions --day 2026-12-19   # one day of snow, and no wind
 python -m pytest pipeline/conditions
 ```
+
+From an empty index that is seven downloads of 17 MB and 48 hours of 6 MB each, about a minute for the wind. Reading the model's files needs ecCodes, ECMWF's GRIB library, which `pip` installs with its Python package. The tests do not need it.
 
 This only writes files on your machine. Uploading is the guard's job, and the workflow's. `--from-bucket` reads the index the bucket holds now and needs the bucket's keys; `--index` reads one from a file.
 
@@ -37,20 +47,27 @@ conditions/
   snow-water/2026/12/20/0600/snapshot.json
   new-snow/2026/12/20/0600/grid.bin          28 bytes on a day with no snowfall
   new-snow/2026/12/20/0600/snapshot.json
+  wind/2026/12/23/1700/grid.bin              16.0 kB
+  wind/2026/12/23/1700/snapshot.json
+  wind/2026/12/23/1800/grid.bin              15.5 kB
+  wind/2026/12/23/1800/snapshot.json
 ```
 
-Only the folders made by this run are there, beside an index that lists every snapshot there has ever been. The sizes are those of 2026-12-20.
+Only the folders made by this run are there, beside an index that lists every snow snapshot there has ever been and the last 30 days of wind. The sizes are those of 2026-12-20 for snow and 2026-12-23 for wind.
 
 - **`grid.bin`** is all the page needs to draw a layer. Eight bytes of header (`FCG1`, columns, rows), then the samples packed as a terrain tile's are, then brotli. 65,535 means no value, which here is Utah Lake and Farmington Bay.
-- **`snapshot.json`** says what the grid is: its three times, its place and spacing, its unit, its least and greatest value, the SNODAS file it came from and how the data center asks to be cited. For snow depth it also holds `siteCheck`: for every SNOTEL site, the depth of the cell the site stands in and the depth the site itself read at that hour.
+- **A wind `grid.bin`** holds three grids in one file: the wind's part to the east, its part to the north, and the gust, in tenths of a metre a second. Ten bytes of header (`FCG2`, columns, rows, how many grids), then each grid packed as the one above, then brotli. A part can be negative, so it is stored with 30,000 added: 29,950 is 5 m/s to the west. East and north are those of the terrain's grid, not the compass's or the model's. The page blends the parts between samples and works out speed and direction afterwards.
+- **`snapshot.json`** says what the grid is: its three times, its place and spacing, its unit, its least and greatest value, the SNODAS file it came from and how the data center asks to be cited. For snow depth it also holds `siteCheck`: for every SNOTEL site, the depth of the cell the site stands in and the depth the site itself read at that hour. For wind it names the model run, and under `grids` gives each grid's name, what was added to it, and its least and greatest value with that taken off again.
 - **`index.json`** lists each layer's snapshots oldest first, each with its three times and its folder, counted from the index's own folder.
 
 ## What it does when something is wrong
 
 - **A day SNODAS has not posted, or a file that will not read, is a gap.** The run says so and goes on. The next run looks at the same seven days and tries again. A gap older than a week is filled by naming the days.
+- **An hour of wind the archive does not hold, or cannot give, is a gap too.** Every run tries it again for two days. After that it is left out, and the slider steps over it. Nothing the model's reader does can hold the snow back: the wind is made after the snow, and any failure in an hour is that hour's alone.
+- **Hours of wind leave the index after 30 days.** Only the listing goes. The folders stay in the bucket until a person removes them ([issue 144](https://github.com/carsonbentley/facet/issues/144) is the script for that), and an hour that was removed can be made again from NOAA's archive.
 - **SNOTEL not answering does not hold a snapshot back.** The depth snapshot goes out without its site check.
-- **An index that would list fewer snapshots than the last is never written.** The run fails instead, loudly. Losing the index would take every snapshot off the page.
+- **An index that would list fewer snapshots than the last is never written.** The run fails instead, loudly. Losing the index would take every snapshot off the page. Hours of wind that have reached 30 days are the one thing allowed to go, and a newer hour that is missing still stops the run.
 - **A day made again is a correction.** `--day 2026-12-19 --remake` writes `0600-r2/` and points the index's entry at it. The old folder is left where it is.
-- **The folder has a ceiling.** The upload is refused if `conditions/` would pass 500 MB or 30,000 files. At 26 to 44 kB a day that is more than ten years away.
+- **The folder has a ceiling, and a warning at half of it.** The upload is refused if `conditions/` would pass 500 MB or 30,000 files. Snow alone would take more than ten years to get there. Wind adds 48 files a day, so if nobody ever cleans up, the file ceiling is about eighteen months away. Past 15,000 files or 250 MB the guard puts a warning on every run's page in GitHub, which is about nine months before the ceiling.
 
-A run that publishes a day costs about fifty of the month's million free write operations, most of them the guard's listing of the bucket. A run with nothing new costs one read.
+A run that publishes costs about forty of the month's million free write operations for the guard's listing of the bucket and its ledger, and one more for each file. If GitHub started every hourly run, that would be about 35,000 a month. A run with nothing new costs one read.

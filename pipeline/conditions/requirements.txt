@@ -1,4 +1,7 @@
 numpy>=2.0
 brotli>=1.1
+# Reads the HRRR model's files for the wind (ADR 029). The wheel carries
+# ECMWF's library with it. Only the job needs it: the tests hand in arrays.
+eccodes>=2.40
 # For the tests.
 pytest>=8

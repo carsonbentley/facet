@@ -85,3 +85,46 @@ def test_a_file_that_is_not_a_grid_is_refused():
 
 def test_a_real_sized_day_is_a_few_kilobytes():
     assert len(grid.compress(grid.pack(snow()))) < 30_000
+
+
+def wind(seed=5):
+    """Three grids like an hour of wind: two parts either side of 30,000, and a gust."""
+    rng = np.random.default_rng(seed)
+    y, x = np.mgrid[0:247, 0:97]
+    east = (30_000 + 80 * np.sin(y / 23) + rng.integers(-3, 4, (247, 97))).astype(np.uint16)
+    north = (30_000 - 120 * np.cos(x / 19) + rng.integers(-3, 4, (247, 97))).astype(np.uint16)
+    gust = (150 + 60 * np.sin(x / 7) * np.sin(y / 13) + rng.integers(0, 4, (247, 97))).astype(np.uint16)
+    return [east, north, gust]
+
+
+def test_a_file_of_several_grids_says_how_many_and_reads_back_in_order():
+    grids = wind()
+    packed = grid.pack_many(grids)
+    assert struct.unpack_from("<4sHHH", packed) == (b"FCG2", 97, 247, 3)
+    assert len(packed) == 10 + 3 * 2 * 97 * 247
+    back = grid.unpack_many(packed)
+    assert len(back) == 3
+    for was, now in zip(grids, back):
+        assert np.array_equal(was, now)
+
+
+def test_each_grid_of_several_is_packed_as_the_one_grid_of_a_snow_file():
+    grids = wind()
+    packed = grid.pack_many(grids)
+    each = 2 * 97 * 247
+    for g, stored in enumerate(grids):
+        assert packed[10 + g * each : 10 + (g + 1) * each] == grid.pack(stored)[8:]
+
+
+def test_the_two_versions_do_not_read_each_other_and_a_cut_file_is_refused():
+    grids = wind()
+    with pytest.raises(ValueError):
+        grid.unpack_many(grid.pack(grids[0]))
+    with pytest.raises(ValueError):
+        grid.unpack(grid.pack_many(grids))
+    with pytest.raises(ValueError):
+        grid.unpack_many(grid.pack_many(grids)[:-1])
+    with pytest.raises(ValueError):
+        grid.pack_many([grids[0], grids[1][:10]])
+    with pytest.raises(ValueError):
+        grid.pack_many([])

@@ -1,4 +1,4 @@
-"""The conditions job: makes the snow snapshots the index lacks (ADR 006, 014, 028).
+"""The conditions job: makes the snow and wind snapshots the index lacks (ADR 006, 014, 028, 029).
 
 For each of the last few days it looks in the index. A day the index does
 not list is fetched from SNODAS, cut to the box, put on the snapshot grid
@@ -11,10 +11,14 @@ and written as a folder for each layer:
     python pipeline/conditions/conditions.py --out conditions --from-bucket
     python pipeline/conditions/conditions.py --out conditions --index old-index.json --day 2026-12-19
 
-A day that SNODAS has not posted yet, or a file that will not read, is left
-out and tried again by the next run. It never fails the run: a gap is a gap
-(ADR 014). A run with nothing new writes nothing, and then there is nothing
-to upload.
+Then it does the same for each hour of the last two days: an hour of wind
+the index does not list is read from the HRRR model's archive and written
+as `<out>/wind/<year>/<month>/<day>/<hour>00/` (wind.py).
+
+A day that SNODAS has not posted yet, an hour the model's archive does not
+hold yet, or a file that will not read, is left out and tried again by the
+next run. It never fails the run: a gap is a gap (ADR 014). A run with
+nothing new writes nothing, and then there is nothing to upload.
 
 The folder it writes is uploaded by pipeline/publish/publish.py and no
 other way. The job itself only ever reads the bucket, for the index.
@@ -37,10 +41,12 @@ from typing import Callable
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
+import hrrr  # noqa: E402
 import snapshot_grid as box_grid  # noqa: E402
 import snapshot_index as index_file  # noqa: E402
 import site_check  # noqa: E402
 import snodas  # noqa: E402
+import wind  # noqa: E402
 
 STATIONS = HERE.parent / "weather" / "stations.json"
 INDEX_KEY = "conditions/index.json"
@@ -179,9 +185,13 @@ def run(
     download: Download = download,
     fetch: Fetch = fetch_text,
     remake: bool = False,
+    read_hour: wind.ReadHour | None = None,
     say=print,
 ) -> int:
-    """Makes what the index lacks for `days`. Returns how many days were made."""
+    """Makes what the index lacks: snow for `days`, and wind for the last two days if `read_hour` is given.
+
+    Returns how many snapshots' worth of moments were made: days of snow plus hours of wind.
+    """
     index = old_index
     made_days = 0
     with tempfile.TemporaryDirectory() as scratch:
@@ -202,11 +212,15 @@ def run(
                 say(f"{day}: could not be made ({error}). Left as a gap for the next run.")
             finally:
                 tar_path.unlink(missing_ok=True)
-    if made_days:
-        index_file.check(old_index, index)
+    made_hours = 0
+    if read_hour is not None:
+        index, made_hours = wind.make_hours(out, index, now, read_hour, say)
+    if made_days or made_hours:
+        # Hours of wind older than 30 days leave the listing. Nothing else may.
+        index_file.check(old_index, index, leaving={wind.LAYER: wind.oldest_listed(now)})
         out.mkdir(parents=True, exist_ok=True)
         (out / "index.json").write_text(index_file.write(index, stamp(now)))
-    return made_days
+    return made_days + made_hours
 
 
 def index_from_bucket() -> str | None:
@@ -233,6 +247,7 @@ def main() -> int:
     where.add_argument("--index", type=Path, help="read the index from this file; with neither, start empty")
     parser.add_argument("--days", type=int, default=DAYS, help="how many days back to look for a missing day")
     parser.add_argument("--day", action="append", type=date.fromisoformat, help="make this day; may be given again")
+    parser.add_argument("--no-wind", action="store_true", help="make no wind; days named with --day make none either")
     parser.add_argument(
         "--remake",
         action="store_true",
@@ -251,8 +266,10 @@ def main() -> int:
     days = args.day or [now.date() - timedelta(days=back) for back in range(max(args.days, 1))]
     stations = json.loads(STATIONS.read_text())
 
-    made = run(args.out, old_index, days, now, stations=stations, remake=args.remake)
-    print(f"{made} days made." if made else "Nothing new to make.")
+    # Naming days is for filling in or correcting snow. The wind of the last two days is every other run's work.
+    read_hour = None if args.day or args.no_wind else hrrr.read_hour
+    made = run(args.out, old_index, days, now, stations=stations, remake=args.remake, read_hour=read_hour)
+    print(f"Made {made}, counting a day of snow as one and an hour of wind as one." if made else "Nothing new to make.")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             output.write(f"made={made}\n")

@@ -15,6 +15,16 @@ The samples are packed as a terrain tile's are (pipeline/pyramid/codec.py):
 each less its west and north neighbours plus the north-west one, the sign
 folded, all the low bytes and then all the high bytes. The file is then
 compressed with brotli and served with Content-Encoding: br.
+
+A layer with more than one number at a sample, such as wind (ADR 029), has
+a `grid.bin` of the second version. Ten bytes of header:
+
+    bytes 0-3   the ASCII letters FCG2
+    bytes 4-5   columns: uint16, little-endian
+    bytes 6-7   rows: uint16, little-endian
+    bytes 8-9   grids: uint16, little-endian
+
+and then each grid in turn, packed exactly as the one grid of an FCG1 file.
 """
 
 from __future__ import annotations
@@ -31,6 +41,8 @@ CRS = "EPSG:26912"
 
 MAGIC = b"FCG1"
 HEADER = struct.Struct("<4sHH")
+MAGIC_MANY = b"FCG2"
+HEADER_MANY = struct.Struct("<4sHHH")
 NO_VALUE = 0xFFFF
 MOST = 0xFFFE
 
@@ -93,20 +105,32 @@ def to_stored(values: np.ndarray) -> np.ndarray:
     return stored
 
 
-def pack(stored: np.ndarray) -> bytes:
-    """A grid of stored numbers as the bytes of grid.bin, before brotli."""
+def _planes(stored: np.ndarray) -> bytes:
+    """One grid's samples as its low bytes and then its high bytes, with no header."""
     if stored.ndim != 2 or stored.dtype != np.uint16:
         raise ValueError("a snapshot is rows by columns of uint16")
-    rows, columns = stored.shape
     # Predict: value - west - north + north-west, a neighbour outside the
     # grid counting as zero. A difference along rows, then along columns.
     residual = np.diff(np.diff(stored.astype(np.int64), axis=1, prepend=0), axis=0, prepend=0)
     # Fold: read the 16-bit pattern as signed, then interleave the signs.
     signed = (residual & 0xFFFF).astype(np.uint16).astype(np.int16).astype(np.int64)
     folded = ((signed << 1) ^ (signed >> 15)) & 0xFFFF
-    low = (folded & 0xFF).astype(np.uint8).tobytes()
-    high = (folded >> 8).astype(np.uint8).tobytes()
-    return HEADER.pack(MAGIC, columns, rows) + low + high
+    return (folded & 0xFF).astype(np.uint8).tobytes() + (folded >> 8).astype(np.uint8).tobytes()
+
+
+def _from_planes(planes: np.ndarray, columns: int, rows: int) -> np.ndarray:
+    count = columns * rows
+    folded = planes[:count].astype(np.uint16) | (planes[count:].astype(np.uint16) << 8)
+    residual = (folded >> 1) ^ (-(folded & 1).astype(np.int16)).astype(np.uint16)
+    residual = residual.reshape(rows, columns)
+    return np.cumsum(np.cumsum(residual, axis=1, dtype=np.uint16), axis=0, dtype=np.uint16)
+
+
+def pack(stored: np.ndarray) -> bytes:
+    """A grid of stored numbers as the bytes of grid.bin, before brotli."""
+    planes = _planes(stored)
+    rows, columns = stored.shape
+    return HEADER.pack(MAGIC, columns, rows) + planes
 
 
 def unpack(data: bytes) -> np.ndarray:
@@ -114,14 +138,30 @@ def unpack(data: bytes) -> np.ndarray:
     magic, columns, rows = HEADER.unpack_from(data)
     if magic != MAGIC:
         raise ValueError("not an FCG1 conditions grid")
-    count = columns * rows
-    if len(data) != HEADER.size + 2 * count:
+    if len(data) != HEADER.size + 2 * columns * rows:
         raise ValueError("the grid's length does not match its header")
-    planes = np.frombuffer(data, dtype=np.uint8, offset=HEADER.size)
-    folded = planes[:count].astype(np.uint16) | (planes[count:].astype(np.uint16) << 8)
-    residual = (folded >> 1) ^ (-(folded & 1).astype(np.int16)).astype(np.uint16)
-    residual = residual.reshape(rows, columns)
-    return np.cumsum(np.cumsum(residual, axis=1, dtype=np.uint16), axis=0, dtype=np.uint16)
+    return _from_planes(np.frombuffer(data, dtype=np.uint8, offset=HEADER.size), columns, rows)
+
+
+def pack_many(grids: list[np.ndarray]) -> bytes:
+    """Several grids of one shape as the bytes of an FCG2 grid.bin, before brotli."""
+    if not grids or any(grid.shape != grids[0].shape for grid in grids):
+        raise ValueError("an FCG2 file holds one or more grids of one shape")
+    planes = [_planes(grid) for grid in grids]
+    rows, columns = grids[0].shape
+    return HEADER_MANY.pack(MAGIC_MANY, columns, rows, len(grids)) + b"".join(planes)
+
+
+def unpack_many(data: bytes) -> list[np.ndarray]:
+    """The grids of an FCG2 grid.bin that has been through brotli's decoder, in the file's order."""
+    magic, columns, rows, grids = HEADER_MANY.unpack_from(data)
+    if magic != MAGIC_MANY:
+        raise ValueError("not an FCG2 conditions grid")
+    each = 2 * columns * rows
+    if grids < 1 or len(data) != HEADER_MANY.size + grids * each:
+        raise ValueError("the file's length does not match its header")
+    planes = np.frombuffer(data, dtype=np.uint8, offset=HEADER_MANY.size)
+    return [_from_planes(planes[g * each : (g + 1) * each], columns, rows) for g in range(grids)]
 
 
 def compress(packed: bytes) -> bytes:

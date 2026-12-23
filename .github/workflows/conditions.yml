@@ -1,28 +1,38 @@
 name: Conditions
 
-# A few times a day: looks in the conditions index for the last seven days,
-# and makes the snow snapshots of any day it lacks from that day's SNODAS
-# file (ADR 006, ADR 014, ADR 028). SNODAS posts a day at about 14:00 UTC.
-# The first run after that publishes it, and the later runs find nothing
-# new, upload nothing and cost nothing. A day that is late or missing is
-# left as a gap and tried again by the next run.
+# Every hour, or as often as GitHub starts it. Two things, both read from
+# the conditions index:
+#
+# - Snow. It looks at the last seven days and makes the snapshots of any
+#   day the index lacks from that day's SNODAS file (ADR 006, ADR 014,
+#   ADR 028). SNODAS posts a day at about 14:00 UTC. The first run after
+#   that publishes it and the later runs find it in the index.
+# - Wind. It looks at the last 48 hours and makes a snapshot for each hour
+#   the index lacks from that hour's HRRR model run (ADR 029), which is in
+#   NOAA's archive 50 to 55 minutes after the hour. So a run that starts
+#   late catches up on every hour it missed.
+#
+# A day or an hour that is late or missing is left as a gap and tried again
+# by the next run. A run with nothing new uploads nothing and costs nothing.
 #
 # The upload goes through pipeline/publish/publish.py and no other way, so
 # it is counted against the free-tier budget like every other upload, and
 # held to the ceiling of conditions/: 500 MB and 30,000 files
-# (docs/architecture/pipelines/free-tier-budget.md).
+# (docs/architecture/pipelines/free-tier-budget.md). Past half of that the
+# guard puts a warning on the run: time to clean up old hours by hand.
 #
 # Needs the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
 
 on:
   schedule:
     # GitHub starts scheduled runs in this repository hours late, and not
-    # every time. Four chances a day, none of them on the hour.
-    - cron: "23 15,17,20,23 * * *"
+    # every time. A chance every hour, not on the hour, and not at the
+    # weather archive's minute.
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       days:
-        description: "Days to make, as 2026-12-19 2026-12-20. Left empty, the last seven days are looked at."
+        description: "Days of snow to make, as 2026-12-19 2026-12-20, with no wind. Left empty, the last seven days of snow and 48 hours of wind are looked at."
         required: false
       dry_run:
         description: "Make the snapshots, and say what an upload would cost, but upload nothing."
@@ -62,6 +72,7 @@ jobs:
         env:
           DAYS: ${{ inputs.days }}
         # Reads the index from the bucket, which is one read and no write.
+        # The wind comes from NOAA's archive, 6 MB an hour, on this runner.
         run: |
           named=""
           for day in $DAYS; do
