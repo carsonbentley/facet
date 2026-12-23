@@ -64,6 +64,41 @@ def test_an_index_that_would_drop_a_snapshot_is_refused():
         index.check(old, index.empty())
 
 
+def hours(*moments):
+    held = index.with_snapshot(index.empty(), "snow-depth", "mm of snow", entry("2026-11-01T06:00:00Z"))
+    for moment in moments:
+        held = index.with_snapshot(held, "wind", "m/s", entry(moment))
+    return held
+
+
+def test_old_hours_of_one_layer_leave_the_listing_and_nothing_else_does():
+    held = hours("2026-11-20T05:00:00Z", "2026-11-20T06:00:00Z", "2026-12-20T05:00:00Z")
+    trimmed = index.without_older(held, "wind", "2026-11-20T06:00:00Z")
+    assert [s["for"] for s in trimmed["layers"]["wind"]["snapshots"]] == ["2026-11-20T06:00:00Z", "2026-12-20T05:00:00Z"]
+    assert trimmed["layers"]["snow-depth"] == held["layers"]["snow-depth"]
+    assert len(held["layers"]["wind"]["snapshots"]) == 3
+    assert index.without_older(held, "gusts", "2026-11-20T06:00:00Z") == held
+
+
+def test_hours_that_were_expected_to_leave_are_not_a_loss():
+    held = hours("2026-11-20T05:00:00Z", "2026-11-20T06:00:00Z", "2026-12-20T05:00:00Z")
+    trimmed = index.without_older(held, "wind", "2026-11-20T06:00:00Z")
+    with pytest.raises(index.IndexRefused):
+        index.check(held, trimmed)
+    index.check(held, trimmed, leaving={"wind": "2026-11-20T06:00:00Z"})
+
+
+def test_a_newer_hour_gone_is_still_a_loss_and_so_is_another_layers_old_day():
+    held = hours("2026-11-20T05:00:00Z", "2026-11-20T06:00:00Z", "2026-12-20T05:00:00Z")
+    leaving = {"wind": "2026-11-20T06:00:00Z"}
+    too_many = index.without_older(held, "wind", "2026-12-01T00:00:00Z")
+    with pytest.raises(index.IndexRefused, match="1 snapshots of wind"):
+        index.check(held, too_many, leaving=leaving)
+    no_snow = index.without_older(held, "snow-depth", "2026-12-01T00:00:00Z")
+    with pytest.raises(index.IndexRefused, match="snow-depth"):
+        index.check(held, no_snow, leaving=leaving)
+
+
 def test_the_written_index_says_when_it_was_made_and_reads_back():
     held = index.with_snapshot(index.empty(), "new-snow", "x", entry("2026-12-19T06:00:00Z"))
     again = index.read(index.write(held, "2026-12-20T15:31:00Z"))
