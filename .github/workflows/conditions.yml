@@ -15,6 +15,11 @@ name: Conditions
 # A day or an hour that is late or missing is left as a gap and tried again
 # by the next run. A run with nothing new uploads nothing and costs nothing.
 #
+# Started by hand with `since`, it fills in instead: it makes the oldest ten
+# days from that day on that the index lacks, and no wind, and says how many
+# are left. Starting it again with the same day goes on from there. That is
+# how the season back to October 1 was made, 61 files an upload.
+#
 # The upload goes through pipeline/publish/publish.py and no other way, so
 # it is counted against the free-tier budget like every other upload, and
 # held to the ceiling of conditions/: 500 MB and 30,000 files
@@ -33,6 +38,13 @@ on:
     inputs:
       days:
         description: "Days of snow to make, as 2026-12-19 2026-12-20, with no wind. Left empty, the last seven days of snow and 48 hours of wind are looked at."
+        required: false
+      since:
+        description: "Fill in from this day, as 2026-10-01: the oldest days the index lacks are made, with no wind. Start it again with the same day until none is left."
+        required: false
+      most:
+        description: "With since: how many days this run makes."
+        default: "10"
         required: false
       dry_run:
         description: "Make the snapshots, and say what an upload would cost, but upload nothing."
@@ -71,6 +83,8 @@ jobs:
         id: make
         env:
           DAYS: ${{ inputs.days }}
+          SINCE: ${{ inputs.since }}
+          MOST: ${{ inputs.most }}
         # Reads the index from the bucket, which is one read and no write.
         # The wind comes from NOAA's archive, 6 MB an hour, on this runner.
         run: |
@@ -81,7 +95,21 @@ jobs:
               *) echo "::error::A day is written 2026-12-19."; exit 1 ;;
             esac
           done
-          python pipeline/conditions/conditions.py --out conditions --from-bucket $named
+          if [ -n "$SINCE" ]; then
+            if [ -n "$named" ]; then echo "::error::Name days, or give a day to fill in from, not both."; exit 1; fi
+            case "$SINCE" in
+              [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+              *) echo "::error::A day is written 2026-10-01."; exit 1 ;;
+            esac
+            # One upload stays small: thirty days is 181 files.
+            case "$MOST" in
+              [1-9]|[12][0-9]|30) ;;
+              *) echo "::error::A run fills in 1 to 30 days."; exit 1 ;;
+            esac
+            named="--since $SINCE --most $MOST"
+          fi
+          python pipeline/conditions/conditions.py --out conditions --from-bucket $named | tee made.txt
+          if [ -n "$SINCE" ]; then tail -n 1 made.txt >> "$GITHUB_STEP_SUMMARY"; fi
       - name: Publish
         # Nothing new means nothing to upload, and the bucket is not even listed.
         if: steps.make.outputs.made != '0'
