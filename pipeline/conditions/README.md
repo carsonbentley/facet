@@ -29,6 +29,7 @@ pip install -r pipeline/conditions/requirements.txt
 python pipeline/conditions/conditions.py --out conditions                    # seven days of snow and 48 hours of wind, from an empty index
 python pipeline/conditions/conditions.py --out conditions --no-wind          # the snow alone
 python pipeline/conditions/conditions.py --out conditions --day 2026-12-19   # one day of snow, and no wind
+python pipeline/conditions/conditions.py --out conditions --since 2026-10-01 --most 10   # fill in: the ten oldest days the index lacks
 python -m pytest pipeline/conditions
 ```
 
@@ -63,9 +64,10 @@ Only the folders made by this run are there, beside an index that lists every sn
 ## What it does when something is wrong
 
 - **A day SNODAS has not posted, or a file that will not read, is a gap.** The run says so and goes on. The next run looks at the same seven days and tries again. A gap older than a week is filled by naming the days.
+- **A long gap is filled in a few days at a time.** `--since 2026-10-01` walks every day from that one to today, makes the oldest ten the index lacks, and says how many are left. The same command again goes on from there, so nobody keeps a list of days. A day SNODAS does not have is passed over and does not count against the ten. It makes no wind. In the workflow it is the `since` input of a run started by hand, with `most` for how many days, 30 at the most. The season from 2026-10-01 to the job's first day, 74 days, was made this way on 2026-12-24 in eight uploads.
 - **An hour of wind the archive does not hold, or cannot give, is a gap too.** Every run tries it again for two days. After that it is left out, and the slider steps over it. Nothing the model's reader does can hold the snow back: the wind is made after the snow, and any failure in an hour is that hour's alone.
 - **Hours of wind leave the index after 30 days.** Only the listing goes. The folders stay in the bucket until a person removes them ([issue 144](https://github.com/carsonbentley/facet/issues/144) is the script for that), and an hour that was removed can be made again from NOAA's archive.
-- **SNOTEL not answering does not hold a snapshot back.** The depth snapshot goes out without its site check.
+- **SNOTEL not answering does not hold a snapshot back.** The service is asked three times, since it answers with an error now and then. After that the depth snapshot goes out without its site check, and it is not made again.
 - **An index that would list fewer snapshots than the last is never written.** The run fails instead, loudly. Losing the index would take every snapshot off the page. Hours of wind that have reached 30 days are the one thing allowed to go, and a newer hour that is missing still stops the run.
 - **A day made again is a correction.** `--day 2026-12-19 --remake` writes `0600-r2/` and points the index's entry at it. The old folder is left where it is.
 - **The folder has a ceiling, and a warning at half of it.** The upload is refused if `conditions/` would pass 500 MB or 30,000 files. Snow alone would take more than ten years to get there. Wind adds 48 files a day, so if nobody ever cleans up, the file ceiling is about eighteen months away. Past 15,000 files or 250 MB the guard puts a warning on every run's page in GitHub, which is about nine months before the ceiling.

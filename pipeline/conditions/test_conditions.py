@@ -1,6 +1,8 @@
 """Tests for the conditions job. No network: SNODAS and SNOTEL are stand-ins."""
 
+import io
 import json
+import urllib.error
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -177,3 +179,95 @@ def test_an_index_that_lost_a_day_is_never_written(tmp_path, monkeypatch):
     with pytest.raises(index.IndexRefused):
         make(tmp_path, held, [date(2026, 12, 20)], Source([date(2026, 12, 20)]))
     assert not (tmp_path / "index.json").exists()
+
+
+def days_of_october(first, last):
+    return [date(2026, 10, day) for day in range(first, last + 1)]
+
+
+def test_filling_in_makes_the_oldest_days_first_and_stops_at_its_allowance(tmp_path):
+    days = days_of_october(1, 8)
+    source = Source(days)
+    made = make(tmp_path, index.empty(), days, source, most=3)
+    assert made == 3
+    assert source.asked == days_of_october(1, 3)
+    held = index.read((tmp_path / "index.json").read_text())
+    assert [entry["for"][:10] for entry in held["layers"]["snow-depth"]["snapshots"]] == [
+        "2026-10-01",
+        "2026-10-02",
+        "2026-10-03",
+    ]
+    assert conditions.lacking(held, days) == days_of_october(4, 8)
+
+
+def test_the_same_command_again_goes_on_where_the_last_one_stopped(tmp_path):
+    days = days_of_october(1, 5)
+    make(tmp_path / "first", index.empty(), days, Source(days), most=2)
+    held = index.read((tmp_path / "first" / "index.json").read_text())
+    source = Source(days)
+    assert make(tmp_path / "second", held, days, source, most=2) == 2
+    assert source.asked == days_of_october(3, 4)
+    after = index.read((tmp_path / "second" / "index.json").read_text())
+    assert conditions.lacking(after, days) == [date(2026, 10, 5)]
+
+
+def test_a_day_the_source_does_not_have_does_not_use_up_a_run(tmp_path):
+    days = days_of_october(1, 6)
+    source = Source([date(2026, 10, 2), date(2026, 10, 4), date(2026, 10, 5), date(2026, 10, 6)], broken=[date(2026, 10, 4)])
+    made = make(tmp_path, index.empty(), days, source, most=2)
+    assert made == 2
+    assert source.asked == days_of_october(1, 5)
+    held = index.read((tmp_path / "index.json").read_text())
+    assert [entry["for"][:10] for entry in held["layers"]["new-snow"]["snapshots"]] == ["2026-10-02", "2026-10-05"]
+
+
+def test_days_filled_in_behind_newer_ones_are_listed_in_order(tmp_path):
+    make(tmp_path / "first", index.empty(), [date(2026, 12, 20)], Source([date(2026, 12, 20)]))
+    held = index.read((tmp_path / "first" / "index.json").read_text())
+    days = conditions.days_since(date(2026, 12, 18), NOW.date())
+    assert days == [date(2026, 12, 18), date(2026, 12, 19), date(2026, 12, 20)]
+    make(tmp_path / "second", held, days, Source(days), most=10)
+    after = index.read((tmp_path / "second" / "index.json").read_text())
+    for layer in after["layers"].values():
+        assert [entry["for"][:10] for entry in layer["snapshots"]] == ["2026-12-18", "2026-12-19", "2026-12-20"]
+    # The day that was there was not made again.
+    assert not (tmp_path / "second" / "snow-depth" / "2026" / "12" / "20").exists()
+
+
+class Answers:
+    """A stand-in for urlopen that fails as it is told, then answers."""
+
+    def __init__(self, failures):
+        self.failures, self.asked = list(failures), 0
+
+    def __call__(self, request, timeout):
+        self.asked += 1
+        if self.failures:
+            raise self.failures.pop(0)
+        return io.BytesIO(b"[]")
+
+
+def server_error(code):
+    return urllib.error.HTTPError("https://example.test", code, "no", None, None)
+
+
+def test_snotel_is_asked_again_when_its_service_fails(monkeypatch):
+    answers = Answers([server_error(500), TimeoutError("slow")])
+    monkeypatch.setattr(conditions.urllib.request, "urlopen", answers)
+    monkeypatch.setattr(conditions.time, "sleep", lambda seconds: None)
+    assert conditions.fetch_text("https://example.test") == "[]"
+    assert answers.asked == 3
+
+
+def test_three_failures_are_a_failure_and_a_wrong_question_is_not_asked_twice(monkeypatch):
+    monkeypatch.setattr(conditions.time, "sleep", lambda seconds: None)
+    answers = Answers([server_error(500)] * 3)
+    monkeypatch.setattr(conditions.urllib.request, "urlopen", answers)
+    with pytest.raises(OSError):
+        conditions.fetch_text("https://example.test")
+    assert answers.asked == 3
+    answers = Answers([server_error(400)] * 3)
+    monkeypatch.setattr(conditions.urllib.request, "urlopen", answers)
+    with pytest.raises(urllib.error.HTTPError):
+        conditions.fetch_text("https://example.test")
+    assert answers.asked == 1
