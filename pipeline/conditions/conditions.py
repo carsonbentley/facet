@@ -10,6 +10,7 @@ and written as a folder for each layer:
 
     python pipeline/conditions/conditions.py --out conditions --from-bucket
     python pipeline/conditions/conditions.py --out conditions --index old-index.json --day 2026-12-19
+    python pipeline/conditions/conditions.py --out conditions --from-bucket --since 2026-10-01 --most 10
 
 Then it does the same for each hour of the last two days: an hour of wind
 the index does not list is read from the HRRR model's archive and written
@@ -55,6 +56,10 @@ USER_AGENT = "facet-conditions"
 # How many days back a run looks for a day the index lacks. A week of
 # missed runs mends itself; a longer gap is filled by naming the days.
 DAYS = 7
+# How many days one run makes when it fills in from a start day (--since).
+# Ten days is ten downloads of 17 MB and an upload of 61 files, about six
+# minutes in the workflow. The same command is given again until none is left.
+MOST = 10
 TRIES = 3
 TIMEOUT_SECONDS = 120
 
@@ -89,9 +94,39 @@ def download(url: str, target: Path) -> bool:
 
 
 def fetch_text(url: str) -> str:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read().decode("utf-8", "replace")
+    """Asks up to three times. SNOTEL's service answers 500 now and then, and a snapshot is never made twice."""
+    for attempt in range(TRIES):
+        if attempt:
+            time.sleep(5.0 * attempt)
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as error:
+            if error.code < 500:
+                # The question was wrong. Asking again gets the same answer.
+                raise
+            failure: OSError = error
+        except OSError as error:
+            failure = error
+    raise failure
+
+
+def lacking(index: dict, days: list[date]) -> list[date]:
+    """The days of `days` for which the index does not list every snow layer, oldest first."""
+    return [
+        day
+        for day in sorted(days)
+        if not all(
+            index_file.has(index, layer, stamp(datetime(day.year, day.month, day.day, snodas.HOUR, tzinfo=timezone.utc)))
+            for layer in snodas.LAYERS
+        )
+    ]
+
+
+def days_since(first: date, last: date) -> list[date]:
+    """Every day from `first` to `last`, both counted."""
+    return [first + timedelta(days=step) for step in range((last - first).days + 1)]
 
 
 def make_layer(tar_path: Path, layer: str):
@@ -185,10 +220,15 @@ def run(
     download: Download = download,
     fetch: Fetch = fetch_text,
     remake: bool = False,
+    most: int | None = None,
     read_hour: wind.ReadHour | None = None,
     say=print,
 ) -> int:
     """Makes what the index lacks: snow for `days`, and wind for the last two days if `read_hour` is given.
+
+    With `most`, it stops after making that many days, oldest first. A day
+    the source does not have is not counted, so a hole in SNODAS's archive
+    cannot use up a run.
 
     Returns how many snapshots' worth of moments were made: days of snow plus hours of wind.
     """
@@ -196,8 +236,9 @@ def run(
     made_days = 0
     with tempfile.TemporaryDirectory() as scratch:
         for day in sorted(days):
-            moment = stamp(datetime(day.year, day.month, day.day, snodas.HOUR, tzinfo=timezone.utc))
-            if not remake and all(index_file.has(index, layer, moment) for layer in snodas.LAYERS):
+            if most is not None and made_days >= most:
+                break
+            if not remake and not lacking(index, [day]):
                 continue
             tar_path = Path(scratch) / f"SNODAS_{day:%Y%m%d}.tar"
             try:
@@ -247,6 +288,12 @@ def main() -> int:
     where.add_argument("--index", type=Path, help="read the index from this file; with neither, start empty")
     parser.add_argument("--days", type=int, default=DAYS, help="how many days back to look for a missing day")
     parser.add_argument("--day", action="append", type=date.fromisoformat, help="make this day; may be given again")
+    parser.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        help="fill in: make the oldest days from this one on that the index lacks, and no wind",
+    )
+    parser.add_argument("--most", type=int, default=MOST, help="with --since: how many days one run makes")
     parser.add_argument("--no-wind", action="store_true", help="make no wind; days named with --day make none either")
     parser.add_argument(
         "--remake",
@@ -256,6 +303,10 @@ def main() -> int:
     args = parser.parse_args()
     if args.remake and not args.day:
         parser.error("--remake needs the days named with --day")
+    if args.since and args.day:
+        parser.error("--since fills in the days the index lacks; name days with --day or give a start, not both")
+    if args.since and args.most < 1:
+        parser.error("--most is at least 1")
 
     now = datetime.now(timezone.utc).replace(microsecond=0)
     if args.from_bucket:
@@ -263,16 +314,43 @@ def main() -> int:
     else:
         text = args.index.read_text() if args.index else None
     old_index = index_file.read(text)
-    days = args.day or [now.date() - timedelta(days=back) for back in range(max(args.days, 1))]
+    if args.since:
+        days = days_since(args.since, now.date())
+    else:
+        days = args.day or [now.date() - timedelta(days=back) for back in range(max(args.days, 1))]
     stations = json.loads(STATIONS.read_text())
 
-    # Naming days is for filling in or correcting snow. The wind of the last two days is every other run's work.
-    read_hour = None if args.day or args.no_wind else hrrr.read_hour
-    made = run(args.out, old_index, days, now, stations=stations, remake=args.remake, read_hour=read_hour)
+    # Naming days, or a day to fill in from, is for filling in or correcting snow.
+    # The wind of the last two days is every other run's work.
+    read_hour = None if args.day or args.since or args.no_wind else hrrr.read_hour
+    made = run(
+        args.out,
+        old_index,
+        days,
+        now,
+        stations=stations,
+        remake=args.remake,
+        most=args.most if args.since else None,
+        read_hour=read_hour,
+    )
     print(f"Made {made}, counting a day of snow as one and an hour of wind as one." if made else "Nothing new to make.")
+    left = None
+    if args.since:
+        new_index = index_file.read((args.out / "index.json").read_text()) if made else old_index
+        still = lacking(new_index, days)
+        left = len(still)
+        if still:
+            print(
+                f"{left} days since {args.since} are still not in the index, the oldest {still[0]}. "
+                "Give the same command again to go on."
+            )
+        else:
+            print(f"Every day since {args.since} is in the index.")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             output.write(f"made={made}\n")
+            if left is not None:
+                output.write(f"left={left}\n")
     return 0
 
 
