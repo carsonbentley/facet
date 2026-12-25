@@ -2,9 +2,14 @@ name: Conditions cleanup
 
 # Lists the folders under conditions/ that the index does not name, with
 # why each is out of the index and for how long (ADR 028, ADR 029). It is
-# only ever started by hand, and it deletes only when the word "delete" is
-# typed into the run's form. No schedule starts it and no other job calls
-# it: making room is a decision for a person.
+# started by hand, and it deletes only when the word "delete" is typed into
+# the run's form. No schedule starts it and no other job calls it: making
+# room is a decision for a person.
+#
+# A pull request that changes the script or this file also starts it, to
+# list and nothing more: a pull request has no form, so it cannot ask for a
+# delete. That way a change to the script has read the real bucket once
+# before it is merged.
 #
 # Asked to delete, it removes the folders that have been out of the index
 # for a day. A folder the index never named is left unless that is asked
@@ -16,6 +21,10 @@ name: Conditions cleanup
 # Needs the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
 
 on:
+  pull_request:
+    paths:
+      - pipeline/conditions/cleanup.py
+      - .github/workflows/conditions-cleanup.yml
   workflow_dispatch:
     inputs:
       delete:
@@ -38,6 +47,8 @@ concurrency:
 jobs:
   cleanup:
     name: List what the index does not name
+    # A pull request from a fork is given no secrets, so it has nothing to list with.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
