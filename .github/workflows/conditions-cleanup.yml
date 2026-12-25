@@ -1,0 +1,82 @@
+name: Conditions cleanup
+
+# Lists the folders under conditions/ that the index does not name, with
+# why each is out of the index and for how long (ADR 028, ADR 029). It is
+# started by hand, and it deletes only when the word "delete" is typed into
+# the run's form. No schedule starts it and no other job calls it: making
+# room is a decision for a person.
+#
+# A pull request that changes the script or this file also starts it, to
+# list and nothing more: a pull request has no form, so it cannot ask for a
+# delete. That way a change to the script has read the real bucket once
+# before it is merged.
+#
+# Asked to delete, it removes the folders that have been out of the index
+# for a day. A folder the index never named is left unless that is asked
+# for too, because a run that is still uploading looks the same.
+#
+# The script is pipeline/conditions/cleanup.py. It never writes a file,
+# and it refuses any key that is not in a folder under conditions/.
+#
+# Needs the secrets R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.
+
+on:
+  pull_request:
+    paths:
+      - pipeline/conditions/cleanup.py
+      - .github/workflows/conditions-cleanup.yml
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: 'Type the word delete to remove the folders that have been out of the index for a day. Left empty, the run only lists.'
+        required: false
+      never_listed:
+        description: "With delete: also remove folders the index never named, once their newest file is a day old."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# The same group as every upload. A cleanup never runs while a conditions
+# run is sending files the index does not name yet.
+concurrency:
+  group: publish-terrain
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: List what the index does not name
+    # A pull request from a fork is given no secrets, so it has nothing to list with.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pipeline/publish/requirements.txt
+      # The script reads the wind's 30 days from the job's own code, which needs numpy.
+      - run: pip install -r pipeline/publish/requirements.txt "numpy>=2.0"
+      - name: List, and delete only if asked
+        env:
+          DELETE: ${{ inputs.delete }}
+          NEVER_LISTED: ${{ inputs.never_listed }}
+        run: |
+          asked=""
+          case "$DELETE" in
+            "") ;;
+            delete) asked="--delete" ;;
+            *) echo "::error::To delete, type the word delete. Anything else is refused, so that a slip deletes nothing."; exit 1 ;;
+          esac
+          if [ "$NEVER_LISTED" = "true" ]; then
+            if [ -z "$asked" ]; then echo "::error::Folders the index never named are removed only together with delete."; exit 1; fi
+            asked="$asked --never-listed"
+          fi
+          python pipeline/conditions/cleanup.py $asked
