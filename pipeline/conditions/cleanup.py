@@ -3,7 +3,9 @@
 No job deletes anything (ADR 028). What piles up under `conditions/` is
 removed by a person, with this script:
 
-    python pipeline/conditions/cleanup.py             # list, and touch nothing
+    python pipeline/conditions/cleanup.py                           # list, and touch nothing
+    python pipeline/conditions/cleanup.py --delete                  # delete what has been out of the index for a day
+    python pipeline/conditions/cleanup.py --delete --never-listed   # and what the index never named
 
 A folder is out of the index for one of three reasons, and the listing says
 which:
@@ -23,9 +25,17 @@ The bucket keeps no old copies of the index, so when a folder left is
 worked out from the index as it is now: every `made` time in it is a
 moment at which an index was written.
 
+A folder is deleted only once it has been out of the index for a day, so
+that a page still holding yesterday's copy of the index is never pointed at
+a file that has gone. A folder the index never named is deleted only when
+that is asked for by name, and only once its newest file is a day old.
+Nothing outside `conditions/` is ever touched, nor the index itself, nor a
+folder the index names.
+
 It reads R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY from the
 environment. It never writes a file. A listing costs one listing request
-for every thousand files under `conditions/` and one read.
+for every thousand files under `conditions/` and one read. Deleting is
+free on R2.
 """
 
 from __future__ import annotations
@@ -56,6 +66,11 @@ FOLDER = re.compile(r"^([a-z0-9-]+)/(\d{4})/(\d{2})/(\d{2})/(\d{2})00(?:-r(\d+))
 LISTED_FOR = {wind.LAYER: timedelta(days=wind.LISTED_DAYS)}
 
 REPLACED, AGED, NEVER = "replaced", "aged", "never"
+
+# How long a folder is out of the index before it may be deleted. A page
+# reads the index once, when it opens, and a browser keeps a grid for good:
+# a day covers a page left open overnight.
+WAIT = timedelta(days=1)
 
 
 class Refused(Exception):
@@ -206,6 +221,62 @@ def survey(client, bucket: str) -> Survey:
     )
 
 
+def may_go(item: Unlisted, now: datetime, never_listed: bool = False) -> bool:
+    """Whether a folder may be deleted now.
+
+    One that left the index: once it has been out for a day. One the index
+    never named: only when asked for, and once its newest file is a day
+    old, since a run that is still uploading looks the same.
+    """
+    if now - item.since < WAIT:
+        return False
+    return item.why != NEVER or never_listed
+
+
+def check_key(key: str) -> None:
+    """Refuses a key that this script has no business deleting."""
+    inside = key[len(ROOT) :]
+    parts = inside.split("/")
+    if not key.startswith(ROOT) or key == INDEX_KEY or len(parts) < 2 or "" in parts or ".." in parts:
+        raise Refused(f"{key} is not a file in a folder under {ROOT}. Nothing was deleted.")
+
+
+def delete(client, bucket: str, found: Survey, now: datetime, *, never_listed: bool = False, say=print) -> int:
+    """Deletes the folders that may go, file by file, and returns how many folders went.
+
+    Every key is checked before the first one is deleted. If the index
+    names a folder the listing did not find, something is wrong with one
+    of the two, and nothing is deleted.
+    """
+    if found.missing:
+        raise Refused(
+            f"The index names {len(found.missing):,} folders the listing did not find, "
+            f"the first {found.missing[0]}. Nothing was deleted."
+        )
+    going = [item for item in found.unlisted if may_go(item, now, never_listed)]
+    for item in going:
+        for key in item.keys:
+            check_key(key)
+            if not key.startswith(item.folder + "/"):
+                raise Refused(f"{key} is not in {item.folder}. Nothing was deleted.")
+    files = 0
+    for item in going:
+        for key in item.keys:
+            try:
+                client.delete_object(Bucket=bucket, Key=key)
+            except Exception:
+                say(f"Stopped at {key} after deleting {files:,} files. Run it again to delete the rest.")
+                raise
+            files += 1
+        say(f"  deleted {item.folder}")
+    kept = len(found.unlisted) - len(going)
+    say(
+        f"Deleted {len(going):,} folders, {files:,} files, {sum(item.size for item in going) / 1e6:.2f} MB. "
+        f"{kept:,} folders the index does not name were left."
+    )
+    return len(going)
+
+
 def ago(then: datetime, now: datetime) -> str:
     hours = max((now - then).total_seconds(), 0) / 3600
     if hours < 1:
@@ -242,17 +313,37 @@ def report(found: Survey, now: datetime, say=print) -> None:
             if item.why == NEVER
             else f"out of the index for at least {ago(item.since, now)}"
         )
-        say(f"  {item.folder}  {len(item.keys)} files, {item.size:,} bytes, {WHY[item.why]}, {when}")
+        if may_go(item, now):
+            verdict = "may be deleted"
+        elif may_go(item, now, never_listed=True):
+            verdict = "deleted only when asked for by --never-listed"
+        else:
+            verdict = "not yet a day"
+        say(f"  {item.folder}  {len(item.keys)} files, {item.size:,} bytes, {WHY[item.why]}, {when}: {verdict}")
+    ready = [item for item in found.unlisted if may_go(item, now)]
+    asked = [item for item in found.unlisted if may_go(item, now, never_listed=True)]
     say(
         f"Together {sum(len(item.keys) for item in found.unlisted):,} files, "
-        f"{sum(item.size for item in found.unlisted) / 1e6:.2f} MB."
+        f"{sum(item.size for item in found.unlisted) / 1e6:.2f} MB. "
+        f"--delete would remove {len(ready):,} of the folders now, "
+        f"and {len(asked):,} with --never-listed."
     )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bucket", default=None, help="the bucket; the upload guard's own by default")
+    parser.add_argument(
+        "--delete", action="store_true", help="delete the folders that have been out of the index for a day"
+    )
+    parser.add_argument(
+        "--never-listed",
+        action="store_true",
+        help="with --delete: also delete folders the index never named, once their newest file is a day old",
+    )
     args = parser.parse_args()
+    if args.never_listed and not args.delete:
+        parser.error("--never-listed goes with --delete")
 
     sys.path.insert(0, str(HERE.parent / "publish"))
     import publish
@@ -260,13 +351,31 @@ def main() -> int:
     client = publish.r2_client(
         os.environ["R2_ACCOUNT_ID"], os.environ["R2_ACCESS_KEY_ID"], os.environ["R2_SECRET_ACCESS_KEY"]
     )
+    bucket = args.bucket or publish.BUCKET
     now = datetime.now(timezone.utc)
+    said: list[str] = []
+
+    def say(line: str) -> None:
+        print(line)
+        said.append(line)
+
     try:
-        found = survey(client, args.bucket or publish.BUCKET)
+        found = survey(client, bucket)
+        report(found, now, say)
+        if args.delete:
+            delete(client, bucket, found, now, never_listed=args.never_listed, say=say)
+        else:
+            say("Nothing was deleted: this was a listing.")
     except Refused as refusal:
         print(refusal, file=sys.stderr)
+        said.append(str(refusal))
         return 1
-    report(found, now)
+    finally:
+        # On a run's page in GitHub: everything but the line for each folder.
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a") as out:
+                out.write("".join(f"{line}\n\n" for line in said if not line.startswith("  ")))
     return 0
 
 

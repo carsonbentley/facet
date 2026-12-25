@@ -30,6 +30,7 @@ class FakeBucket:
         self.deleted = []
         self.puts = 0
         self.lists = 0
+        self.fail_on = None
 
     def put(self, key, body=b"x", written=NOW - timedelta(days=40)):
         self.objects[key] = body
@@ -46,6 +47,12 @@ class FakeBucket:
         if Key not in self.objects:
             raise Missing()
         return {"Body": io.BytesIO(self.objects[Key])}
+
+    def delete_object(self, Bucket, Key):
+        if Key == self.fail_on:
+            raise RuntimeError("connection reset")
+        del self.objects[Key]
+        self.deleted.append(Key)
 
     def put_object(self, **_):
         self.puts += 1
@@ -251,8 +258,157 @@ def test_the_listing_says_why_each_folder_is_out_and_for_how_long():
     cleanup.report(survey(bucket, "b"), NOW, said.append)
     text = "\n".join(said)
     assert "2 folders are not named by the index" in text
-    aged = "older than the index lists, out of the index for at least 2 days"
+    aged = "older than the index lists, out of the index for at least 2 days: may be deleted"
     assert f"conditions/wind/2026/11/23/1400  2 files, 102 bytes, {aged}" in text
-    never = "never named by the index, newest file written under an hour ago"
+    never = "never named by the index, newest file written under an hour ago: not yet a day"
     assert f"conditions/wind/2026/12/25/1700  2 files, 102 bytes, {never}" in text
     assert "Together 4 files" in text
+    assert "--delete would remove 1 of the folders now, and 1 with --never-listed" in text
+
+
+def quiet(*_):
+    pass
+
+
+def a_bucket_to_clean():
+    """One folder of each kind that may go, one of each that may not yet, and one that waits to be asked for."""
+    bucket, index = a_bucket()
+    bucket.snapshot("wind/2026/11/23/1400")  # out since the 23rd
+    bucket.snapshot("wind/2026/11/25/1600")  # out since 17:52 today
+    bucket.snapshot("snow-depth/2026/12/23/0600-r2")
+    index = index_file.with_snapshot(
+        index,
+        "snow-depth",
+        "mm of snow",
+        entry("2026-12-23T06:00:00Z", "snow-depth/2026/12/23/0600-r2", "2026-12-24T10:00:00Z"),
+    )
+    bucket.index(index)  # so snow-depth/2026/12/23/0600 was replaced 34 hours ago
+    bucket.snapshot("wind/2026/12/20/0300-r2", written=NOW - timedelta(days=5))  # a remake that died
+    bucket.snapshot("wind/2026/12/25/1700", written=NOW - timedelta(minutes=2))  # a run uploading now
+    return bucket
+
+
+def folders_left(bucket):
+    return {key.rsplit("/", 1)[0] for key in bucket.objects if key.count("/") > 1 and key.startswith("conditions/")}
+
+
+def test_delete_takes_only_what_has_been_out_of_the_index_for_a_day():
+    bucket = a_bucket_to_clean()
+    before = folders_left(bucket)
+    said = []
+    gone = cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, say=said.append)
+    assert gone == 2
+    assert before - folders_left(bucket) == {
+        "conditions/wind/2026/11/23/1400",
+        "conditions/snow-depth/2026/12/23/0600",
+    }
+    assert sorted(bucket.deleted) == [
+        "conditions/snow-depth/2026/12/23/0600/grid.bin",
+        "conditions/snow-depth/2026/12/23/0600/snapshot.json",
+        "conditions/wind/2026/11/23/1400/grid.bin",
+        "conditions/wind/2026/11/23/1400/snapshot.json",
+    ]
+    assert said[-1] == "Deleted 2 folders, 4 files, 0.00 MB. 3 folders the index does not name were left."
+    assert bucket.puts == 0
+
+
+def test_delete_leaves_the_index_every_folder_it_names_and_the_rest_of_the_bucket():
+    bucket = a_bucket_to_clean()
+    cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, never_listed=True, say=quiet)
+    assert "conditions/index.json" in bucket.objects
+    for key in ("terrain/wasatch-2/manifest.json", "_budget/ledger.json", "weather/2026/12/25/1700.json"):
+        assert key in bucket.objects
+    after = survey(bucket, "b")
+    assert after.missing == ()
+    assert after.listed == 5
+
+
+def test_a_folder_the_index_never_named_goes_only_when_asked_for_and_only_after_a_day():
+    bucket = a_bucket_to_clean()
+    cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, say=quiet)
+    assert "conditions/wind/2026/12/20/0300-r2" in folders_left(bucket)
+    cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, never_listed=True, say=quiet)
+    left = folders_left(bucket)
+    assert "conditions/wind/2026/12/20/0300-r2" not in left
+    # Two minutes old: it may be a run that has not sent its index yet.
+    assert "conditions/wind/2026/12/25/1700" in left
+
+
+def test_the_day_is_counted_to_the_minute():
+    bucket = a_bucket_to_clean()
+    replaced = at("2026-12-24T10:00:00Z")
+    found = survey(bucket, "b")
+    item = by_folder(found)["conditions/snow-depth/2026/12/23/0600"]
+    assert not cleanup.may_go(item, replaced + timedelta(hours=23, minutes=59))
+    assert cleanup.may_go(item, replaced + timedelta(hours=24))
+
+
+def test_a_second_delete_finds_nothing_more_to_do():
+    bucket = a_bucket_to_clean()
+    cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, say=quiet)
+    bucket.deleted.clear()
+    assert cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, say=quiet) == 0
+    assert bucket.deleted == []
+
+
+def test_nothing_is_deleted_when_the_index_names_a_folder_the_listing_lacks():
+    # A listing cut short would make the rest of the bucket look fine and hide what matters.
+    bucket = a_bucket_to_clean()
+    del bucket.objects["conditions/wind/2026/12/25/1500/grid.bin"]
+    del bucket.objects["conditions/wind/2026/12/25/1500/snapshot.json"]
+    with pytest.raises(Refused, match="Nothing was deleted"):
+        cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, say=quiet)
+    assert bucket.deleted == []
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "terrain/wasatch-2/0/0/0.bin",
+        "_budget/ledger.json",
+        "conditions/index.json",
+        "conditions/loose.bin",
+        "conditions/../terrain/wasatch-2/manifest.json",
+        "conditions//grid.bin",
+        "conditionsX/wind/grid.bin",
+        # Inside the folder by its spelling, and not by where it leads.
+        "conditions/wind/2026/11/23/1400/../../../../../index.json",
+    ],
+)
+def test_a_key_outside_a_folder_under_conditions_stops_the_whole_delete(key):
+    bucket = a_bucket_to_clean()
+    found = survey(bucket, "b")
+    bucket.put(key)
+    first = by_folder(found)["conditions/wind/2026/11/23/1400"]
+    tampered = cleanup.Unlisted(first.folder, first.keys + (key,), first.size, first.why, first.since)
+    hostile = cleanup.Survey(
+        (tampered,) + tuple(item for item in found.unlisted if item is not first), found.listed, (), (), found.files, found.size, found.pages
+    )
+    with pytest.raises(Refused, match="Nothing was deleted"):
+        cleanup.delete(bucket, "b", hostile, NOW + timedelta(days=30), never_listed=True, say=quiet)
+    assert bucket.deleted == []
+    assert key in bucket.objects
+
+
+def test_a_key_from_another_folder_under_conditions_stops_the_whole_delete():
+    bucket = a_bucket_to_clean()
+    found = survey(bucket, "b")
+    first = found.unlisted[0]
+    named = "conditions/wind/2026/12/25/1600/grid.bin"
+    tampered = cleanup.Unlisted(first.folder, first.keys + (named,), first.size, first.why, first.since)
+    hostile = cleanup.Survey((tampered,), found.listed, (), (), found.files, found.size, found.pages)
+    with pytest.raises(Refused, match="is not in"):
+        cleanup.delete(bucket, "b", hostile, NOW + timedelta(days=30), say=quiet)
+    assert bucket.deleted == []
+
+
+def test_a_delete_that_fails_says_how_far_it_got_and_the_next_one_goes_on():
+    bucket = a_bucket_to_clean()
+    bucket.fail_on = "conditions/wind/2026/11/23/1400/grid.bin"
+    said = []
+    with pytest.raises(RuntimeError):
+        cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, say=said.append)
+    assert "Stopped at conditions/wind/2026/11/23/1400/grid.bin after deleting 2 files" in said[-1]
+    bucket.fail_on = None
+    assert cleanup.delete(bucket, "b", survey(bucket, "b"), NOW, say=quiet) == 1
+    assert "conditions/wind/2026/11/23/1400" not in folders_left(bucket)
