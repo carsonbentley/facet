@@ -11,6 +11,7 @@ Makes the snow and the wind the page draws: one small grid for the whole box for
 | `snapshot_grid.py` | The grid, 97 by 247 samples 500 m apart, and the `grid.bin` file in its two versions: one grid (`FCG1`) or several (`FCG2`), each packed as a terrain tile is |
 | `snapshot_index.py` | The index: adding a snapshot, pointing an entry at a correction, letting old hours leave, and refusing an index that would drop anything else |
 | `site_check.py` | The day's comparison of the depth grid with each SNOTEL site |
+| `cleanup.py` | Not part of the job. Lists the folders the index does not name, and deletes them only when a person asks ([Cleaning up](#cleaning-up)) |
 | `fake_snodas.py`, `test_*.py` | A stand-in SNODAS day and the tests, with no network and no GRIB library. They run in CI |
 
 The job is [`.github/workflows/conditions.yml`](../../.github/workflows/conditions.yml), asked for every hour. GitHub starts it every few hours in practice, which is why each run catches up.
@@ -66,10 +67,41 @@ Only the folders made by this run are there, beside an index that lists every sn
 - **A day SNODAS has not posted, or a file that will not read, is a gap.** The run says so and goes on. The next run looks at the same seven days and tries again. A gap older than a week is filled by naming the days.
 - **A long gap is filled in a few days at a time.** `--since 2026-10-01` walks every day from that one to today, makes the oldest ten the index lacks, and says how many are left. The same command again goes on from there, so nobody keeps a list of days. A day SNODAS does not have is passed over and does not count against the ten. It makes no wind. In the workflow it is the `since` input of a run started by hand, with `most` for how many days, 30 at the most. The season from 2026-10-01 to the job's first day, 74 days, was made this way on 2026-12-24 in eight uploads.
 - **An hour of wind the archive does not hold, or cannot give, is a gap too.** Every run tries it again for two days. After that it is left out, and the slider steps over it. Nothing the model's reader does can hold the snow back: the wind is made after the snow, and any failure in an hour is that hour's alone.
-- **Hours of wind leave the index after 30 days.** Only the listing goes. The folders stay in the bucket until a person removes them ([issue 144](https://github.com/carsonbentley/facet/issues/144) is the script for that), and an hour that was removed can be made again from NOAA's archive.
+- **Hours of wind leave the index after 30 days.** Only the listing goes. The folders stay in the bucket until a person removes them with [the cleanup script](#cleaning-up), and an hour that was removed can be made again from NOAA's archive.
 - **SNOTEL not answering does not hold a snapshot back.** The service is asked three times, since it answers with an error now and then. After that the depth snapshot goes out without its site check, and it is not made again.
 - **An index that would list fewer snapshots than the last is never written.** The run fails instead, loudly. Losing the index would take every snapshot off the page. Hours of wind that have reached 30 days are the one thing allowed to go, and a newer hour that is missing still stops the run.
 - **A day made again is a correction.** `--day 2026-12-19 --remake` writes `0600-r2/` and points the index's entry at it. The old folder is left where it is.
 - **The folder has a ceiling, and a warning at half of it.** The upload is refused if `conditions/` would pass 500 MB or 30,000 files. Snow alone would take more than ten years to get there. Wind adds 48 files a day, so if nobody ever cleans up, the file ceiling is about eighteen months away. Past 15,000 files or 250 MB the guard puts a warning on every run's page in GitHub, which is about nine months before the ceiling.
+
+## Cleaning up
+
+The job only ever adds. Three things are left behind under `conditions/`, and `cleanup.py` lists them:
+
+| The listing says | What it is | When it left the index |
+| --- | --- | --- |
+| replaced by a correction | The first folder of a day or hour that was made again. The index points at `…-r2/` | When the correction was made: the `made` time of the entry that took its place |
+| older than the index lists | An hour of wind past the 30 days | With the first index written after the hour turned 30 days old |
+| never named by the index | What a run leaves when it dies before it sends the index. A run that is uploading right now looks the same | Never in it. The listing gives the time its newest file was written |
+
+The bucket keeps no old copies of the index, so "when" is worked out from the index as it is now. A run stamps what it makes and the index it writes with the same time, so every `made` time in the index is a moment at which an index was certainly written. For each folder the script finds the first of those moments at which the folder was already out. The folder cannot have left later than that, so the wait below is never cut short.
+
+It runs as the workflow [`conditions-cleanup.yml`](../../.github/workflows/conditions-cleanup.yml), because the bucket's keys are only in the repository's secrets. In GitHub: Actions, "Conditions cleanup", "Run workflow".
+
+- **Left as it is, the run lists and deletes nothing.** The run's page shows the count and the size, and its log has a line for each folder, saying whether it could be deleted yet.
+- **To delete, type the word `delete` into the form.** Only folders that have been out of the index for a day go. A page reads the index once when it opens, so a page left open overnight still holds yesterday's, and must not be pointed at a file that has gone.
+- **Folders the index never named need the second box ticked as well,** and go only once their newest file is a day old. They are the one kind the script cannot date, so they are never taken along by default.
+- **No schedule starts it.** A pull request that changes the script starts a run that lists. A pull request has no form, so it cannot ask for a delete.
+
+What it will not do, whatever it is asked:
+
+- **Touch anything outside `conditions/`.** It lists that one folder, and refuses to go on if the listing answers with a key from anywhere else. Before the first file is deleted every key is checked again: it must be a file inside a folder under `conditions/`, and inside the folder it was listed with.
+- **Touch the index, or a folder the index names.**
+- **Go on without a good index.** With no index, one that will not read, or one that lists nothing, every folder would look unlisted. It stops.
+- **Delete when the index names a folder the listing did not find.** Then one of the two is wrong, and a listing cut short is exactly what would make a full folder look like litter.
+- **Write.** It puts no file in the bucket, not even a line in the upload guard's ledger. A listing costs one listing request for each thousand files and one read. Deleting is free on R2.
+
+If a delete stops half-way, it says at which file. Starting it again deletes the rest.
+
+Run on 2026-12-25 against the real bucket, listing only: 701 files and 3.3 MB under `conditions/`, 350 folders, every one named by the index. There was nothing to clean up, and nothing has been deleted yet. The first hours of wind reach 30 days on 2027-01-20.
 
 A run that publishes costs about forty of the month's million free write operations for the guard's listing of the bucket and its ledger, and one more for each file. If GitHub started every hourly run, that would be about 35,000 a month. A run with nothing new costs one read.
