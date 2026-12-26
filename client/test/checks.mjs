@@ -176,7 +176,10 @@ export function compareShading(
       const gradient = slopeAt(found[0].heightmap, center);
       if (Number.isNaN(gradient[0] + gradient[1])) continue;
       // Layers that differ from place to place are given as a function of the place.
-      const laid = typeof layers === "function" ? layers(center) : layers;
+      // Such a function is also given where the pixel's corners fall, and
+      // answers null for a pixel it cannot say: one an arrow's edge crosses.
+      const laid = typeof layers === "function" ? layers(center, hits) : layers;
+      if (laid === null) continue;
       const expected = shade(colorRange, center[2], gradient, frame.sunDirection, laid);
       const drawn = pixelAt(frame, column, row).slice(0, 3);
       errors.push({

@@ -65,11 +65,11 @@ test("the page's layers make a sound shader and each has a legend", async () => 
 test("the page has a switch for every layer, each works alone, and a layer that is on shows its legend", async () => {
   const { layers } = await callProbe(harness.page, "layerInfo");
   const ids = layers.map((layer) => layer.id);
-  assert.deepEqual(ids, ["elevation", "snow_depth", "slope", "aspect", "runs"]);
+  assert.deepEqual(ids, ["elevation", "snow_depth", "wind", "slope", "aspect", "runs"]);
   // On one at a time, then off in another order, so every pair is on together once.
   const clicks = [
-    ...["slope", "elevation", "aspect", "snow_depth", "runs"],
-    ...["slope", "aspect", "runs", "elevation", "snow_depth"],
+    ...["slope", "elevation", "aspect", "snow_depth", "wind", "runs"],
+    ...["wind", "slope", "aspect", "runs", "elevation", "snow_depth"],
   ];
   const { hiddenInPage, panelHidden, states, changes } = await callProbe(
     harness.page,
@@ -104,6 +104,8 @@ test("the page has a switch for every layer, each works alone, and a layer that 
         layers[index].legend,
         where,
       );
+      // And its note, for a layer that has one, word for word.
+      assert.equal(entry.note, layers[index].note, where);
     }
   }
   assert.equal(on.size, 0);

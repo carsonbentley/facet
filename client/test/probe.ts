@@ -13,11 +13,21 @@ import {
   type OrbitCamera,
 } from "../src/camera/orbit";
 import { attachTimeControls } from "../src/conditions/controls";
-import { createGridCache, decodeGrid, fetchGrid, placeInWorld } from "../src/conditions/grid";
 import {
+  createGridCache,
+  decodeGrid,
+  decodeGrids,
+  fetchGrid,
+  fetchGrids,
+  placeInWorld,
+} from "../src/conditions/grid";
+import {
+  DAILY,
   daysMissingBefore,
   gridUrl,
+  HOURLY,
   loadIndex,
+  missingBefore,
   mountainTime,
   snapshotsOf,
 } from "../src/conditions/snapshots";
@@ -171,7 +181,13 @@ function getRenderer(device: GPUDevice): Promise<TerrainRenderer & LayerControls
 export async function layerInfo() {
   const renderer = await getRenderer(await getDevice());
   return {
-    layers: renderer.layers.map(({ id, title, stage, legend }) => ({ id, title, stage, legend })),
+    layers: renderer.layers.map(({ id, title, stage, legend, note }) => ({
+      id,
+      title,
+      stage,
+      legend,
+      note: note ?? "",
+    })),
     shaderErrors: await renderer.shaderErrors(),
   };
 }
@@ -186,6 +202,8 @@ interface ProbeLayerSwitch {
   /** True if the switch cannot be used: the layer has not got what it shows. */
   disabled: boolean;
   legend: { color: string; label: string }[];
+  /** The layer's note under its legend, or "" if it has none. */
+  note: string;
 }
 
 /**
@@ -227,10 +245,11 @@ export async function clickLayerSwitches(clicks: string[], waiting: string[] = [
         strength: renderer.layerStrength(id),
         legendShown: getComputedStyle(legend).display !== "none",
         disabled: box.disabled,
-        legend: [...legend.querySelectorAll("li")].map((entry) => ({
+        legend: [...legend.querySelectorAll("li:not(.legend-note)")].map((entry) => ({
           color: entry.querySelector<HTMLElement>(".swatch")?.style.background ?? "",
           label: entry.textContent ?? "",
         })),
+        note: legend.querySelector(".legend-note")?.textContent ?? "",
       };
     });
 
@@ -421,6 +440,7 @@ async function capture(
     {
       viewProjection: matrix,
       sunDirection: towardSun,
+      eye,
       morph: shot.morph ? { eye, fullDetailDistance: detail } : undefined,
     },
     await pick(renderer, matrix),
@@ -1117,7 +1137,11 @@ export async function renderPyramid(
   for (const [id, strength] of strengths) layered.setLayer(id, strength);
   if (options.snow) {
     const grid = await fetchGrid(options.snow);
-    layered.setGrid("snow_depth", { ...grid, ...placeInWorld(grid, pyramid.worldOrigin) });
+    layered.setGrid("snow_depth", {
+      ...grid,
+      stored: [grid.stored],
+      ...placeInWorld(grid, pyramid.worldOrigin),
+    });
   }
   const frame = await capture(shot, async (renderer) => {
     watched = watchedStream(name, pyramid, renderer, options);
@@ -2629,6 +2653,35 @@ export async function conditionsFixture() {
   );
 }
 
+/**
+ * The made-up wind, read the way the page reads the real one: each hour
+ * the index lists with the three grids of its file, its time as a reader
+ * sees it and the hours missing before it.
+ */
+export async function windFixture() {
+  const snapshots = snapshotsOf(await loadIndex(CONDITIONS_FIXTURE), "wind");
+  return Promise.all(
+    snapshots.map(async (snapshot, at) => {
+      const grids = await fetchGrids(gridUrl(CONDITIONS_FIXTURE, snapshot));
+      return {
+        snapshot,
+        shown: mountainTime(snapshot.for),
+        missingBefore: missingBefore(snapshots, at, HOURLY),
+        grids: grids.map((grid) => ({ ...grid, stored: Array.from(grid.stored) })),
+      };
+    }),
+  );
+}
+
+/** What decoding `bytes` as a file of one or several grids throws, or how many grids it holds. */
+export function gridsError(bytes: number[]): string | number {
+  try {
+    return decodeGrids(new Uint8Array(bytes)).length;
+  } catch (error) {
+    return String(error);
+  }
+}
+
 /** What reading the index under `base` throws, or null if it reads. */
 export async function conditionsIndexError(base: string): Promise<string | null> {
   try {
@@ -2709,7 +2762,7 @@ export async function renderSnow(
   if (grid) {
     renderer.setGrid("snow_depth", {
       ...grid,
-      stored: Uint16Array.from(grid.values, (value) => value ?? 0xffff),
+      stored: [Uint16Array.from(grid.values, (value) => value ?? 0xffff)],
     });
   }
   try {
@@ -2720,14 +2773,53 @@ export async function renderSnow(
   }
 }
 
-/** What giving a layer a grid throws, or null if it is taken. */
-export async function setGridError(id: string, samples: number): Promise<string | null> {
+/** A wind for the whole box as a test gives it: each of its numbers as a grid of its own. */
+export interface ProbeWindGrid extends Omit<ProbeBoxGrid, "values"> {
+  /** The part to the east and the part to the north, as stored, and any more numbers after them. */
+  parts: (number | null)[][];
+}
+
+/**
+ * Draws one frame of `source` with the wind layer on and given `grid`,
+ * or given no grid at all with `null`. The grid is taken away again.
+ */
+export async function renderWind(
+  grid: ProbeWindGrid | null,
+  width: number,
+  height: number,
+  source: ProbeSource = SYNTHETIC,
+  layerStrengths: Record<string, number> = { wind: 1 },
+): Promise<ProbeFrame & { gridBytes: number }> {
+  const renderer = await getRenderer(await getDevice());
+  if (grid) {
+    renderer.setGrid("wind", {
+      ...grid,
+      stored: grid.parts.map((part) => Uint16Array.from(part, (value) => value ?? 0xffff)),
+    });
+  }
+  try {
+    const gridBytes = renderer.gridBytes;
+    return { ...(await renderFrame({}, width, height, source, {}, layerStrengths)), gridBytes };
+  } finally {
+    renderer.setGrid("wind", undefined);
+  }
+}
+
+/**
+ * What giving a layer a grid of 2 by 2 throws, or null if it is taken:
+ * `numbers` at each sample, each given as an array of `samples`.
+ */
+export async function setGridError(
+  id: string,
+  samples: number,
+  numbers = 1,
+): Promise<string | null> {
   const renderer = await getRenderer(await getDevice());
   try {
     renderer.setGrid(id, {
       columns: 2,
       rows: 2,
-      stored: new Uint16Array(samples),
+      stored: Array.from({ length: numbers }, () => new Uint16Array(samples)),
       west: 0,
       north: 0,
       spacing: 1,
@@ -2760,10 +2852,11 @@ interface ProbeTimeSlider {
  * each. A stop of "trouble" is not a move: the page says the snapshot
  * could not be loaded.
  */
-export async function moveTimeSlider(stops: (number | "trouble")[], count?: number) {
+export async function moveTimeSlider(stops: (number | "trouble")[], count?: number, wind = false) {
   const html = await (await fetch("/index.html")).text();
-  const panel = new DOMParser().parseFromString(html, "text/html").querySelector("#time");
-  if (!(panel instanceof HTMLElement)) throw new Error("index.html has no #time panel");
+  const id = wind ? "#wind-time" : "#time";
+  const panel = new DOMParser().parseFromString(html, "text/html").querySelector(id);
+  if (!(panel instanceof HTMLElement)) throw new Error(`index.html has no ${id} panel`);
   const hiddenInPage = panel.hidden;
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet";
@@ -2776,21 +2869,26 @@ export async function moveTimeSlider(stops: (number | "trouble")[], count?: numb
   document.body.append(document.adoptNode(panel));
   panel.hidden = false;
 
-  const all = snapshotsOf(await loadIndex(CONDITIONS_FIXTURE), "snow-depth");
+  const all = snapshotsOf(await loadIndex(CONDITIONS_FIXTURE), wind ? "wind" : "snow-depth");
   let picked = "";
   let picks = 0;
-  const controls = attachTimeControls(panel, all.slice(0, count), (snapshot) => {
-    picked = snapshot.for;
-    picks++;
-  });
-  const slider = panel.querySelector<HTMLInputElement>("#time-step");
-  const note = panel.querySelector<HTMLElement>("#time-note");
+  const controls = attachTimeControls(
+    panel,
+    all.slice(0, count ?? undefined),
+    (snapshot) => {
+      picked = snapshot.for;
+      picks++;
+    },
+    wind ? HOURLY : DAILY,
+  );
+  const slider = panel.querySelector<HTMLInputElement>("input");
+  const note = panel.querySelector<HTMLElement>("p");
   if (!controls || !slider || !note) throw new Error("the time slider was not attached");
   const read = (): ProbeTimeSlider => ({
     value: slider.value,
     max: slider.max,
     disabled: slider.disabled,
-    text: panel.querySelector<HTMLOutputElement>("#time-text")?.value ?? "",
+    text: panel.querySelector<HTMLOutputElement>("output")?.value ?? "",
     spoken: slider.getAttribute("aria-valuetext"),
     note: note.textContent ?? "",
     noteShown: getComputedStyle(note).display !== "none",
