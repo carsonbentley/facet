@@ -26,6 +26,11 @@ export interface Layer {
   /** The colors the layer draws and what each means. The page's legend is made from it. */
   legend: readonly LegendEntry[];
   /**
+   * What a reader should know about the layer that no color says: whose
+   * the numbers are and how far to trust them. Shown under the legend.
+   */
+  note?: string;
+  /**
    * Where the layer's color goes. "ground" replaces the ground's own color
    * before it is lit, so the sun still shades it. "ink" is laid over the
    * lit ground and looks the same in shadow.
@@ -69,9 +74,12 @@ export interface Layer {
    * one small texture of whole numbers for every tile alike, and the
    * layer's piece reads it with `grid_at(layer_<id>_grid, values, surface)`
    * from terrain.wgsl, which finds the pixel's place in the box and blends
-   * the four samples around it. The renderer is given the grid with
-   * `setGrid` (LayerControls in terrain/renderer.ts). Until it is given
-   * one, no place has a value and the layer adds nothing.
+   * the four samples around it. A grid with more than one number at a
+   * sample, such as wind's, is read with
+   * `grid_blend_at(layer_<id>_grid, values, place)`, which blends each
+   * number by itself at any place on the map. The renderer is given the
+   * grid with `setGrid` (LayerControls in terrain/renderer.ts). Until it
+   * is given one, no place has a value and the layer adds nothing.
    */
   grid?: boolean;
 }

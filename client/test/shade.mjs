@@ -40,6 +40,16 @@ export function shade(terrain, height, gradient, sunDirection, layers = {}) {
     const { strength, depth, valued } = layers.snow_depth;
     lay(snowColor(depth), snowCover(depth) * valued * strength);
   }
+  if (layers.wind && layers.wind.strength > 0) {
+    // One color and one cover, as the layer's shader hands them over: the
+    // speed's, turned into the arrow's where an arrow is.
+    const { strength, speed, valued, arrow = 0 } = layers.wind;
+    const color = windColor(speed).map(
+      (value, channel) => value + (WIND_ARROW_COLOR[channel] - value) * arrow,
+    );
+    const cover = windCover(speed) + (WIND_ARROW_COVER - windCover(speed)) * arrow;
+    lay(color, cover * valued * strength);
+  }
   if ((layers.slope ?? 0) > 0) {
     const band = slopeBand(slopeDegrees(gradient));
     if (band >= 0) lay(SLOPE_COLORS[band], SLOPE_COVER * layers.slope);
@@ -144,6 +154,135 @@ export function gridAt(grid, x, y) {
     valued += alongColumn * alongRow;
   }
   return { value: sum / Math.max(valued, 1e-6), valued };
+}
+
+/**
+ * The same for a grid with several numbers at a sample, as `grid_blend_at`
+ * in terrain.wgsl: `grid.parts` holds one array of the whole grid for each
+ * number, and a sample with null in any of them takes no part. Each number
+ * is blended by itself.
+ */
+export function gridBlendAt(grid, x, y) {
+  const numbers = grid.parts.map(() => 0);
+  const column = (x - grid.west) / grid.spacing;
+  const row = (grid.north - y) / grid.spacing;
+  if (column < 0 || row < 0 || column > grid.columns - 1 || row > grid.rows - 1) {
+    return { numbers, valued: 0 };
+  }
+  const west = Math.min(Math.floor(column), Math.max(grid.columns - 2, 0));
+  const north = Math.min(Math.floor(row), Math.max(grid.rows - 2, 0));
+  let valued = 0;
+  for (const [east, south] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ]) {
+    const at = (north + south) * grid.columns + west + east;
+    if (grid.parts.some((part) => part[at] === null)) continue;
+    const share =
+      (east ? column - west : 1 - (column - west)) * (south ? row - north : 1 - (row - north));
+    for (const [number, part] of grid.parts.entries()) numbers[number] += part[at] * share;
+    valued += share;
+  }
+  return { numbers: numbers.map((sum) => sum / Math.max(valued, 1e-6)), valued };
+}
+
+/** The speeds, in meters a second, of the wind layer's colors. Also in src/layers/wind.ts. */
+export const WIND_STOPS = [2, 5, 10, 15, 20, 30];
+/** Its colors at those speeds, in linear light. */
+const WIND_COLORS = [
+  [0.72, 0.85, 0.74],
+  [0.3, 0.68, 0.42],
+  [0.78, 0.74, 0.12],
+  [0.9, 0.42, 0.04],
+  [0.7, 0.08, 0.08],
+  [0.38, 0.03, 0.3],
+];
+/** Wind slower than this many meters a second is not drawn and has no arrow. */
+export const WIND_CALM = 0.5;
+const WIND_COVER = 0.75;
+/** A stored part of the wind is tenths of a meter a second plus this (ADR 029). */
+export const WIND_STORED_ZERO = 30000;
+const WIND_STORED_STEP = 0.1;
+const WIND_ARROW_COLOR = [0.02, 0.03, 0.05];
+const WIND_ARROW_COVER = 0.9;
+/** An arrow in every square of this many samples a side, and how the squares grow with distance. */
+const WIND_ARROW_EVERY = 3;
+const WIND_ARROW_FAR = 26;
+const WIND_ARROW_LEVELS = 4;
+const WIND_ARROW_SHAPE = { half: 0.38, shaft: 0.035, head: 0.28, barb: 0.15 };
+
+/** A part of the wind in meters a second as the whole number a grid stores. */
+export function windStored(metersPerSecond) {
+  return Math.round(metersPerSecond / WIND_STORED_STEP) + WIND_STORED_ZERO;
+}
+
+/**
+ * The wind at a place, as `layer_wind_at` in src/layers/wind.ts: its parts
+ * to the east and to the north in meters a second, blended between the
+ * samples, and how much of the blend had a value. `grid.parts` starts with
+ * the two parts as stored.
+ */
+export function windAt(grid, x, y) {
+  const { numbers, valued } = gridBlendAt(grid, x, y);
+  return {
+    east: (numbers[0] - WIND_STORED_ZERO) * WIND_STORED_STEP,
+    north: (numbers[1] - WIND_STORED_ZERO) * WIND_STORED_STEP,
+    valued,
+  };
+}
+
+/** The wind layer's color for a speed in meters a second, in linear light. */
+export function windColor(speed) {
+  let color = WIND_COLORS[0];
+  for (let above = 1; above < WIND_STOPS.length; above++) {
+    const span = WIND_STOPS[above] - WIND_STOPS[above - 1];
+    const along = Math.min(1, Math.max(0, (speed - WIND_STOPS[above - 1]) / span));
+    color = color.map((value, channel) => value + (WIND_COLORS[above][channel] - value) * along);
+  }
+  return color;
+}
+
+/** How much of that color covers the ground's own: none in still air, rising to the layer's most at the first stop. */
+export function windCover(speed) {
+  const moving = (speed - WIND_CALM) / (WIND_STOPS[0] - WIND_CALM);
+  return Math.min(1, Math.max(0, moving)) * WIND_COVER;
+}
+
+/**
+ * How far a place is from the edge of the nearest arrow of the wind
+ * layer, in meters, below 0 inside an arrow, and the size of the square
+ * that arrow stands in: 0 for the smallest, each next one twice the side.
+ * Infinity and -1 where no arrow is near. As the loop in `layer_wind`:
+ * `eye` is the camera and `levelHeight` the middle of the heights drawn.
+ */
+export function windArrowAt(grid, [x, y], eye, levelHeight) {
+  const side = grid.spacing * WIND_ARROW_EVERY;
+  const { half, shaft, head, barb } = WIND_ARROW_SHAPE;
+  let nearest = { edge: Infinity, level: -1 };
+  for (let level = 0; level < WIND_ARROW_LEVELS; level++) {
+    const reach = side * 2 ** level;
+    const middle = [
+      grid.west + (Math.floor((x - grid.west) / reach) + 0.5) * reach,
+      grid.north - (Math.floor((grid.north - y) / reach) + 0.5) * reach,
+    ];
+    const away = Math.hypot(eye[0] - middle[0], eye[1] - middle[1], eye[2] - levelHeight);
+    const wanted = Math.ceil(Math.log2(away / (side * WIND_ARROW_FAR)));
+    if (Math.min(WIND_ARROW_LEVELS - 1, Math.max(0, wanted)) !== level) continue;
+    const there = windAt(grid, middle[0], middle[1]);
+    const blowing = Math.hypot(there.east, there.north);
+    if (there.valued < 0.5 || blowing <= WIND_CALM) continue;
+    const toward = [there.east / blowing, there.north / blowing];
+    const along = ((x - middle[0]) * toward[0] + (y - middle[1]) * toward[1]) / reach;
+    const across = Math.abs((x - middle[0]) * -toward[1] + (y - middle[1]) * toward[0]) / reach;
+    const neck = half - head;
+    const inShaft = Math.max(across - shaft, -half - along, along - neck);
+    const inHead = Math.max(across - (barb * (half - along)) / head, neck - along);
+    const edge = Math.min(inShaft, inHead) * reach;
+    if (edge < nearest.edge) nearest = { edge, level };
+  }
+  return nearest;
 }
 
 /** Where each band of the slope layer starts, in degrees. Also in src/layers/slope.ts. */

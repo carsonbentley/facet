@@ -1,6 +1,6 @@
 {
  "format": "facet-conditions-index/1",
- "made": "2026-12-21T15:30:00Z",
+ "made": "2026-12-21T20:30:00Z",
  "layers": {
   "snow-depth": {
    "unit": "mm of snow",
@@ -22,6 +22,29 @@
      "made": "2026-12-21T15:30:00Z",
      "newestInput": "2026-12-21T06:00:00Z",
      "folder": "snow-depth/2026/12/21/0600"
+    }
+   ]
+  },
+  "wind": {
+   "unit": "0.1 m/s, parts stored plus 30,000",
+   "snapshots": [
+    {
+     "for": "2026-12-21T15:00:00Z",
+     "made": "2026-12-21T20:30:00Z",
+     "newestInput": "2026-12-21T15:00:00Z",
+     "folder": "wind/2026/12/21/1500"
+    },
+    {
+     "for": "2026-12-21T16:00:00Z",
+     "made": "2026-12-21T20:30:00Z",
+     "newestInput": "2026-12-21T16:00:00Z",
+     "folder": "wind/2026/12/21/1600"
+    },
+    {
+     "for": "2026-12-21T19:00:00Z",
+     "made": "2026-12-21T20:30:00Z",
+     "newestInput": "2026-12-21T19:00:00Z",
+     "folder": "wind/2026/12/21/1900"
     }
    ]
   }

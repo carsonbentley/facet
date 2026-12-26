@@ -1,12 +1,18 @@
-// Reads one conditions grid in the FCG1 format of ADR 028: eight bytes of
+// Reads a conditions grid file of ADR 028. `FCG1` is eight bytes of
 // header, then the samples of the whole box packed as a terrain tile's
-// are. The grid always spans the box, so where it lies follows from its
-// own counts of columns and rows.
+// are. `FCG2` holds several such grids of one shape, one after another,
+// for a layer with more than one number at a sample: the wind's part to
+// the east, its part to the north and the gust (ADR 029). A grid always
+// spans the box, so where it lies follows from its own counts of columns
+// and rows.
 
 import { unpackSamples, unwrapTile } from "../terrain/fht1";
 
 const HEADER_BYTES = 8;
 const MAGIC = [0x46, 0x43, 0x47, 0x31]; // "FCG1"
+/** The header of a file of several grids: two more bytes, which say how many. */
+const HEADER_BYTES_MANY = 10;
+const MAGIC_MANY = [0x46, 0x43, 0x47, 0x32]; // "FCG2"
 
 /**
  * The box every conditions grid spans, in map coordinates (UTM 12N,
@@ -51,11 +57,54 @@ export function decodeGrid(bytes: Uint8Array): ConditionsGrid {
   return { columns, rows, ...samples };
 }
 
-/** Fetches one grid's file and decodes it. Aborting `signal` stops the download. */
-export async function fetchGrid(url: string, signal?: AbortSignal): Promise<ConditionsGrid> {
+/**
+ * Decodes the bytes of a file of either version, after any compression
+ * has been removed: the grids in the file's order, all of one shape. An
+ * `FCG1` file gives one.
+ */
+export function decodeGrids(bytes: Uint8Array): ConditionsGrid[] {
+  if (bytes.byteLength < HEADER_BYTES_MANY || !MAGIC_MANY.every((byte, i) => bytes[i] === byte)) {
+    return [decodeGrid(bytes)];
+  }
+  const header = new DataView(bytes.buffer, bytes.byteOffset, HEADER_BYTES_MANY);
+  const columns = header.getUint16(4, true);
+  const rows = header.getUint16(6, true);
+  const grids = header.getUint16(8, true);
+  const count = columns * rows;
+  if (columns < 2 || rows < 2) {
+    throw new Error(`A grid of ${columns} by ${rows} cannot span the box`);
+  }
+  if (grids < 1 || bytes.byteLength !== HEADER_BYTES_MANY + grids * 2 * count) {
+    throw new Error(
+      `${grids} grids of ${columns} by ${rows} cannot be ${bytes.byteLength} bytes long`,
+    );
+  }
+  return Array.from({ length: grids }, (_, grid) => {
+    const start = HEADER_BYTES_MANY + grid * 2 * count;
+    const samples = unpackSamples(
+      bytes.subarray(start, start + count),
+      bytes.subarray(start + count, start + 2 * count),
+      columns,
+      rows,
+    );
+    return { columns, rows, ...samples };
+  });
+}
+
+async function fetchBytes(url: string, signal?: AbortSignal): Promise<Uint8Array> {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return decodeGrid(await unwrapTile(await response.arrayBuffer()));
+  return unwrapTile(await response.arrayBuffer());
+}
+
+/** Fetches a file of one grid and decodes it. Aborting `signal` stops the download. */
+export async function fetchGrid(url: string, signal?: AbortSignal): Promise<ConditionsGrid> {
+  return decodeGrid(await fetchBytes(url, signal));
+}
+
+/** Fetches a file of either version and decodes every grid in it. */
+export async function fetchGrids(url: string, signal?: AbortSignal): Promise<ConditionsGrid[]> {
+  return decodeGrids(await fetchBytes(url, signal));
 }
 
 /**
@@ -80,16 +129,18 @@ export function placeInWorld(
 }
 
 /**
- * Grids by their address, the last `keep` that were asked for. A snapshot
- * never changes (ADR 014), so one that is held is never fetched again, and
- * dragging the slider back costs nothing. A grid that failed to load is
- * not kept, so that asking again tries again.
+ * Grid files by their address, the last `keep` that were asked for. A
+ * snapshot never changes (ADR 014), so one that is held is never fetched
+ * again, and dragging the slider back costs nothing. One that failed to
+ * load is not kept, so that asking again tries again. `fetcher` says how
+ * a file is read: `fetchGrid` for a layer of one number, `fetchGrids` for
+ * a layer of several.
  */
-export function createGridCache(
-  keep = 8,
-  fetcher: (url: string) => Promise<ConditionsGrid> = fetchGrid,
-): { get(url: string): Promise<ConditionsGrid>; readonly size: number } {
-  const held = new Map<string, Promise<ConditionsGrid>>();
+export function createGridCache<Held>(
+  keep: number,
+  fetcher: (url: string) => Promise<Held>,
+): { get(url: string): Promise<Held>; readonly size: number } {
+  const held = new Map<string, Promise<Held>>();
   return {
     get(url) {
       let grid = held.get(url);

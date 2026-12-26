@@ -15,13 +15,17 @@ import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid, type Pyramid } from "./terrain/pyramid";
 import { attachTimeControls } from "./conditions/controls";
-import { createGridCache, placeInWorld } from "./conditions/grid";
+import { createGridCache, fetchGrids, placeInWorld, type ConditionsGrid } from "./conditions/grid";
 import {
   CONDITIONS_URL,
+  DAILY,
   gridUrl,
+  HOURLY,
   loadIndex,
   snapshotsOf,
+  type ConditionsIndex,
   type Snapshot,
+  type Step,
 } from "./conditions/snapshots";
 import { LAYERS } from "./layers";
 import { attachLayerControls } from "./layers/controls";
@@ -39,6 +43,7 @@ import { fullDetailDistance, type SelectionView } from "./terrain/select";
 import { createStreamedTerrain, type StreamedFrame } from "./terrain/stream";
 import { defaultViewOf, openingViewOf } from "./terrain/view";
 import { snowDepth } from "./layers/snow-depth";
+import { wind } from "./layers/wind";
 import { showUnsupported } from "./unsupported";
 
 /** Matches the canvas's drawing buffer to its size on screen, in device pixels. */
@@ -204,11 +209,49 @@ async function loadRuns(origin: Terrain["worldOrigin"]): Promise<{
   return { strokes: strokesOf(file, origin), credit: file.credit };
 }
 
-/** The name of the snow depth layer in the conditions index. */
-const SNOW_DEPTH = "snow-depth";
-/** Whose the snow is. The data center asks to be named (ADR 006). */
-const SNOW_CREDIT =
-  "Snow depth from SNODAS (NOHRSC, distributed by NSIDC), known to about a kilometer";
+/**
+ * A layer whose data is a grid for the whole box at one moment, with a
+ * slider of its own to choose the moment (ADR 014, ADR 028).
+ */
+interface TimedLayer {
+  /** The layer's id in the renderer. */
+  id: string;
+  /** Its name in the conditions index. */
+  listed: string;
+  /** Its name in a message to a developer. */
+  called: string;
+  /** The panel of its slider in the page. */
+  panel: string;
+  /** How far apart its snapshots are when none is missing. */
+  step: Step;
+  /** How many grids its file holds: the numbers at a sample. */
+  numbers: number;
+  /** Whose the data is, said in the corner note once the layer can be shown. */
+  credit: string;
+}
+
+const TIMED_LAYERS: readonly TimedLayer[] = [
+  {
+    id: snowDepth.id,
+    listed: "snow-depth",
+    called: "snow depth",
+    panel: "#time",
+    step: DAILY,
+    numbers: 1,
+    // The data center asks to be named (ADR 006).
+    credit: "Snow depth from SNODAS (NOHRSC, distributed by NSIDC), known to about a kilometer",
+  },
+  {
+    id: wind.id,
+    listed: "wind",
+    called: "wind",
+    panel: "#wind-time",
+    step: HOURLY,
+    // Its part to the east, its part to the north and the gust (ADR 029).
+    numbers: 3,
+    credit: "Wind from NOAA's HRRR model, in cells 3 km wide",
+  },
+];
 
 /** Puts text in one of the page's corner notes, or hides the note if there is none. */
 function showNote(selector: string, text: string): void {
@@ -266,6 +309,7 @@ async function start(): Promise<void> {
         {
           viewProjection: matrix,
           sunDirection: sunDirection(sun),
+          eye,
           // The same distance selection goes by, so the ground changes
           // shape exactly where the tiles change.
           morph: { eye, fullDetailDistance: fullDetailDistance(pixelsPerRadian) },
@@ -305,20 +349,31 @@ async function start(): Promise<void> {
   const sunPanel = document.querySelector<HTMLElement>("#sun");
   if (sunPanel) attachSunControls(sunPanel, sun, requestFrame);
   const layersPanel = document.querySelector<HTMLElement>("#layers");
-  const timePanel = document.querySelector<HTMLElement>("#time");
-  // Set once the conditions index has arrived and lists a snapshot.
-  let snowReady = false;
+  // The sliders of the layers that change with time, each with its panel.
+  // A layer is in `ready` once the conditions index has arrived and lists
+  // a snapshot of it.
+  const timePanels = new Map<string, HTMLElement>();
+  for (const { id, panel } of TIMED_LAYERS) {
+    const found = document.querySelector<HTMLElement>(panel);
+    if (found) timePanels.set(id, found);
+  }
+  const ready = new Set<string>();
   // A layer's switch cannot be used until what it shows is here: the runs
-  // layer's lines, and the snow layer's list of snapshots.
+  // layer's lines, and the snow's and the wind's lists of snapshots.
   const layersChanged = () => {
     // A run cannot stay picked while runs are not shown.
     if (renderer.layerStrength(runs.id) === 0) pick(undefined);
-    // The slider is on the page while the layer it moves is.
-    if (timePanel) timePanel.hidden = !snowReady || renderer.layerStrength(snowDepth.id) === 0;
+    // A slider is on the page while the layer it moves is.
+    for (const [id, panel] of timePanels) {
+      panel.hidden = !ready.has(id) || renderer.layerStrength(id) === 0;
+    }
     requestFrame();
   };
   const layers = layersPanel
-    ? attachLayerControls(layersPanel, renderer, layersChanged, [runs.id, snowDepth.id])
+    ? attachLayerControls(layersPanel, renderer, layersChanged, [
+        runs.id,
+        ...TIMED_LAYERS.map(({ id }) => id),
+      ])
     : undefined;
   // Whose data is on the page, said in the corner note as each part arrives.
   const credits: string[] = [];
@@ -363,46 +418,73 @@ async function start(): Promise<void> {
       console.warn("Could not load the runs and lifts. The layer stays off.", error);
     });
 
-  // The snow: the index of snapshots first, then only the grids the
-  // slider stops on (ADR 014). If the index never arrives the layer's
-  // switch stays unusable and the page is as it was without the layer.
-  if (loaded.mapped && timePanel) {
-    const grids = createGridCache();
+  // The snow and the wind: the index of snapshots first, read once for
+  // both, then only the grids a slider stops on (ADR 014). If the index
+  // never arrives, or lists nothing of a layer, that layer's switch stays
+  // unusable and the page is as it was without the layer.
+  const connect = (layer: TimedLayer, index: ConditionsIndex) => {
+    const panel = timePanels.get(layer.id);
+    const snapshots = snapshotsOf(index, layer.listed);
+    if (!panel || snapshots.length === 0) {
+      console.warn(`The index lists no ${layer.called} snapshot. The layer stays off.`);
+      return;
+    }
+    const grids = createGridCache(8, async (url: string): Promise<ConditionsGrid[]> => {
+      const held = await fetchGrids(url);
+      if (held.length !== layer.numbers) {
+        throw new Error(
+          `${url} holds ${held.length} grids, and ${layer.called} has ${layer.numbers}`,
+        );
+      }
+      return held;
+    });
     // The snapshot the slider is on now. A grid that arrives after the
     // slider has moved on is kept for later and not shown.
     let wanted: Snapshot | undefined;
+    const time = attachTimeControls(
+      panel,
+      snapshots,
+      (snapshot) => {
+        wanted = snapshot;
+        grids.get(gridUrl(CONDITIONS_URL, snapshot)).then(
+          (held) => {
+            const [first] = held;
+            if (wanted !== snapshot || !first) return;
+            renderer.setGrid(layer.id, {
+              columns: first.columns,
+              rows: first.rows,
+              stored: held.map((grid) => grid.stored),
+              ...placeInWorld(first, loaded.worldOrigin),
+            });
+            requestFrame();
+          },
+          (error: unknown) => {
+            console.warn(`Could not load the ${layer.called} for ${snapshot.for}.`, error);
+            if (wanted !== snapshot) return;
+            // The moment before must not be left on screen under this one's time.
+            renderer.setGrid(layer.id, undefined);
+            time?.setTrouble("This snapshot could not be loaded.");
+            requestFrame();
+          },
+        );
+      },
+      layer.step,
+    );
+    if (!time) {
+      console.warn(`The page has no slider for the ${layer.called}. The layer stays off.`);
+      return;
+    }
+    ready.add(layer.id);
+    layers?.setAvailable(layer.id, true);
+    credit(layer.credit);
+  };
+  if (loaded.mapped) {
     loadIndex(CONDITIONS_URL)
       .then((index) => {
-        const snapshots = snapshotsOf(index, SNOW_DEPTH);
-        if (snapshots.length === 0) throw new Error("the index lists no snow depth snapshot");
-        const time = attachTimeControls(timePanel, snapshots, (snapshot) => {
-          wanted = snapshot;
-          grids.get(gridUrl(CONDITIONS_URL, snapshot)).then(
-            (grid) => {
-              if (wanted !== snapshot) return;
-              renderer.setGrid(snowDepth.id, {
-                ...grid,
-                ...placeInWorld(grid, loaded.worldOrigin),
-              });
-              requestFrame();
-            },
-            (error: unknown) => {
-              console.warn(`Could not load the snow depth for ${snapshot.for}.`, error);
-              if (wanted !== snapshot) return;
-              // The moment before must not be left on screen under this one's time.
-              renderer.setGrid(snowDepth.id, undefined);
-              time?.setTrouble("This snapshot could not be loaded.");
-              requestFrame();
-            },
-          );
-        });
-        if (!time) throw new Error("the page has no time slider");
-        snowReady = true;
-        layers?.setAvailable(snowDepth.id, true);
-        credit(SNOW_CREDIT);
+        for (const layer of TIMED_LAYERS) connect(layer, index);
       })
       .catch((error: unknown) => {
-        console.warn("Could not load the conditions index. The snow layer stays off.", error);
+        console.warn("Could not load the conditions index. Snow and wind stay off.", error);
       });
   }
 

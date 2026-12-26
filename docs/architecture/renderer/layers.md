@@ -1,15 +1,15 @@
 # Layers
 
-A layer is a color laid over the ground: elevation, snow depth, slope, aspect and ski runs now, then wind. This page describes how the renderer draws any number of them without knowing what they are. The decision and the options turned down are in [ADR 012](../../adr/012-layer-plug-in-contract.md).
+A layer is a color laid over the ground: elevation, snow depth, wind, slope, aspect and ski runs. This page describes how the renderer draws any number of them without knowing what they are. The decision and the options turned down are in [ADR 012](../../adr/012-layer-plug-in-contract.md).
 
 ## In short
 
 - **A layer is one file.** It declares a name and a legend, one shader function, and a few numbers. `client/src/layers/elevation.ts` is the whole elevation layer, about 50 lines.
 - **The renderer joins the layers' shader functions to its own once, when the page starts.** There is one pipeline and the ground is drawn once, however many layers are on.
 - **On and off is one number per layer.** Nothing is rebuilt. With every layer off, the frame is bit for bit the one drawn before layers existed, and a test checks it.
-- **Elevation, snow depth, slope, aspect and runs exist so far.** Each has a switch on the page and shows its legend while it is on. Any of them can be on together.
+- **Elevation, snow depth, wind, slope, aspect and runs exist so far.** Each has a switch on the page and shows its legend while it is on. Any of them can be on together.
 - **A layer may have a picture of its own for each tile.** The runs layer does: the runs and lifts that cross the tile, drawn by the page.
-- **Or one grid for the whole box at one moment.** The snow depth layer does: 97 by 247 numbers, the same for every tile, with a slider that moves through the days there are.
+- **Or one grid for the whole box at one moment.** The snow depth layer does: 97 by 247 numbers, the same for every tile, with a slider that moves through the days there are. The wind layer has three numbers at each of those samples, and a slider of hours.
 
 ## What a layer declares
 
@@ -19,11 +19,12 @@ A layer is a color laid over the ground: elevation, snow depth, slope, aspect an
 | --- | --- |
 | `id` | Names the layer in code and in its shader |
 | `title`, `legend` | Its name on the page, and each color it draws with what the color means |
+| `note` | A sentence or two under the legend, for what no color says: whose the numbers are and how far to trust them |
 | `stage` | `ground`: its color replaces the ground's own before the light, so the sun still shades it. `ink`: it is laid over the lit ground and looks the same in shadow |
 | `wgsl` | One function, `fn layer_<id>(surface: Surface, values: LayerValues) -> vec4f`. It returns a color and, in `a`, how much of it to lay over what is beneath |
 | `values` | Up to 16 numbers of its own each frame: band edges, a threshold, a time |
 | `picture` | True if the layer has a picture for each tile. Its function then reads `layer_<id>_picture` |
-| `grid` | True if the layer has a grid for the whole box at one moment. Its function then reads `layer_<id>_grid` |
+| `grid` | True if the layer has a grid for the whole box at one moment, of one to four numbers at a sample. Its function then reads `layer_<id>_grid` |
 
 The function is told about the ground under the pixel in a `Surface`: where it is in meters east, north and up, the unit normal, and where the pixel lies in its tile. Height and normal are the ones the terrain shader has already worked out for the level of detail drawn there, so a layer changes level as smoothly as the ground does and cannot pop.
 
@@ -100,6 +101,16 @@ Snow is known to about a kilometer, and the terrain is cut into 30,310 tiles tha
 - **Until a layer is given a grid, no place has a value** and the layer adds nothing. The frame is byte for byte the ground alone.
 - **Nothing is blended between two moments.** The grid on screen is one snapshot's ([ADR 014](../../adr/014-time-model.md)).
 
+### More than one number at a sample
+
+Wind is an arrow, and an arrow is two numbers. So a grid may have up to four numbers at each sample, and `setGrid` takes them as one array of the whole grid for each number, which is how the `FCG2` file holds them ([ADR 029](../../adr/029-wind-source-and-hours-kept.md)).
+
+- **Still one texture.** One number is a texture of one channel, two of two, and three or four of four, because no texture has three. An hour of wind is 192 kB on the GPU.
+- **The shader's side does not change with the count.** Every such texture is read as whole numbers, so one pipeline layout serves them all, and a layer with no grid yet reads the same 1 by 1 texture of no value.
+- **`grid_blend_at` blends each number by itself,** at any place on the map and not only under the pixel. `grid_at` is that for one number under the pixel.
+- **A sample with 65,535 in any of its numbers has no value.** Half an arrow is no arrow.
+- **What the numbers mean together is the layer's business.** The blend gives the wind layer the two parts of the arrow between samples. The layer works out the length from them. The grid code never learns that two of its numbers belong together.
+
 ## The snow depth layer
 
 ![The Alta test area colored by the snow depth of 20 December 2026](snow-depth-layer.jpg)
@@ -117,6 +128,26 @@ How deep the snow lies, from the daily SNODAS grid the [conditions job](../../..
 - **The switch is gray until the index of snapshots has arrived**, and for good if it never does. The page is then as it was without the layer.
 - **The page credits SNODAS** in its corner note once the layer can be used.
 
+## The wind layer
+
+![A made-up wind on the made-up hills: the color of its speed, and arrows that turn with it](wind-layer.jpg)
+
+*A made-up wind on the test hills, from the test browser: light in the west and a gale in the east, turning from one edge of the hills to the other. Arrows lie on the ground, so they bend over a hill.*
+
+How hard the wind blows and which way, for one hour, from the grid the [conditions job](../../../pipeline/conditions/README.md) makes from NOAA's HRRR model ([ADR 029](../../adr/029-wind-source-and-hours-kept.md)). `client/src/layers/wind.ts` is the layer.
+
+- **The file has three grids:** the wind's part to the east, its part to the north, and the gust, in tenths of a meter a second. `decodeGrids` in `client/src/conditions/grid.ts` reads an `FCG2` file by unpacking each grid as the one grid of a snow file is.
+- **The parts are blended first and the speed worked out after.** Between a west wind and an east wind of the same strength the air is still. Blending the two speeds would say it blows as hard there as on either side. A test draws exactly that.
+- **Six colors by speed:** pale green at 2 m/s, green at 5, yellow at 10, orange at 15, red at 20, plum at 30 and stronger. None is a blue, which is the snow's. The legend says miles an hour first, as the avalanche forecast does, with meters a second beside.
+- **Air under 0.5 m/s is not drawn** and has no arrow. From there to 2 m/s the first color comes in gradually.
+- **Arrows point the way the wind blows,** toward where the air is going. One stands in the middle of every square of three samples, 1.5 km on the real grid and half a cell of the model, and shows the wind at its own middle, so it is straight on the map.
+- **Far from the camera the squares double,** up to eight times the side, so that an arrow is never much shorter than 20 pixels. Which size a square is drawn at is decided by how far its own middle is from the camera. Every pixel of an arrow therefore decides alike, and no arrow is cut in two where the size changes.
+- **An arrow's edge is softened over one pixel** at any distance, from how much ground the pixel spans.
+- **The color covers 75% of the ground's own**, before the light. It is laid after the snow and before the slope bands: with snow and wind both on the wind shows most, and slope bands show over both.
+- **The legend carries a note:** that this is the wind 10 m above the ground in a weather model whose cells are 3 km wide, that summits and ridges blow harder than it says and trees are calmer. A layer's `note` is shown under its colors.
+- **The gust is in the texture and is not drawn yet.**
+- **The page credits the model** in its corner note once the layer can be used.
+
 ## The time slider
 
 `client/src/conditions/controls.ts` is the slider, and `client/src/conditions/snapshots.ts` reads the index it moves through.
@@ -128,6 +159,8 @@ How deep the snow lies, from the daily SNODAS grid the [conditions job](../../..
 - **A grid that arrives after the slider has moved on is kept and not shown.** What is on screen is always the moment the text says.
 - **A snapshot that cannot be loaded leaves the ground bare** and says so under the slider. The snapshot before is not left on screen under this one's time.
 - **The slider is on the page while the snow layer is on.**
+- **The wind has a slider of its own,** made by the same code, whose stops are the hours the index lists. Its gaps are counted in hours. Snow is for one moment a day and wind for every hour, so one slider for both would have to show one of them at the wrong time or leave it blank at most stops.
+- **The index is read once for both layers.** Each layer then fetches only the files its own slider stops on, and keeps its last eight.
 
 ## The runs layer
 
@@ -164,7 +197,7 @@ A click on a run or lift picks it. `client/src/layers/pick.ts` is the whole of i
 Each layer has a switch on the page, and a layer that is on shows its legend under its switch. `client/src/layers/controls.ts` is the whole of it.
 
 - **The panel is made from the renderer's list of layers.** The page itself holds an empty panel. A switch and a legend are made for each layer from its title and its legend, so a new layer needs no change to the page or to this file.
-- **Each switch works alone.** Any of the layers can be on together. They are laid over the ground in the order of the list: elevation first, then snow depth, slope and aspect, so with several on the later ones show most. Runs are ink over the lit ground and show over all of them.
+- **Each switch works alone.** Any of the layers can be on together. They are laid over the ground in the order of the list: elevation first, then snow depth, wind, slope and aspect, so with several on the later ones show most. Runs are ink over the lit ground and show over all of them.
 - **A layer can be waiting for what it shows.** Its switch is gray and cannot be used until the page says the layer is available. If a layer loses what it shows while it is on, it is switched off.
 - **A switch sets one number**, the layer's strength, to 1 or 0, and asks for one new frame. Nothing is compiled or uploaded.
 - **Everything starts off**, so the page opens showing the ground as it is.
@@ -229,8 +262,26 @@ For a grid for the whole box, the snow depth layer and the slider, in `client/te
 - **The app's own slider is moved.** It opens on the newest snapshot, each stop says its moment in mountain time and tells the page which snapshot to show, the missing day is said at the stop after it, and trouble is said until the slider moves.
 - Seen to fail with 65,535 blended as a depth, north and south swapped, thin snow drawn, the share with a value ignored, and the count of missing days off by one.
 
+For the wind layer, in `client/test/wind.test.mjs`. The fixture has three made-up hours, each a file of three grids from the pipeline's own packer:
+
+- **The files are read as the pipeline wrote them:** every number of all three grids of each hour. A file whose length does not fit its count of grids is refused.
+- **The color and the arrows are the model's.** A wind that strengthens to the east and turns from south to north is laid over the hills. `shade.mjs` has a copy of the colors and of the arrow's shape and place, and every compared pixel is within 8 steps of it, with at least twelve of them inside an arrow. A pixel within two of its own widths of an arrow's edge is left out.
+- **The same frame does not fit the wind turned round,** though its speeds are the same, nor the wind with east and north changed over.
+- **Between two winds that meet the air is still.** A west wind beside an east wind fits the model, and does not fit a model that blends the speeds.
+- **One number missing is the sample missing.** A sample with only its north part missing takes no part.
+- **Two sizes of square in one frame.** With samples 34 m apart the far half of the hills has arrows twice the size, and pixels inside arrows of both sizes fit.
+- **No grid and still air** leave the frame byte for byte the ground alone.
+- **The app's slider over the hours** says each in mountain time and says "the 2 hours before this one" at the stop after the gap.
+- **The legend's note** is on the panel word for word, checked with the other layers' legends.
+- Seen to fail with the arrows pointing upwind, with one size of square only, and with a sample that lacks one number blended in.
+
 ## What is not built yet
 
+- **The wind layer has not been seen on the live page.** As with snow, the tests draw it on test frames. A person has to look at the real hours on the real ground.
+- **Where the arrows change size there is a ring** in which a large arrow and a small one can overlap, and a square here and there has none. Every arrow drawn is whole and right. Tidying the ring needs each square to know what its neighbours decided.
+- **The gust is not drawn.** It could be a second color scale on the same layer or a number in a note under the pointer.
+- **Stations as points** on the wind layer, with their own readings, wait for the same decision as SNOTEL sites (issue 146).
+- **The wind's colors have not been judged by eye.** The steps are round numbers. If most hours sit in two colors, the steps move.
 - **The snow layer has not been seen on the live page.** The tests draw it on test frames and move the slider on its own panel. That the two work together on the real canvas, with the real index, needs a person to look.
 - **SNOTEL sites as points** with their own readings are [issue 146](https://github.com/carsonbentley/facet/issues/146). Where the page gets their places has to be settled first.
 - **Snow water and new snow** are published each day beside snow depth and have no layer yet. Each would be a file like `snow-depth.ts` and a line in the list, on the same slider.

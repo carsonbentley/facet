@@ -20,11 +20,17 @@
         <output id="sun-elevation-text" for="sun-elevation"></output>
       </form>
       <form id="layers" aria-label="Layers" hidden></form>
-      <form id="time" aria-label="Snow snapshot" hidden>
+      <form id="time" class="time" aria-label="Snow snapshot" hidden>
         <label for="time-step">Snow as of</label>
         <input id="time-step" type="range" />
         <output id="time-text" for="time-step"></output>
         <p id="time-note" role="status" hidden></p>
+      </form>
+      <form id="wind-time" class="time" aria-label="Hour of wind" hidden>
+        <label for="wind-time-step">Wind at</label>
+        <input id="wind-time-step" type="range" />
+        <output id="wind-time-text" for="wind-time-step"></output>
+        <p id="wind-time-note" role="status" hidden></p>
       </form>
     </aside>
     <p id="caption" hidden></p>
