@@ -1,9 +1,11 @@
-// The time slider: one stop for each snapshot there is, oldest on the
+// A time slider: one stop for each snapshot there is, oldest on the
 // left. It never stops between two snapshots and nothing is blended
 // between them (ADR 014). The text beside it says the moment in mountain
-// time, and a line under it says when days are missing before that moment.
+// time, and a line under it says when days, or for the wind hours, are
+// missing before that moment. Each layer that changes with time has a
+// slider of its own: the snow's stops are days and the wind's are hours.
 
-import { daysMissingBefore, mountainTime, type Snapshot } from "./snapshots";
+import { DAILY, missingBefore, mountainTime, type Snapshot, type Step } from "./snapshots";
 
 export interface TimeControls {
   /** The snapshot the slider is on. */
@@ -18,18 +20,22 @@ export interface TimeControls {
 
 /**
  * Connects the slider in `panel` to `snapshots`, oldest first and at
- * least one, and starts on the newest. `onPick` is called with the
- * snapshot the slider is on, once now and after every move. The panel is
- * not shown: whoever owns the layer shows it while the layer is on.
+ * least one, and starts on the newest. The panel holds one slider, one
+ * `output` for the moment and one `p` for the line under them. `onPick`
+ * is called with the snapshot the slider is on, once now and after every
+ * move. `step` says how far apart the snapshots are when none is missing.
+ * The panel is not shown: whoever owns the layer shows it while the layer
+ * is on.
  */
 export function attachTimeControls(
   panel: HTMLElement,
   snapshots: readonly Snapshot[],
   onPick: (snapshot: Snapshot) => void,
+  step: Step = DAILY,
 ): TimeControls | undefined {
-  const slider = panel.querySelector<HTMLInputElement>("#time-step");
-  const text = panel.querySelector<HTMLOutputElement>("#time-text");
-  const note = panel.querySelector<HTMLElement>("#time-note");
+  const slider = panel.querySelector<HTMLInputElement>("input[type=range]");
+  const text = panel.querySelector<HTMLOutputElement>("output");
+  const note = panel.querySelector<HTMLElement>("p");
   const newest = snapshots[snapshots.length - 1];
   if (!slider || !text || !note || !newest) return undefined;
 
@@ -43,11 +49,11 @@ export function attachTimeControls(
   let current = newest;
   let trouble = "";
   const say = () => {
-    const missing = daysMissingBefore(snapshots, slider.valueAsNumber);
+    const missing = missingBefore(snapshots, slider.valueAsNumber, step);
     const gap =
       missing === 0
         ? ""
-        : `No snapshot for the ${missing === 1 ? "day" : `${missing} days`} before this one.`;
+        : `No snapshot for the ${missing === 1 ? step.one : `${missing} ${step.many}`} before this one.`;
     const lines = [trouble, gap].filter((line) => line !== "").join(" ");
     note.textContent = lines;
     note.hidden = lines === "";

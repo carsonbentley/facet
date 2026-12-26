@@ -70,16 +70,32 @@ export function mountainTime(utc: string): string {
   return MOUNTAIN.format(new Date(utc));
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+
+/** How far apart a layer's snapshots are when none is missing, and what the page calls that. */
+export interface Step {
+  ms: number;
+  one: string;
+  many: string;
+}
+/** Snow: a snapshot a day (ADR 006). */
+export const DAILY: Step = { ms: 24 * HOUR_MS, one: "day", many: "days" };
+/** Wind: a snapshot an hour (ADR 029). */
+export const HOURLY: Step = { ms: HOUR_MS, one: "hour", many: "hours" };
 
 /**
- * How many whole days of a daily layer are missing between a snapshot and
- * the one before it: 0 when they are a day apart, and for the first.
- * A gap is shown as a gap and never filled in (ADR 014).
+ * How many whole steps of a layer are missing between a snapshot and the
+ * one before it: 0 when they are one step apart, and for the first. A gap
+ * is shown as a gap and never filled in (ADR 014).
  */
-export function daysMissingBefore(snapshots: readonly Snapshot[], at: number): number {
+export function missingBefore(snapshots: readonly Snapshot[], at: number, step: Step): number {
   const here = snapshots[at];
   const before = snapshots[at - 1];
   if (!here || !before) return 0;
-  return Math.max(0, Math.round((Date.parse(here.for) - Date.parse(before.for)) / DAY_MS) - 1);
+  return Math.max(0, Math.round((Date.parse(here.for) - Date.parse(before.for)) / step.ms) - 1);
+}
+
+/** The whole days of a daily layer missing before a snapshot. */
+export function daysMissingBefore(snapshots: readonly Snapshot[], at: number): number {
+  return missingBefore(snapshots, at, DAILY);
 }
