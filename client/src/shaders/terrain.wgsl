@@ -115,34 +115,53 @@ fn picture_at(picture: texture_2d<f32>, surface: Surface) -> vec4f {
 // whole box (ADR 028): a lake, or a grid that has not arrived.
 const GRID_NO_VALUE = 65535u;
 
-// What a layer's grid for the whole box says under a pixel: in `x` the
-// value, blended from the four samples around the pixel, and in `y` how
-// much of that blend had a value, from 0 for none of it to 1. A sample
-// with no value takes no part, so the value beside a lake is the land's
-// alone and `y` falls toward the water. Outside the grid `y` is 0.
-// Nothing is blended between two moments: the grid is one moment's.
-fn grid_at(grid: texture_2d<u32>, values: LayerValues, surface: Surface) -> vec2f {
+// What a layer's grid for the whole box says at a place: the numbers of
+// the four samples around it, blended, and how much of that blend had a
+// value, from 0 for none of it to 1.
+struct GridBlend {
+  // A sample's numbers, as many as the layer's grid has. The rest are 0.
+  numbers: vec4f,
+  valued: f32,
+}
+
+// The grid's blend at a world position, meters east and north. A sample
+// with no value in any of its numbers takes no part, so the value beside
+// a lake is the land's alone and `valued` falls toward the water. Outside
+// the grid `valued` is 0. Each number is blended by itself: a layer whose
+// numbers are the parts of one arrow, as wind's are, works out the
+// arrow's length and direction from the blended parts and never blends
+// lengths. Nothing is blended between two moments: the grid is one
+// moment's.
+fn grid_blend_at(grid: texture_2d<u32>, values: LayerValues, place: vec2f) -> GridBlend {
   let size = vec2i(textureDimensions(grid));
   // Samples east and south of the grid's north-west one.
-  let at = vec2f(surface.world.x - values.strength.y, values.strength.z - surface.world.y)
+  let at = vec2f(place.x - values.strength.y, values.strength.z - place.y)
     / max(values.strength.w, 1e-6);
   if (any(at < vec2f(0.0)) || any(at > vec2f(size - vec2i(1)))) {
-    return vec2f(0.0);
+    return GridBlend(vec4f(0.0), 0.0);
   }
   let base = min(vec2i(at), max(size - vec2i(2), vec2i(0)));
   let part = at - vec2f(base);
-  var sum = 0.0;
+  var sum = vec4f(0.0);
   var valued = 0.0;
   for (var corner = 0; corner < 4; corner++) {
     let step = vec2i(corner & 1, corner >> 1u);
-    let stored = textureLoad(grid, min(base + step, size - vec2i(1)), 0).r;
+    // A texture with fewer than four channels reads 0 in the others.
+    let stored = textureLoad(grid, min(base + step, size - vec2i(1)), 0);
     let share = mix(1.0 - part.x, part.x, f32(step.x)) * mix(1.0 - part.y, part.y, f32(step.y));
-    if (stored != GRID_NO_VALUE) {
-      sum += f32(stored) * share;
+    if (all(stored.rgb != vec3u(GRID_NO_VALUE))) {
+      sum += vec4f(stored) * share;
       valued += share;
     }
   }
-  return vec2f(sum / max(valued, 1e-6), valued);
+  return GridBlend(sum / max(valued, 1e-6), valued);
+}
+
+// The same under a pixel, for a layer with one number at a sample: in `x`
+// the value and in `y` how much of the blend had one.
+fn grid_at(grid: texture_2d<u32>, values: LayerValues, surface: Surface) -> vec2f {
+  let blend = grid_blend_at(grid, values, surface.world.xy);
+  return vec2f(blend.numbers.x, blend.valued);
 }
 
 // The layers' pieces of shader are put here when the page starts

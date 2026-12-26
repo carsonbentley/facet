@@ -24,6 +24,13 @@ export interface FrameView {
   /** Unit vector from the ground toward the sun, in world space. */
   sunDirection: readonly [number, number, number];
   /**
+   * The camera position in world meters, for a layer that draws by how
+   * far the ground is: the wind's arrows stand further apart far away.
+   * Left out, it is the one `morph` has, and the world's origin if there
+   * is no `morph` either.
+   */
+  eye?: readonly [number, number, number];
+  /**
    * Draws ground far from the camera in the shape of coarser levels, so
    * that swapping a tile for finer or coarser ones changes nothing on
    * screen. Left out, every tile is drawn with its own samples as they are.
@@ -172,7 +179,13 @@ export interface TerrainRenderer {
 export interface BoxGrid {
   columns: number;
   rows: number;
-  stored: Uint16Array;
+  /**
+   * The numbers at each sample, one array of the whole grid for each:
+   * one for snow depth, three for wind (its part to the east, its part to
+   * the north, the gust). At most four. A sample with 65,535 in any of
+   * them has no value.
+   */
+  stored: readonly Uint16Array[];
   /** The world position of the north-west sample, in meters. */
   west: number;
   north: number;
@@ -199,7 +212,7 @@ export interface LayerControls {
    * value and the layer adds nothing.
    */
   setGrid(id: string, grid: BoxGrid | undefined): void;
-  /** Bytes the layers' grids hold on the GPU now. 48 kB for one snow snapshot. */
+  /** Bytes the layers' grids hold on the GPU now. 48 kB for one snow snapshot, 192 kB for an hour of wind. */
   readonly gridBytes: number;
   /**
    * What the shader compiler said was wrong, each message starting with
@@ -211,8 +224,18 @@ export interface LayerControls {
 
 /** The stored number that means "no value" in a grid for the whole box. GRID_NO_VALUE in terrain.wgsl. */
 const GRID_NO_VALUE = 0xffff;
-/** Bytes of one sample of such a grid on the GPU. */
-const GRID_TEXEL_BYTES = Uint16Array.BYTES_PER_ELEMENT;
+/** How many numbers a sample of such a grid can have: the channels of a texture. */
+const GRID_MOST_NUMBERS = 4;
+/**
+ * The texture that holds samples of so many numbers, and how many it has
+ * room for. There is no texture of three, so wind's three sit in one of
+ * four with a 0 beside them.
+ */
+function gridTexture(numbers: number): { format: GPUTextureFormat; channels: number } {
+  if (numbers === 1) return { format: "r16uint", channels: 1 };
+  if (numbers === 2) return { format: "rg16uint", channels: 2 };
+  return { format: "rgba16uint", channels: 4 };
+}
 /** Bytes in the per-frame uniform block. See `Frame` in terrain.wgsl. */
 const FRAME_UNIFORM_SIZE = 96;
 /** Where the sun direction starts in that block, after the mat4x4f. */
@@ -416,8 +439,8 @@ export function createTerrainRenderer(
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
   device.queue.writeTexture({ texture: noGrid }, new Uint16Array([GRID_NO_VALUE]), {}, [1, 1]);
-  /** The grids the layers have been given, by the layer's id. */
-  const boxGrids = new Map<string, GPUTexture>();
+  /** The grids the layers have been given, by the layer's id, and the bytes each holds. */
+  const boxGrids = new Map<string, { texture: GPUTexture; bytes: number }>();
   const makeFrameBindGroup = () =>
     device.createBindGroup({
       label: "frame",
@@ -429,7 +452,7 @@ export function createTerrainRenderer(
         { binding: 1, resource: normalSampler },
         ...shader.grids.map(({ id, binding }) => ({
           binding,
-          resource: (boxGrids.get(id) ?? noGrid).createView(),
+          resource: (boxGrids.get(id)?.texture ?? noGrid).createView(),
         })),
       ],
     });
@@ -620,38 +643,60 @@ export function createTerrainRenderer(
       if (!shader.grids.some((entry) => entry.id === id)) {
         throw new Error(`the renderer has no layer "${id}" with a grid`);
       }
-      if (grid && grid.stored.length !== grid.columns * grid.rows) {
-        throw new Error(
-          `a grid of ${grid.columns} by ${grid.rows} has not ${grid.stored.length} samples`,
-        );
+      if (grid) {
+        const numbers = grid.stored.length;
+        if (numbers < 1 || numbers > GRID_MOST_NUMBERS) {
+          throw new Error(
+            `a sample of a grid has 1 to ${GRID_MOST_NUMBERS} numbers, not ${numbers}`,
+          );
+        }
+        for (const each of grid.stored) {
+          if (each.length === grid.columns * grid.rows) continue;
+          throw new Error(
+            `a grid of ${grid.columns} by ${grid.rows} has not ${each.length} samples`,
+          );
+        }
       }
-      boxGrids.get(id)?.destroy();
+      boxGrids.get(id)?.texture.destroy();
       boxGrids.delete(id);
       // Where the grid lies, beside the layer's strength (`LayerValues` in terrain.wgsl).
       const start = (layerIndex(id) * LAYER_BLOCK_BYTES) / 4;
       layerData.set(grid ? [grid.west, grid.north, grid.spacing] : [0, 0, 0], start + 1);
       if (grid) {
+        const count = grid.columns * grid.rows;
+        const { format, channels } = gridTexture(grid.stored.length);
         const texture = device.createTexture({
           label: `grid of ${id}`,
           size: [grid.columns, grid.rows],
           // The file's own 16-bit numbers. The shader blends them itself:
           // a GPU does not blend whole numbers, and 65,535 must not be blended.
-          format: "r16uint",
+          // The shader reads whole numbers whatever the count of channels,
+          // so one layout serves every grid.
+          format,
           usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
         });
-        device.queue.writeTexture(
-          { texture },
-          grid.stored,
-          { bytesPerRow: grid.columns * GRID_TEXEL_BYTES },
-          [grid.columns, grid.rows],
-        );
-        boxGrids.set(id, texture);
+        // A sample's numbers side by side, as the texture holds them.
+        let texels = grid.stored[0] ?? new Uint16Array(count);
+        if (channels > 1) {
+          texels = new Uint16Array(count * channels);
+          for (const [channel, each] of grid.stored.entries()) {
+            for (let sample = 0; sample < count; sample++) {
+              texels[sample * channels + channel] = each[sample] ?? GRID_NO_VALUE;
+            }
+          }
+        }
+        const bytes = texels.byteLength;
+        device.queue.writeTexture({ texture }, texels, { bytesPerRow: bytes / grid.rows }, [
+          grid.columns,
+          grid.rows,
+        ]);
+        boxGrids.set(id, { texture, bytes });
       }
       frameBindGroup = makeFrameBindGroup();
     },
     get gridBytes() {
       let bytes = 0;
-      for (const { width, height } of boxGrids.values()) bytes += width * height * GRID_TEXEL_BYTES;
+      for (const held of boxGrids.values()) bytes += held.bytes;
       return bytes;
     },
     createTile(heightmap, options = {}) {
@@ -768,7 +813,10 @@ export function createTerrainRenderer(
     render(target, view, tiles) {
       frameData.set(view.viewProjection, 0);
       frameData.set(view.sunDirection, SUN_DIRECTION_OFFSET / Float32Array.BYTES_PER_ELEMENT);
-      frameData.set(view.morph?.eye ?? [0, 0, 0], EYE_OFFSET / Float32Array.BYTES_PER_ELEMENT);
+      frameData.set(
+        view.eye ?? view.morph?.eye ?? [0, 0, 0],
+        EYE_OFFSET / Float32Array.BYTES_PER_ELEMENT,
+      );
       // 0 puts every point at no distance at all, where nothing is morphed.
       frameData[INVERSE_FULL_DETAIL_DISTANCE_OFFSET / Float32Array.BYTES_PER_ELEMENT] = view.morph
         ? 1 / view.morph.fullDetailDistance

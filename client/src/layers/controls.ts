@@ -12,8 +12,8 @@ export interface LayerSwitches {
   layerStrength(id: string): number;
 }
 
-/** The colors a layer draws, each beside what it means. */
-function legendOf(layer: Layer): HTMLUListElement {
+/** The colors a layer draws, each beside what it means, and under them the layer's note if it has one. */
+function legendOf(layer: Layer): HTMLElement {
   const list = document.createElement("ul");
   list.className = "legend";
   for (const { color, label } of layer.legend) {
@@ -23,6 +23,12 @@ function legendOf(layer: Layer): HTMLUListElement {
     swatch.style.background = color;
     entry.append(swatch, label);
     list.append(entry);
+  }
+  if (layer.note) {
+    const note = document.createElement("li");
+    note.className = "legend-note";
+    note.textContent = layer.note;
+    list.append(note);
   }
   return list;
 }
