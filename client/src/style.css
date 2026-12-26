@@ -235,6 +235,14 @@ body {
   gap: 0.4rem;
 }
 
+/* What no color says about a layer: whose its numbers are and how far to trust them. */
+#layers .legend .legend-note {
+  display: block;
+  max-width: 15rem;
+  margin-top: 0.2rem;
+  line-height: 1.4;
+}
+
 #layers .swatch {
   width: 0.75rem;
   height: 0.75rem;
@@ -243,8 +251,8 @@ body {
   outline: 1px solid rgb(255 255 255 / 20%);
 }
 
-/* The slider that moves through the snow snapshots there are. */
-#time {
+/* A slider that moves through the snapshots there are: one for the snow's days, one for the wind's hours. */
+.time {
   display: grid;
   grid-template-columns: auto minmax(6rem, 10rem);
   gap: 0.3rem 0.6rem;
@@ -257,24 +265,24 @@ body {
   font-size: 0.8125rem;
 }
 
-#time[hidden],
-#time-note[hidden] {
+.time[hidden],
+.time p[hidden] {
   display: none;
 }
 
-#time input {
+.time input {
   width: 100%;
   margin: 0;
 }
 
 /* The moment the slider is on, in mountain time. */
-#time output {
+.time output {
   grid-column: 1 / -1;
   font-variant-numeric: tabular-nums;
 }
 
-/* Days with no snapshot, or a snapshot that could not be loaded. */
-#time-note {
+/* Days or hours with no snapshot, or a snapshot that could not be loaded. */
+.time p {
   grid-column: 1 / -1;
   max-width: 16rem;
   margin: 0;
