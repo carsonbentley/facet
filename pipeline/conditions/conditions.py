@@ -14,7 +14,11 @@ and written as a folder for each layer:
 
 Then it does the same for each hour of the last two days: an hour of wind
 the index does not list is read from the HRRR model's archive and written
-as `<out>/wind/<year>/<month>/<day>/<hour>00/` (wind.py).
+as `<out>/wind/<year>/<month>/<day>/<hour>00/` (wind.py). And once the 24
+hours that end at 06:00 UTC are all listed, their summary is written as
+`<out>/wind-day/<year>/<month>/<day>/0600/` and kept for good (wind_day.py),
+with the day's difference between the model and each station in it
+(station_wind.py).
 
 A day that SNODAS has not posted yet, an hour the model's archive does not
 hold yet, or a file that will not read, is left out and tried again by the
@@ -22,7 +26,8 @@ next run. It never fails the run: a gap is a gap (ADR 014). A run with
 nothing new writes nothing, and then there is nothing to upload.
 
 The folder it writes is uploaded by pipeline/publish/publish.py and no
-other way. The job itself only ever reads the bucket, for the index.
+other way. The job itself only ever reads the bucket: the index, and the
+day's hours of wind for their summary.
 """
 
 from __future__ import annotations
@@ -47,10 +52,15 @@ import snapshot_grid as box_grid  # noqa: E402
 import snapshot_index as index_file  # noqa: E402
 import site_check  # noqa: E402
 import snodas  # noqa: E402
+import station_wind  # noqa: E402
 import wind  # noqa: E402
+import wind_day  # noqa: E402
 
 STATIONS = HERE.parent / "weather" / "stations.json"
-INDEX_KEY = "conditions/index.json"
+PREFIX = "conditions/"
+INDEX_KEY = PREFIX + "index.json"
+# Where anyone can read what the job has published: the Worker in front of the bucket (ADR 027).
+PUBLISHED = "https://facet-tiles.carsonbentley7.workers.dev/" + PREFIX
 SNAPSHOT_FORMAT = "facet-conditions-snapshot/1"
 USER_AGENT = "facet-conditions"
 # How many days back a run looks for a day the index lacks. A week of
@@ -222,15 +232,22 @@ def run(
     remake: bool = False,
     most: int | None = None,
     read_hour: wind.ReadHour | None = None,
+    read_grid: wind_day.ReadGrid | None = None,
+    ask_stations: station_wind.Fetch | None = None,
     say=print,
 ) -> int:
     """Makes what the index lacks: snow for `days`, and wind for the last two days if `read_hour` is given.
+
+    With `read_grid` as well, which reads an hour of wind already
+    published, the summary of each day whose hours are all there is made
+    too. With `ask_stations`, each summary holds the day's difference from
+    the weather service's stations.
 
     With `most`, it stops after making that many days, oldest first. A day
     the source does not have is not counted, so a hole in SNODAS's archive
     cannot use up a run.
 
-    Returns how many snapshots' worth of moments were made: days of snow plus hours of wind.
+    Returns how many snapshots' worth of moments were made: days of snow, hours of wind and days of wind.
     """
     index = old_index
     made_days = 0
@@ -256,28 +273,66 @@ def run(
     made_hours = 0
     if read_hour is not None:
         index, made_hours = wind.make_hours(out, index, now, read_hour, say)
-    if made_days or made_hours:
+    made_summaries = 0
+    if read_hour is not None and read_grid is not None:
+        check = None
+        if ask_stations is not None:
+
+            def check(hours):
+                return station_wind.compare(stations.get("nws", []), hours, ask_stations, say)
+
+        index, made_summaries = wind_day.make_days(out, index, now, read_grid, check, say)
+    if made_days or made_hours or made_summaries:
         # Hours of wind older than 30 days leave the listing. Nothing else may.
         index_file.check(old_index, index, leaving={wind.LAYER: wind.oldest_listed(now)})
         out.mkdir(parents=True, exist_ok=True)
         (out / "index.json").write_text(index_file.write(index, stamp(now)))
-    return made_days + made_hours
+    return made_days + made_hours + made_summaries
 
 
-def index_from_bucket() -> str | None:
-    """The index as the bucket holds it now, read with the upload's own keys. None if there is none yet."""
+def bucket():
+    """The upload's own module and a client for the bucket, made with the upload's keys."""
     sys.path.insert(0, str(HERE.parent / "publish"))
     import publish
 
     client = publish.r2_client(
         os.environ["R2_ACCOUNT_ID"], os.environ["R2_ACCESS_KEY_ID"], os.environ["R2_SECRET_ACCESS_KEY"]
     )
+    return publish, client
+
+
+def index_from_bucket() -> str | None:
+    """The index as the bucket holds it now, read with the upload's own keys. None if there is none yet."""
+    publish, client = bucket()
     try:
         return client.get_object(Bucket=publish.BUCKET, Key=INDEX_KEY)["Body"].read().decode()
     except Exception as error:
         if publish._missing(error):
             return None
         raise
+
+
+def grids_from_bucket() -> wind_day.ReadGrid:
+    """Reads a published hour's grid.bin from the bucket: one read each, 24 for a day's summary."""
+    held = []
+
+    def read(folder: str) -> bytes:
+        if not held:
+            held.append(bucket())
+        publish, client = held[0]
+        try:
+            return client.get_object(Bucket=publish.BUCKET, Key=f"{PREFIX}{folder}/grid.bin")["Body"].read()
+        except Exception as error:
+            raise OSError(f"{folder}/grid.bin could not be read from the bucket: {error}") from error
+
+    return read
+
+
+def grid_as_published(folder: str) -> bytes:
+    """Reads a published hour's grid.bin as the page does, with no keys. For a run on your own machine."""
+    request = urllib.request.Request(f"{PUBLISHED}{folder}/grid.bin", headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
 
 
 def main() -> int:
@@ -295,6 +350,11 @@ def main() -> int:
     )
     parser.add_argument("--most", type=int, default=MOST, help="with --since: how many days one run makes")
     parser.add_argument("--no-wind", action="store_true", help="make no wind; days named with --day make none either")
+    parser.add_argument(
+        "--no-stations",
+        action="store_true",
+        help="make a day's summary of the wind without asking the weather service's stations",
+    )
     parser.add_argument(
         "--remake",
         action="store_true",
@@ -323,6 +383,9 @@ def main() -> int:
     # Naming days, or a day to fill in from, is for filling in or correcting snow.
     # The wind of the last two days is every other run's work.
     read_hour = None if args.day or args.since or args.no_wind else hrrr.read_hour
+    # The hours of a day's summary are read back as they were published:
+    # with the keys in the job, and as anyone may read them otherwise.
+    read_grid = grids_from_bucket() if args.from_bucket else grid_as_published
     made = run(
         args.out,
         old_index,
@@ -332,8 +395,14 @@ def main() -> int:
         remake=args.remake,
         most=args.most if args.since else None,
         read_hour=read_hour,
+        read_grid=read_grid,
+        ask_stations=None if args.no_stations else station_wind.fetch,
     )
-    print(f"Made {made}, counting a day of snow as one and an hour of wind as one." if made else "Nothing new to make.")
+    print(
+        f"Made {made}, counting a day of snow, an hour of wind and a day's summary of the wind as one each."
+        if made
+        else "Nothing new to make."
+    )
     left = None
     if args.since:
         new_index = index_file.read((args.out / "index.json").read_text()) if made else old_index
