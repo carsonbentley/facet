@@ -11,6 +11,12 @@ name: Conditions
 #   the index lacks from that hour's HRRR model run (ADR 029), which is in
 #   NOAA's archive 50 to 55 minutes after the hour. So a run that starts
 #   late catches up on every hour it missed.
+# - The day's wind. Once the index lists the 24 hours that end at 06:00
+#   UTC, their summary is made from those published hours, read back from
+#   the bucket, and it is kept for good. The weather service's stations
+#   are asked for the day, about a minute and a half, and the model's
+#   difference from each is written into the summary. At most three
+#   summaries a run.
 #
 # A day or an hour that is late or missing is left as a gap and tried again
 # by the next run. A run with nothing new uploads nothing and costs nothing.
@@ -85,7 +91,8 @@ jobs:
           DAYS: ${{ inputs.days }}
           SINCE: ${{ inputs.since }}
           MOST: ${{ inputs.most }}
-        # Reads the index from the bucket, which is one read and no write.
+        # Reads the index from the bucket, which is one read and no write,
+        # and 24 more reads on the run that makes a day's summary of the wind.
         # The wind comes from NOAA's archive, 6 MB an hour, on this runner.
         run: |
           named=""

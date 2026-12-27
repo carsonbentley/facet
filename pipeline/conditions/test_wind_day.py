@@ -207,3 +207,118 @@ def test_the_check_against_the_stations_is_given_the_hours_and_written_down(tmp_
     wind_day.make_days(tmp_path, bucket.index, SOON_AFTER, bucket, check, say=quiet)
     assert sorted(seen) == wind_day.hours_of(DAY) and np.allclose(seen[DAY][1], 4.0)
     assert read_summary(tmp_path)[1]["stationCheck"] == {"compared": 3}
+
+
+# The job as a whole: hours of wind and their summaries in one run.
+
+
+def run_job(out, old, model, read_grid, **options):
+    import conditions
+    from test_conditions import STATIONS, Source, snotel
+    from test_wind import NOW
+
+    return conditions.run(
+        out, old, [], NOW, stations=STATIONS, download=Source([]), fetch=snotel, read_hour=model, read_grid=read_grid,
+        say=quiet, **options
+    )
+
+
+def nothing_published(folder):
+    raise OSError(f"{folder} is not in the bucket")
+
+
+def test_a_run_makes_the_hours_and_then_the_summaries_they_complete(tmp_path):
+    from test_wind import Model, at
+
+    # 19:50 UTC on the 23rd, from an empty index: 48 hours back to 20:00 on the 21st.
+    assert run_job(tmp_path, index.empty(), Model([at(back) for back in range(48)]), nothing_published) == 48 + 2
+    held = index.read((tmp_path / "index.json").read_text())
+    assert len(held["layers"]["wind"]["snapshots"]) == 48
+    assert [s["for"] for s in held["layers"]["wind-day"]["snapshots"]] == ["2026-12-22T06:00:00Z", "2026-12-23T06:00:00Z"]
+    # The 22nd has only the hours since 20:00 on the 21st, and is more than a day old.
+    assert read_summary(tmp_path, "wind-day/2026/12/22/0600")[1]["hours"]["in"] == 11
+    grids, about = read_summary(tmp_path, "wind-day/2026/12/23/0600")
+    assert about["hours"]["in"] == 24 and "stationCheck" not in about
+    # The made-up model blows a metre a second for each hour of the day, with a gust of twice that.
+    assert about["grids"][2]["greatest"] == round(10 * sum(range(24)) / 24) and about["grids"][3]["greatest"] == 460
+    assert not (tmp_path / "wind-day/2026/12/24").exists()
+
+
+def test_a_later_run_reads_the_hours_from_the_bucket_and_writes_only_the_summary(tmp_path):
+    from test_wind import Model, at
+
+    first = tmp_path / "first"
+    # The hours up to 05:00 on the 23rd are published, and the summary of the 22nd with them.
+    run_job(first, index.empty(), Model([at(back) for back in range(14, 48)]), nothing_published)
+    held = index.read((first / "index.json").read_text())
+    assert [s["for"][:10] for s in held["layers"]["wind-day"]["snapshots"]] == ["2026-12-22"]
+
+    asked = []
+
+    def from_bucket(folder):
+        asked.append(folder)
+        return (first / folder / "grid.bin").read_bytes()
+
+    second = tmp_path / "second"
+    assert run_job(second, held, Model([at(13)]), from_bucket) == 1 + 1
+    assert len(asked) == 23 and "wind/2026/12/23/0600" not in asked
+    assert sorted(p.relative_to(second).as_posix() for p in second.rglob("*") if p.is_file()) == [
+        "index.json",
+        "wind-day/2026/12/23/0600/grid.bin",
+        "wind-day/2026/12/23/0600/snapshot.json",
+        "wind/2026/12/23/0600/grid.bin",
+        "wind/2026/12/23/0600/snapshot.json",
+    ]
+
+
+def test_a_summary_alone_is_enough_to_write_the_index(tmp_path):
+    from test_wind import Model, at
+
+    first = tmp_path / "first"
+    run_job(first, index.empty(), Model([at(back) for back in range(48)]), nothing_published)
+    held = index.read((first / "index.json").read_text())
+    # As if the summary of the 23rd had not been made: every hour is listed and none is new.
+    held["layers"]["wind-day"]["snapshots"].pop()
+    second = tmp_path / "second"
+    made = run_job(second, held, Model([]), lambda folder: (first / folder / "grid.bin").read_bytes())
+    assert made == 1
+    assert len(index.read((second / "index.json").read_text())["layers"]["wind-day"]["snapshots"]) == 2
+
+
+def test_the_job_asks_the_stations_once_a_summary(tmp_path):
+    from test_station_wind import BALDY, answer, reading
+    from test_wind import Model, at
+
+    asked = []
+
+    def service(url):
+        asked.append(url)
+        return answer(reading(datetime(2026, 12, 23, 6, tzinfo=timezone.utc), 36.0, place=BALDY))
+
+    stations = {"snotel": [], "nws": [{"id": "AMB", "name": "Alta - Mt Baldy", "elevation": 3373}]}
+    import conditions
+    from test_conditions import Source, snotel
+    from test_wind import NOW
+
+    conditions.run(
+        tmp_path, index.empty(), [], NOW, stations=stations, download=Source([]), fetch=snotel,
+        read_hour=Model([at(back) for back in range(48)]), read_grid=nothing_published, ask_stations=service, say=quiet,
+    )
+    assert len(asked) == 2 and "start=2026-12-22T06:30:00Z&end=2026-12-23T06:30:00Z" in asked[1]
+    check = read_summary(tmp_path, "wind-day/2026/12/23/0600")[1]["stationCheck"]
+    # At 06:00 the made-up model blows 6 m/s, and the station read 10.
+    assert check["compared"] == 1 and check["stations"][0]["model"] == 6.0 and check["stations"][0]["station"] == 10.0
+    # No reading falls in the day of the 22nd, so that summary goes out without the check.
+    assert "stationCheck" not in read_summary(tmp_path, "wind-day/2026/12/22/0600")[1]
+
+
+def test_naming_days_of_snow_makes_no_summary(tmp_path):
+    import conditions
+    from test_conditions import STATIONS, Source, snotel
+    from test_wind import NOW
+
+    bucket = Published(whole_day(day=datetime(2026, 12, 23, 6, tzinfo=timezone.utc)))
+    made = conditions.run(
+        tmp_path, bucket.index, [], NOW, stations=STATIONS, download=Source([]), fetch=snotel, read_grid=bucket, say=quiet
+    )
+    assert made == 0 and not bucket.asked
