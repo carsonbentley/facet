@@ -1,8 +1,13 @@
-// Where the light comes from. For now the sun is placed by hand. From M7 its
-// position comes from the date and time, and feeds the same uniform.
+// Where the light comes from. On the page the sun is still placed by hand.
+// `solar.ts` works out the same two angles for a date and a time, and the
+// page takes them from there once it has a date and a time to ask for
+// (issue 157). Either way they feed the same uniform.
 
 export interface Sun {
-  /** Compass bearing of the sun in radians, clockwise from north. */
+  /**
+   * Compass bearing of the sun in radians, clockwise from north. For
+   * `sunDirection` that is the terrain's north, world +Y.
+   */
   azimuth: number;
   /** Angle of the sun above the horizon in radians. */
   elevation: number;
