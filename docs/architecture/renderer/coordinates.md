@@ -47,7 +47,7 @@ All compass bearings are measured clockwise from north, as on a map, and all cod
 | --- | --- |
 | Camera azimuth | Bearing from the target to the camera. At 0 the camera is north of the target, looking south |
 | Camera elevation | Angle of the camera above the horizon as seen from the target, kept between 2° and 89° |
-| Sun azimuth | Bearing of the sun. At 90° the light comes from the east |
+| Sun azimuth | Bearing of the sun from the grid's north (world +Y), which is 0.45° west of true north at the middle of the box. At 90° the light comes from the east. [The sun](sun.md) has the turn between the two norths |
 | Sun elevation | Angle of the sun above the horizon |
 | Gradient | Rise toward the east and rise toward the north, in meters per meter. A slope that climbs to the east has a positive first value |
 

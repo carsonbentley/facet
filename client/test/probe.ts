@@ -14,6 +14,7 @@ import {
 } from "../src/camera/orbit";
 import { attachTimeControls } from "../src/conditions/controls";
 import {
+  BOX,
   createGridCache,
   decodeGrid,
   decodeGrids,
@@ -33,6 +34,17 @@ import {
 } from "../src/conditions/snapshots";
 import { DEPTH_FORMAT } from "../src/gpu/targets";
 import { attachSunControls } from "../src/lighting/controls";
+import {
+  BOX_MIDDLE,
+  declination,
+  equationOfTime,
+  gridConvergence,
+  refraction,
+  sunAt,
+  sunOverBox,
+  sunTimes,
+  type Place,
+} from "../src/lighting/solar";
 import { createDefaultSun, sunDirection, type Sun } from "../src/lighting/sun";
 import {
   formatMegabytes,
@@ -2907,4 +2919,42 @@ export async function moveTimeSlider(stops: (number | "trouble")[], count?: numb
   panel.remove();
   sheet.remove();
   return { hiddenInPage, states, current: controls.current.for };
+}
+
+/**
+ * The app's sun at each of `moments` (milliseconds since 1970): seen from
+ * `place` against true north, and for the whole box against the grid's north
+ * with the vector the shader would get. Angles in radians.
+ */
+export function sunsAt(moments: number[], place: Place = BOX_MIDDLE) {
+  return moments.map((ms) => {
+    const overBox = sunOverBox(ms);
+    return {
+      seen: sunAt(ms, place),
+      overBox,
+      direction: sunDirection(overBox),
+      declination: declination(ms),
+      equationOfTime: equationOfTime(ms),
+    };
+  });
+}
+
+/** The app's sunrise, solar noon and sunset at `place` for each [year, month, day]. */
+export function sunTimesFor(dates: [number, number, number][], place: Place) {
+  return dates.map(([year, month, day]) => sunTimes(year, month, day, place));
+}
+
+/**
+ * What the app holds about the box for the sun: its middle, the turn of the
+ * grid there and at each of `places`, and the lift by the air at each of
+ * `heights`. Angles in radians.
+ */
+export function solarFacts(heights: number[] = [], places: Place[] = []) {
+  return {
+    middle: BOX_MIDDLE,
+    box: BOX,
+    convergence: gridConvergence(BOX_MIDDLE),
+    convergenceAt: places.map((place) => gridConvergence(place)),
+    refraction: heights.map(refraction),
+  };
 }

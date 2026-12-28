@@ -8,8 +8,9 @@ How the client turns terrain data into pixels. These pages describe the code as 
 | [Coordinates](coordinates.md) | Every coordinate space from the map projection to a pixel, and the conventions for angles and directions |
 | [Streaming and level of detail](streaming.md) | How tiles are chosen for a view, fetched, and drawn together without holes or seams |
 | [Layers](layers.md) | How a layer plugs into the one terrain shader; the elevation, snow depth, slope, aspect and runs layers, a picture for each tile, a grid for the whole box, the time slider and the switches on the page |
+| [The sun](sun.md) | Where the sun stands for a date and a time, the turn from true north onto the grid, how far one sun for the whole box is from the real one, and how it is checked |
 
-The page for shadows arrives with the milestone that builds them (M7).
+The page for shadows arrives with the issue that builds them ([159](https://github.com/carsonbentley/facet/issues/159)).
 
 ## Where the renderer is now
 
