@@ -24,6 +24,11 @@ export interface FrameView {
   /** Unit vector from the ground toward the sun, in world space. */
   sunDirection: readonly [number, number, number];
   /**
+   * How much of its light the sun gives, from 0 to 1 (`sunLight` in
+   * lighting/sun.ts). Left out, the sun is up and gives all of it.
+   */
+  sunLight?: number;
+  /**
    * The camera position in world meters, for a layer that draws by how
    * far the ground is: the wind's arrows stand further apart far away.
    * Left out, it is the one `morph` has, and the world's origin if there
@@ -240,6 +245,8 @@ function gridTexture(numbers: number): { format: GPUTextureFormat; channels: num
 const FRAME_UNIFORM_SIZE = 96;
 /** Where the sun direction starts in that block, after the mat4x4f. */
 const SUN_DIRECTION_OFFSET = 64;
+/** Where the share of the sun's light is: in the padding after the sun direction. */
+const SUN_LIGHT_OFFSET = 76;
 /** Where the camera position starts. The distance that follows it fills the vec3f's padding. */
 const EYE_OFFSET = 80;
 const INVERSE_FULL_DETAIL_DISTANCE_OFFSET = 92;
@@ -813,6 +820,7 @@ export function createTerrainRenderer(
     render(target, view, tiles) {
       frameData.set(view.viewProjection, 0);
       frameData.set(view.sunDirection, SUN_DIRECTION_OFFSET / Float32Array.BYTES_PER_ELEMENT);
+      frameData[SUN_LIGHT_OFFSET / Float32Array.BYTES_PER_ELEMENT] = view.sunLight ?? 1;
       frameData.set(
         view.eye ?? view.morph?.eye ?? [0, 0, 0],
         EYE_OFFSET / Float32Array.BYTES_PER_ELEMENT,

@@ -1,7 +1,6 @@
-// Where the light comes from. On the page the sun is still placed by hand.
-// `solar.ts` works out the same two angles for a date and a time, and the
-// page takes them from there once it has a date and a time to ask for
-// (issue 157). Either way they feed the same uniform.
+// Where the light comes from: two angles. The page takes them from
+// `solar.ts` for a date and a time of day, or uses the map maker's light
+// from the north-west. Either way they feed the same uniform.
 
 export interface Sun {
   /**
@@ -29,4 +28,18 @@ export function createDefaultSun(): Sun {
 export function sunDirection(sun: Sun): [number, number, number] {
   const flat = Math.cos(sun.elevation);
   return [flat * Math.sin(sun.azimuth), flat * Math.cos(sun.azimuth), Math.sin(sun.elevation)];
+}
+
+/** Half the sun's width as seen from the ground: 16 arc minutes. */
+const SUN_HALF_WIDTH = (16 / 60) * DEGREES;
+
+/**
+ * How much of its light the sun gives, from 0 to 1: the share of its width
+ * that is above a level horizon. 1 by day, 0 by night, and in between for
+ * the few minutes the sun takes to cross the horizon, so the light comes
+ * and goes without a jump. `elevation` is where the sun's middle is seen.
+ */
+export function sunLight(sun: Sun): number {
+  const showing = (sun.elevation + SUN_HALF_WIDTH) / (2 * SUN_HALF_WIDTH);
+  return Math.min(1, Math.max(0, showing));
 }
