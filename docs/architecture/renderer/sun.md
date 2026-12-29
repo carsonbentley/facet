@@ -2,7 +2,7 @@
 
 Where the sun stands over the terrain for any date and time: its compass bearing and its height above the horizon. The code is `client/src/lighting/solar.ts`, about 200 lines with no library, and nothing in it knows about the page or the GPU. A moment and a place go in, two angles come out.
 
-Nothing on the page asks for it yet. The page still lights the ground from two sliders ([frame](frame.md)); a date and a time of day replace them in [issue 157](https://github.com/carsonbentley/facet/issues/157), and cast shadows follow.
+The page asks for it when "Light from the real sun" is switched on ([the light on the page](#the-light-on-the-page)). Cast shadows follow.
 
 ## Why it is written out and not a library
 
@@ -47,6 +47,20 @@ For shading a slope that is nothing: the brightness of a face changes by under 2
 
 So the module takes any place. `sunAt` and `sunTimes` can be asked for a tile's own middle or a grid sample's own position, and the decision on how shadows are cast ([issue 158](https://github.com/carsonbentley/facet/issues/158)) says which of them the shadow code uses. `sunOverBox` is for what one uniform can hold.
 
+## The light on the page
+
+The light panel has one switch and, behind it, a date and a time of day. The code is `client/src/lighting/controls.ts` for the panel and `client/src/lighting/clock.ts` for the clock.
+
+**Two lights, and the page opens with the one that is not the sun.** The map light comes from the north-west, halfway up the sky. The real sun is never there, but relief shaded from the upper left is what the eye reads most easily as raised ground, and it looks the same at any hour. Opened on the real sun, the page would be a dim, flat picture for anyone who came by after dark, which in December is most of the day. So the real sun is a switch, off to begin with. Switched on, it shows a date, a time slider that stops every 5 minutes, and a line that says where the sun is: "Sun 26° above the horizon, bearing 180° S. Level-ground sunrise 7:47 AM, sunset 5:02 PM." The date and the time start at the moment the page was opened.
+
+**The clock is the Wasatch's, wherever the reader is.** A date and a time are read as mountain time, as the snow and wind sliders show theirs ([ADR 014](../../adr/014-time-model.md)), and turned into the UTC moment the sun module takes. When the clocks change is taken from the browser's own time zone tables through `Intl.DateTimeFormat`, with no rule for daylight time written in the code to go out of date. The clock asks what the wall shows at a guessed moment and moves the guess by the difference, twice. Two hours of the year are odd, both at night with the sun down: the hour that happens twice in November is taken the first time round, and the hour that never happens in March is taken as the hour before it.
+
+**The words and the light use different norths.** The line of words gives the sun's bearing from true north, as a compass or any other sun table has it. The light itself is `sunOverBox`, the same sun turned 0.45 degrees onto the grid, and goes into the same uniform the map light uses.
+
+**Under the horizon the sun is put out.** The shader lights a face by how squarely it faces the sun. A sun 6 degrees under the horizon is still above the plane of a west-facing slope steeper than 6 degrees, so that slope would be lit from below all through dusk. A second number beside the sun direction says how much of its light the sun gives: the share of its width that is above a level horizon, 1 by day and 0 by night. In between are the 3 or 4 minutes the sun takes to cross the horizon, so the light comes and goes without a jump, and it begins at the sunrise the panel names. With the sun out, the sky lights the ground alone: every slope by how much of the sky it sees, whichever way it faces.
+
+What this does not do yet: the sun does not redden or dim as it gets low, the sky gives the same light at midnight as at noon, and a ridge between the sun and a slope casts no shadow. The first two are looks. The third is the rest of this milestone.
+
 ## What it does not know
 
 - **Mountains.** Sunrise and sunset are for a level horizon. In Little Cottonwood Canyon the sun clears the ridge long after the time given. Working that out from the terrain is what cast shadows are.
@@ -60,6 +74,13 @@ So the module takes any place. `sunAt` and `sunTimes` can be asked for a tile's 
 - **NOAA's calculator.** Sixteen moments through the year at the middle of the box, morning, noon, evening and night, three of them with the sun within 2 degrees of the horizon. The numbers come from NOAA's own script, run by `client/test/noaa-reference.mjs`. The app agrees to a thousandth of a degree in bearing and height.
 - **A published table.** Sunrise, solar noon and sunset at Alta on six dates from the U.S. Naval Observatory's ["Sun and Moon Data for One Day"](https://aa.usno.navy.mil/data/RS_OneDay), which uses its own arithmetic. All eighteen times agree with the table to the minute it is printed to.
 - **The map.** A small conversion from latitude and longitude to grid meters, written for the tests (`client/test/utm.mjs`), walks a short way toward true north and measures which way that goes on the grid. This checks the size of the convergence and, more to the point, its sign, at the middle of the box, its four corners and on both sides of the zone's meridian. The same conversion checks that the latitude and longitude held as the middle of the box are its middle.
+
+`client/test/light.test.mjs` works the panel itself, taken from the page's own HTML, the way a person would.
+
+- **The clock.** Dates in winter and in summer, and both nights the clocks change, each against the UTC moment it should be and read back again.
+- **The switch.** The page opens on the map light at two in the morning as at noon. Switched on for 12:25 PM on 21 December, the sun in the frame is NOAA's sun for that moment, turned onto the grid.
+- **A day.** The time dragged through 21 December and 21 June in half-hour stops: the light is in the east before solar noon and the west after, moves clockwise all day, and is up for 9.5 hours of stops in December and 15.5 in June. Noon in June is 46.9 degrees higher than noon in December, twice the lean of the earth's axis.
+- **Frames.** The test hills are drawn at mid morning, mid afternoon and half an hour after sunset on 21 December. Every compared pixel is the color the shading model gives; the east flank of the big hill is the brighter one in the morning and the west in the afternoon; and at dusk each flank is as bright as it was in the hill's own shade. Without the number that puts the sun out, the dusk frame fails by 10 steps of brightness on the west-facing ground.
 
 | Date at Alta | Sunrise | Solar noon | Sunset | Sun's height at noon |
 | --- | --- | --- | --- | --- |
