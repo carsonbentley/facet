@@ -180,7 +180,14 @@ export function compareShading(
       // answers null for a pixel it cannot say: one an arrow's edge crosses.
       const laid = typeof layers === "function" ? layers(center, hits) : layers;
       if (laid === null) continue;
-      const expected = shade(colorRange, center[2], gradient, frame.sunDirection, laid);
+      const expected = shade(
+        colorRange,
+        center[2],
+        gradient,
+        frame.sunDirection,
+        laid,
+        frame.sunLight,
+      );
       const drawn = pixelAt(frame, column, row).slice(0, 3);
       errors.push({
         column,

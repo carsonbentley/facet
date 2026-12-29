@@ -24,8 +24,9 @@ export const WALL_COLOR = WALL_LINEAR.map(toSrgb8);
 /**
  * The 8-bit color of ground at `height` whose surface rises by `gradient`
  * (meters per meter toward east and toward north), away from contour lines.
+ * `sunLight` is how much of its light the sun gives: 0 once it is down.
  */
-export function shade(terrain, height, gradient, sunDirection, layers = {}) {
+export function shade(terrain, height, gradient, sunDirection, layers = {}, sunLight = 1) {
   const span = Math.max(terrain.maxHeight - terrain.minHeight, 1);
   const t = Math.min(1, Math.max(0, (height - terrain.minHeight) / span));
   let ground = LOW_COLOR.map((low, channel) => low + (HIGH_COLOR[channel] - low) * t);
@@ -63,7 +64,7 @@ export function shade(terrain, height, gradient, sunDirection, layers = {}) {
   const normal = [-gradient[0] / length, -gradient[1] / length, 1 / length];
   const facing =
     normal[0] * sunDirection[0] + normal[1] * sunDirection[1] + normal[2] * sunDirection[2];
-  const light = SUN_LIGHT * Math.max(facing, 0) + SKY_LIGHT * (0.5 + 0.5 * normal[2]);
+  const light = SUN_LIGHT * sunLight * Math.max(facing, 0) + SKY_LIGHT * (0.5 + 0.5 * normal[2]);
 
   return ground.map((value) => toSrgb8(value * light));
 }

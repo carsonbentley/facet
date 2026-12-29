@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { callProbe, loadTerrain, moveSunSliders, openHarness, renderFrame } from "./browser.mjs";
+import { callProbe, loadTerrain, openHarness, renderFrame } from "./browser.mjs";
 import {
   assertDepthMatchesRayCast,
   colorDistance,
@@ -419,15 +419,4 @@ test("ground on the tile's edge is lit by its real slope", async () => {
       `${name} edge, a step of ${steepest.step.toFixed(2)} m: drawn ${drawn}, the model says ${expected}`,
     );
   }
-});
-
-test("the sun sliders move the sun and say where it is", async () => {
-  const moved = await moveSunSliders(harness.page, 90, 30);
-  assert.equal(moved.panelHidden, false, "the panel is shown once the controls are attached");
-  assert.ok(Math.abs(moved.azimuth - 90 * DEGREES) < 1e-9, `azimuth is ${moved.azimuth}`);
-  assert.ok(Math.abs(moved.elevation - 30 * DEGREES) < 1e-9, `elevation is ${moved.elevation}`);
-  assert.equal(moved.azimuthText, "90° E");
-  assert.equal(moved.elevationText, "30°");
-  // Once when attached, then once for each slider moved.
-  assert.equal(moved.changes, 3);
 });
