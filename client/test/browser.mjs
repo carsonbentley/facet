@@ -117,18 +117,6 @@ export async function loadTerrain(page, source = "synthetic") {
   return { ...terrain, heights: floatsFromBase64(terrain.heights) };
 }
 
-/** Moves the app's sun sliders in the page and returns what they then show and hold. */
-export function moveSunSliders(page, azimuthDegrees, elevationDegrees) {
-  return page.evaluate(
-    async (azimuth, elevation) => {
-      const probe = await import("/test/probe.ts");
-      return probe.moveSunSliders(azimuth, elevation);
-    },
-    azimuthDegrees,
-    elevationDegrees,
-  );
-}
-
 /** What the app worked out from the manifest of the pyramid under public/tiles/<name>. */
 export function pyramidInfo(page, name) {
   return page.evaluate(async (pyramid) => {

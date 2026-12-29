@@ -7,7 +7,7 @@ What happens between page load and one drawn frame. File names are under `client
 1. **Get a device** (`gpu/device.ts`). The page asks the browser for a WebGPU adapter, then a device, then a canvas context, and configures the canvas with the browser's preferred color format. Support is decided by trying, never by reading the browser's name ([ADR 001](../../adr/001-webgpu-only.md)). Each step that can fail has its own reason (`no-webgpu`, `no-adapter`, `no-device`, `no-context`), and the unsupported screen says which one happened.
 2. **Create the renderer** (`terrain/renderer.ts`). The shader is compiled and the pipeline is built. This happens once.
 3. **Load the terrain's manifest** (`terrain/pyramid.ts`). It lists the tiles that exist. No heights are fetched yet. If the manifest cannot be loaded, stand-in hills are used and the caption says so.
-4. **Place the camera and the sun** (`terrain/view.ts`, `lighting/sun.ts`) and attach the controls.
+4. **Place the camera and the light** (`terrain/view.ts`, `lighting/sun.ts`) and attach the controls. The light starts as the map light from the north-west; [a switch](sun.md#the-light-on-the-page) changes it for the real sun.
 
 ## When a frame is drawn
 
@@ -41,6 +41,7 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | --- | --- | --- | --- |
 | 0 | `view_projection` | `mat4x4f` | World space to clip space |
 | 64 | `sun_direction` | `vec3f` | Unit vector from the ground toward the sun, in world space |
+| 76 | `sun_light` | `f32` | How much of its light the sun gives: 1 by day, 0 under the horizon. It sits in the 4 bytes a `vec3f` leaves empty, so the buffer is no bigger |
 | 80 | `eye` | `vec3f` | The camera position in world space |
 | 92 | `inverse_full_detail_distance` | `f32` | One over the distance at which a 1 m cell is as wide as selection allows. 0 turns morphing off. See [changing level without a pop](streaming.md#changing-level-without-a-pop) |
 

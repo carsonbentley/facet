@@ -33,6 +33,7 @@ import {
   snapshotsOf,
 } from "../src/conditions/snapshots";
 import { DEPTH_FORMAT } from "../src/gpu/targets";
+import { mountainClock, mountainMoment, mountainWallTime } from "../src/lighting/clock";
 import { attachSunControls } from "../src/lighting/controls";
 import {
   BOX_MIDDLE,
@@ -45,7 +46,7 @@ import {
   sunTimes,
   type Place,
 } from "../src/lighting/solar";
-import { createDefaultSun, sunDirection, type Sun } from "../src/lighting/sun";
+import { createDefaultSun, sunDirection, sunLight, type Sun } from "../src/lighting/sun";
 import {
   formatMegabytes,
   LAPTOP_TILE_BUDGET,
@@ -120,6 +121,8 @@ export interface ProbeFrame {
   eye: number[];
   /** The unit vector toward the sun that the frame was lit with. */
   sunDirection: number[];
+  /** How much of its light the sun gave, from 0 to 1. */
+  sunLight: number;
   /** The color image as RGBA bytes, top row first, base64 encoded. */
   rgba: string;
   /** The depth buffer as little-endian 32-bit floats, top row first, base64 encoded. */
@@ -362,24 +365,46 @@ export async function terrain(source: ProbeSource = SYNTHETIC): Promise<ProbeTer
   return forTest(heightmap);
 }
 
-/** What the sun sliders show and hold after both are moved. */
-export interface ProbeSunControls {
+/** One thing a person does to the light panel. Left-out fields are left alone. */
+export interface LightStep {
+  /** Turn the switch for the real sun on or off. */
+  real?: boolean;
+  /** Put this in the date field: "2026-12-21", or "" to empty it. */
+  date?: string;
+  /** Drag the time slider to this many minutes after midnight. */
+  minutes?: number;
+}
+
+/** What the light panel shows, and the sun it has set. */
+export interface ProbeLight {
   panelHidden: boolean;
-  azimuth: number;
-  elevation: number;
-  azimuthText: string;
-  elevationText: string;
+  real: boolean;
+  /** Whether the date and the time are out of sight. */
+  whenHidden: boolean;
+  date: string;
+  minutes: number;
+  timeText: string;
+  timeSpoken: string | null;
+  note: string;
+  /** The sun the frame would be lit with: radians, bearing from the grid's north. */
+  sun: Sun;
+  direction: number[];
+  /** How much of its light that sun gives, from 0 to 1. */
+  light: number;
+  /** How many times the panel has asked for a frame. */
   changes: number;
 }
 
 /**
- * Takes the sun panel out of the app's own index.html, attaches the app's
- * controls to it, and moves both sliders the way a person would.
+ * Takes the light panel out of the app's own index.html, attaches the app's
+ * controls to it as if the page had been opened at `now`, and does `steps`
+ * to it the way a person would. Returns the panel as it opened and as it
+ * was after each step.
  */
-export async function moveSunSliders(
-  azimuthDegrees: number,
-  elevationDegrees: number,
-): Promise<ProbeSunControls> {
+export async function workLightPanel(
+  now: number,
+  steps: LightStep[],
+): Promise<{ opened: ProbeLight; after: ProbeLight[] }> {
   const html = await (await fetch("/index.html")).text();
   const panel = new DOMParser().parseFromString(html, "text/html").querySelector("#sun");
   if (!(panel instanceof HTMLElement)) throw new Error("index.html has no #sun panel");
@@ -387,26 +412,61 @@ export async function moveSunSliders(
 
   const sun = createDefaultSun();
   let changes = 0;
-  attachSunControls(panel, sun, () => changes++);
-  const move = (id: string, value: number) => {
-    const slider = panel.querySelector<HTMLInputElement>(id);
-    if (!slider) throw new Error(`The sun panel has no ${id}`);
-    slider.value = String(value);
-    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  attachSunControls(panel, sun, () => changes++, now);
+  const input = (id: string) => {
+    const found = panel.querySelector<HTMLInputElement>(id);
+    if (!found) throw new Error(`The light panel has no ${id}`);
+    return found;
   };
-  move("#sun-azimuth", azimuthDegrees);
-  move("#sun-elevation", elevationDegrees);
-
-  const text = (id: string) => panel.querySelector<HTMLOutputElement>(id)?.value ?? "";
-  const result = {
+  const real = input("#sun-real");
+  const date = input("#sun-date");
+  const time = input("#sun-time");
+  const look = (): ProbeLight => ({
     panelHidden: panel.hidden !== false,
-    ...sun,
-    azimuthText: text("#sun-azimuth-text"),
-    elevationText: text("#sun-elevation-text"),
+    real: real.checked,
+    whenHidden: panel.querySelector<HTMLElement>("#sun-when")?.hidden !== false,
+    date: date.value,
+    minutes: time.valueAsNumber,
+    timeText: panel.querySelector<HTMLOutputElement>("#sun-time-text")?.value ?? "",
+    timeSpoken: time.getAttribute("aria-valuetext"),
+    note: panel.querySelector("#sun-note")?.textContent ?? "",
+    sun: { ...sun },
+    direction: sunDirection(sun),
+    light: sunLight(sun),
     changes,
-  };
+  });
+
+  const opened = look();
+  const after = steps.map((step) => {
+    if (step.real !== undefined && step.real !== real.checked) {
+      real.checked = step.real;
+      real.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if (step.date !== undefined) {
+      date.value = step.date;
+      date.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    if (step.minutes !== undefined) {
+      time.value = String(step.minutes);
+      time.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return look();
+  });
   panel.remove();
-  return result;
+  return { opened, after };
+}
+
+/**
+ * The app's mountain clock: for each [date, minutes after midnight], the
+ * moment it stands for, and that moment read back as a wall time and as
+ * the page says it. Null where the date is no date.
+ */
+export function mountainMoments(asked: [string, number][]) {
+  return asked.map(([date, minutes]) => {
+    const moment = mountainMoment(date, minutes);
+    if (moment === null) return null;
+    return { moment, wall: mountainWallTime(moment), spoken: mountainClock(moment) };
+  });
 }
 
 /** What a frame is drawn with. */
@@ -452,6 +512,7 @@ async function capture(
     {
       viewProjection: matrix,
       sunDirection: towardSun,
+      sunLight: sunLight(shot.sun),
       eye,
       morph: shot.morph ? { eye, fullDetailDistance: detail } : undefined,
     },
@@ -474,6 +535,7 @@ async function capture(
     inverseViewProjection: Array.from(mat4.inverse(matrix)),
     eye,
     sunDirection: Array.from(towardSun),
+    sunLight: sunLight(shot.sun),
     fullDetailDistance: detail,
     rgba: toBase64(colorBytes),
     depth: toBase64(depthBytes),

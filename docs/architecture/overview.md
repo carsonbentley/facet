@@ -118,14 +118,14 @@ The normals are worked out once, when a tile is loaded, and kept in a texture be
 The shading model is small on purpose:
 
 - Ground color runs from blue-gray `(0.42, 0.52, 0.62)` at the terrain's lowest point to near white `(0.94, 0.96, 0.98)` at its highest. Tiles drawn together share one height range, so the colors meet at their seams.
-- Sunlight is `0.8 × max(normal · sun direction, 0)`: full on ground that faces the sun, none on ground that faces away.
+- Sunlight is `0.8 × sun light × max(normal · sun direction, 0)`: full on ground that faces the sun, none on ground that faces away. `sun light` is 1 by day and 0 once the sun is under the horizon, so at night the sky alone lights the ground.
 - Sky light is `0.2 × (0.5 + 0.5 × normal.z)`: level ground sees the whole sky, a wall sees half of it. Without it, every slope turned away from the sun would be the same flat gray.
 - The color is ground color times the sum of the two, worked out in linear light and encoded to sRGB at the end. A contour line every 50 m is drawn on top.
 - A wall that closes the ground's edge is `(0.11, 0.14, 0.17)` all over, with no light and no contour lines.
 
-The sun direction is a per-frame uniform next to the camera matrix. Today two sliders set it, and it starts in the north-west at 45 degrees, the convention for shaded relief on maps. At M7 the date and time set it, through the same uniform.
+The sun direction is a per-frame uniform next to the camera matrix, and how much light the sun gives is another beside it. The page opens with the light in the north-west at 45 degrees, the convention for shaded relief on maps. A switch changes it for the real sun at a date and a time of day in mountain time, worked out by the [sun module](renderer/sun.md) and fed through the same two numbers ([the light on the page](renderer/sun.md#the-light-on-the-page)).
 
-Two things this model does not do. Ground does not cast shadows on other ground, which arrives with the horizon data at M7. And at the outer edge of the built area there is no ground beyond to measure a slope with, so normals there are measured one-sided.
+Two things this model does not do. Ground does not cast shadows on other ground, which is the next piece of M7: a slope that faces the sun is lit even when a ridge stands between them. And at the outer edge of the built area there is no ground beyond to measure a slope with, so normals there are measured one-sided.
 
 Lighting is as fine as the heights. A tile is drawn where its cells are between 1 and 2 pixels wide, and every sample has its own normal. Sharper lighting would need finer heights, which is the next level down.
 

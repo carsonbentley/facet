@@ -6,6 +6,9 @@ struct Frame {
   view_projection: mat4x4f,
   // Unit vector from the ground toward the sun.
   sun_direction: vec3f,
+  // How much of its light the sun gives: 1 by day, 0 once it is under the
+  // horizon, when the sky alone lights the ground.
+  sun_light: f32,
   // The camera position in world space.
   eye: vec3f,
   // One over the distance at which a 1 m grid cell is as wide on screen as
@@ -584,7 +587,7 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   // Layers that color the ground itself, before it is lit.
   // LAYERS: ground
 
-  let sun = SUN_LIGHT * max(dot(normal, frame.sun_direction), 0.0);
+  let sun = SUN_LIGHT * frame.sun_light * max(dot(normal, frame.sun_direction), 0.0);
   let sky = SKY_LIGHT * (0.5 + 0.5 * normal.z);
   var color = ground * (sun + sky);
 

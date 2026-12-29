@@ -75,7 +75,7 @@ npm run dev
 
 The page needs a browser with WebGPU (see [ADR 001](adr/001-webgpu-only.md)). Without it, the unsupported screen is shown instead.
 
-Drag to orbit the camera around its target. Scroll or pinch to zoom. The two sliders move the light: the compass direction it comes from and its height in the sky.
+Drag to orbit the camera around its target. Scroll or pinch to zoom. The light is the map maker's, from the north-west, until "Light from the real sun" is switched on. Then a date and a time of day, in mountain time, put the sun where it stood.
 
 ## Deploys
 

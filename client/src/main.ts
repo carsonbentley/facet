@@ -10,7 +10,7 @@ import {
 import { initGpu } from "./gpu/device";
 import { createCanvasTargets } from "./gpu/targets";
 import { attachSunControls } from "./lighting/controls";
-import { createDefaultSun, sunDirection } from "./lighting/sun";
+import { createDefaultSun, sunDirection, sunLight } from "./lighting/sun";
 import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
 import { loadPyramid, type Pyramid } from "./terrain/pyramid";
@@ -309,6 +309,7 @@ async function start(): Promise<void> {
         {
           viewProjection: matrix,
           sunDirection: sunDirection(sun),
+          sunLight: sunLight(sun),
           eye,
           // The same distance selection goes by, so the ground changes
           // shape exactly where the tiles change.
