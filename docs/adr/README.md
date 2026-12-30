@@ -20,7 +20,7 @@ One file per decision, named `NNN-short-title.md`, copied from [`000-template.md
 | [012](012-layer-plug-in-contract.md) | Layer plug-in contract | One pipeline put together from the layers: each layer is a module that declares its name and legend, a piece of shader, its numbers and its files; geometry is drawn once | Accepted | M4 |
 | [013](013-runs-drawn-into-tile-textures.md) | Run overlay technique | Runs and lifts are drawn into a texture for each tile by the client, from one file of lines, so they follow the terrain at any detail level | Accepted | M5 |
 | [014](014-time-model.md) | Time model | Conditions are snapshots that never change, each named by the UTC time it is for, and one index file lists them; the page shows mountain time | Accepted | M6 |
-| 015 | Shadow technique | Horizon maps per tile or cascaded shadow maps | Open | M7 |
+| [015](015-shadows-from-horizon-maps.md) | Shadow technique | Horizon maps made by the pipeline: the skyline in 23 directions the sun can stand in, at places 16 m apart, looked up by the page and summed into hours of sun; no shadow maps | Accepted | M7 |
 | 016 | Scoring model and weights | Weighted sum with hand-set, versioned weights; open status as a gate | Proposed | M8 |
 | [017](017-openstreetmap-data-kept-apart.md) | OSM data separation | ODbL run and lift files kept apart from scores and conditions, joined by OpenStreetMap's own number; the page credits OpenStreetMap | Accepted | M5 |
 | [018](018-storage-and-compute-host.md) | Storage and compute host | Data on Cloudflare R2, jobs on GitHub Actions, client on GitHub Pages | Accepted | M2 |
