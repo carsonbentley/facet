@@ -45,7 +45,7 @@ A frame is lit with one sun direction, a single uniform, and `sunOverBox` gives 
 
 For shading a slope that is nothing: the brightness of a face changes by under 2% of full brightness for a degree. For a cast shadow it shows. With the sun 10 degrees up, a ridge 500 m above the valley throws a shadow 2.8 km long, and a third of a degree changes its length by 90 m. The times differ too: on 21 December the sun sets 6 minutes earlier at the north-east corner than at the south-west.
 
-So the module takes any place. `sunAt` and `sunTimes` can be asked for a tile's own middle or a grid sample's own position, and the decision on how shadows are cast ([issue 158](https://github.com/carsonbentley/facet/issues/158)) says which of them the shadow code uses. `sunOverBox` is for what one uniform can hold.
+So the module takes any place. `sunAt` and `sunTimes` can be asked for a tile's own middle or a grid sample's own position, and the decision on how shadows are cast says which of them the shadow code uses ([ADR 015](../../adr/015-shadows-from-horizon-maps.md)): a frame keeps one sun, taken at the place the camera looks at once shadows are drawn, and the hours of sun take each place's own. `sunOverBox` is what the page uses until then.
 
 ## The light on the page
 

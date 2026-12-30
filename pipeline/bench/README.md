@@ -4,6 +4,8 @@ The measurement behind ADR 010: how a terrain tile should be stored, and how big
 
 The measurement behind ADR 029, where wind comes from and how big an hour of it is, has [its own page](../../docs/benchmarks/wind-source.md) as well.
 
+The measurement behind ADR 015, how the ground shades the ground, has [a page](../../docs/benchmarks/shadow-technique.md) too.
+
 The measurement behind ADR 028 is here too: how a day's snow should be stored for the page. Its findings are in [a page of their own](../../docs/benchmarks/snapshot-format.md).
 
 | File | What it is |
@@ -16,6 +18,8 @@ The measurement behind ADR 028 is here too: how a day's snow should be stored fo
 | [`results/snapshot.md`](results/snapshot.md), `results/snapshot.json` | What it measured |
 | `bench_wind.py` | Reads real hours of the HRRR model's wind, puts them on the conditions grid, and measures how big an hour is and how far the model is from the stations in the box |
 | [`results/wind.md`](results/wind.md), `results/wind.json` | What it measured |
+| `bench_shadow.py` | Works out the Alta test area's shadows the slow way for a December day, and measures horizon maps and shadow maps against them: how far a shadow's edge is out, how big the files are, how long they take to make |
+| [`results/shadow.md`](results/shadow.md), `results/shadow.json` | What it measured |
 | `data/` | Payload files for the browser test. Written by the script and ignored by git |
 
 ## Run it
@@ -53,5 +57,13 @@ The wind script fetches what it needs itself, about 9 MB for each hour, and asks
 ```
 
 It takes about two minutes a day the first time and keeps what it fetched in `wind-cache/`. Its numbers are for the days it is given, so a later run writes a different `wind.json`.
+
+The shadow script needs nothing fetched: it reads the test area's tiles from `client/public/tiles/alta-dev/`.
+
+```sh
+.venv/bin/python pipeline/bench/bench_shadow.py
+```
+
+It takes about half an hour on four processors. `--quick` runs a corner of the area in a minute and writes nothing. The sizes and errors in `shadow.json` are the same every time; the seconds are the machine's.
 
 No script here runs in CI. They are a measurement, rerun when a new format is worth trying, not a check.
