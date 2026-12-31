@@ -125,7 +125,7 @@ The shading model is small on purpose:
 
 The sun direction is a per-frame uniform next to the camera matrix, and how much light the sun gives is another beside it. The page opens with the light in the north-west at 45 degrees, the convention for shaded relief on maps. A switch changes it for the real sun at a date and a time of day in mountain time, worked out by the [sun module](renderer/sun.md) and fed through the same two numbers ([the light on the page](renderer/sun.md#the-light-on-the-page)).
 
-Two things this model does not do. Ground does not cast shadows on other ground, which is the next piece of M7: a slope that faces the sun is lit even when a ridge stands between them. And at the outer edge of the built area there is no ground beyond to measure a slope with, so normals there are measured one-sided.
+Two things this model does not do. Ground does not cast shadows on other ground, which is the next piece of M7: a slope that faces the sun is lit even when a ridge stands between them. The pipeline's half of that is built: [the skyline around every place](pipelines/horizons.md) is worked out and published, and the page does not read it yet. And at the outer edge of the built area there is no ground beyond to measure a slope with, so normals there are measured one-sided.
 
 Lighting is as fine as the heights. A tile is drawn where its cells are between 1 and 2 pixels wide, and every sample has its own normal. Sharper lighting would need finer heights, which is the next level down.
 
