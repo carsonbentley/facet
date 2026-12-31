@@ -1,0 +1,76 @@
+{
+ "format": "facet-horizons/1",
+ "version": "wasatch-2-1",
+ "description": "Facet horizon files: the skyline around each place, for shadows and hours of sun. The decision is ADR 015 (docs/adr/015-shadows-from-horizon-maps.md) and the file is described in docs/architecture/pipelines/horizons.md.",
+ "terrain": {
+  "version": "wasatch-2",
+  "tilesSha256": "99dfe52b7eda6198e7e1fdb8042a7f74227fdbea82e56d163551b136a68330df",
+  "what": "The terrain these skylines were walked over. Every tile its manifest lists from level 2 up has a file here, at the same level, column and row."
+ },
+ "firstLevel": 2,
+ "tilePath": "{level}/{column}/{row}.bin",
+ "encoding": "FHZ1",
+ "contentEncoding": "br",
+ "placesASide": 129,
+ "directions": 23,
+ "firstBearing": 56.25,
+ "bearingStep": 11.25,
+ "bearingsFrom": "Grid north, clockwise, in degrees.",
+ "angleStep": 0.29411764705882354,
+ "walk": {
+  "levelsRead": [
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "firstStepMeters": 1,
+  "stepShare": 0.015625
+ },
+ "levels": [
+  {
+   "level": 2,
+   "placesApart": 16,
+   "tileCount": 1464,
+   "bytes": 197827488
+  },
+  {
+   "level": 3,
+   "placesApart": 32,
+   "tileCount": 372,
+   "bytes": 58539126
+  },
+  {
+   "level": 4,
+   "placesApart": 64,
+   "tileCount": 96,
+   "bytes": 16861251
+  },
+  {
+   "level": 5,
+   "placesApart": 128,
+   "tileCount": 24,
+   "bytes": 4703150
+  },
+  {
+   "level": 6,
+   "placesApart": 256,
+   "tileCount": 8,
+   "bytes": 1288395
+  },
+  {
+   "level": 7,
+   "placesApart": 512,
+   "tileCount": 2,
+   "bytes": 338044
+  },
+  {
+   "level": 8,
+   "placesApart": 1024,
+   "tileCount": 1,
+   "bytes": 89652
+  }
+ ],
+ "tilesSha256": "6bd0cf84d573f25d95a72aa00a32a0a207f31c6943a8a49a5ffda2bb48164283"
+}

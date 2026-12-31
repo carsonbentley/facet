@@ -51,6 +51,21 @@ beforeEach(() => {
     },
     "_budget/ledger.json": { body: "{}" },
     "weather/2026/12/17.json.xz": { body: "x" },
+    "horizons/wasatch-2-1/2/11/21.bin": {
+      body: "horizon bytes",
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": "application/octet-stream",
+        "Content-Encoding": "br",
+      },
+    },
+    "horizons/wasatch-2-1/manifest.json": {
+      body: '{"format":"facet-horizons/1"}',
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": "application/json",
+      },
+    },
     "conditions/index.json": {
       body: '{"format":"facet-conditions-index/1"}',
       headers: { "Cache-Control": "public, max-age=300", "Content-Type": "application/json" },
@@ -249,5 +264,42 @@ test("opening conditions opened nothing else", async () => {
     assert.equal(response.status, 404, path);
   }
   assert.equal((await ask("/conditions/index.json?now=1")).status, 400);
+  assert.deepEqual(bucket.reads, []);
+});
+
+test("a horizon file is served as a tile is, already compressed and kept for good", async () => {
+  const path = "/horizons/wasatch-2-1/2/11/21.bin";
+  const response = await ask(path, { headers: { Origin: "https://carsonbentley.github.io" } });
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "horizon bytes");
+  assert.equal(response.headers.get("Content-Encoding"), "br");
+  assert.equal(response.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  assert.equal(
+    response.headers.get("Access-Control-Allow-Origin"),
+    "https://carsonbentley.github.io",
+  );
+  await ask(path);
+  assert.deepEqual(bucket.reads, [path.slice(1)]);
+});
+
+test("the horizons' manifest is served plain, for Cloudflare to compress", async () => {
+  const response = await ask("/horizons/wasatch-2-1/manifest.json");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Type"), "application/json");
+  assert.equal(response.headers.get("Content-Encoding"), null);
+});
+
+test("opening horizons opened nothing else", async () => {
+  for (const path of [
+    "/horizons",
+    "/horizons/",
+    "/horizons/../_budget/ledger.json",
+    "/horizonsx/wasatch-2-1/manifest.json",
+    "/weather/2026/12/17.json.xz",
+  ]) {
+    const response = await ask(path);
+    assert.equal(response.status, 404, path);
+  }
+  assert.equal((await ask("/horizons/wasatch-2-1/manifest.json?now=1")).status, 400);
   assert.deepEqual(bucket.reads, []);
 });
