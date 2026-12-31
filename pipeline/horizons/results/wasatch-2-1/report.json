@@ -1,0 +1,30 @@
+{
+ "version": "wasatch-2-1",
+ "terrain": "wasatch-2",
+ "tilesRead": 1464,
+ "places": 23997057,
+ "placesOnGround": 23062746,
+ "skylinesWalked": 530443158,
+ "seconds": {
+  "read": 96.7,
+  "walk": 811.1,
+  "write": 489.0
+ },
+ "microsecondsASkyline": 1.529,
+ "files": 1967,
+ "bytes": 279647106,
+ "meanBytesAFile": {
+  "2": 135128,
+  "3": 157363,
+  "4": 175638,
+  "5": 195964,
+  "6": 161049,
+  "7": 169022,
+  "8": 89652
+ },
+ "skylinesOnGround": {
+  "level": 0.0863,
+  "atTheMostAByteHolds": 9.4e-05,
+  "meanDegrees": 10.57
+ }
+}
