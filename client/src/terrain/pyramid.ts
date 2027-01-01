@@ -8,6 +8,9 @@ import type { Heightmap } from "./heightmap";
 /** The parts of a pyramid's manifest.json that the client reads. */
 export interface PyramidManifest {
   format: string;
+  /** The name of this build of the terrain, and one hash over all its tiles. Horizon files say which terrain they are of by these. */
+  version?: string;
+  tilesSha256?: string;
   crs: string;
   /** Map coordinates of the pyramid's north-west sample. Columns count east, rows south. */
   origin: { easting: number; northing: number };

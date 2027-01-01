@@ -9,10 +9,12 @@ import {
 } from "./camera/orbit";
 import { initGpu } from "./gpu/device";
 import { createCanvasTargets } from "./gpu/targets";
-import { attachSunControls } from "./lighting/controls";
+import { attachSunControls, type Light } from "./lighting/controls";
+import { placeOnGrid, sunOnGrid } from "./lighting/solar";
 import { createDefaultSun, sunDirection, sunLight } from "./lighting/sun";
 import { formatMegabytes, tileBudgetFor } from "./terrain/budget";
 import { createSyntheticHeightmap, heightAt } from "./terrain/heightmap";
+import { loadHorizonSource, type HorizonSource } from "./terrain/horizons";
 import { loadPyramid, type Pyramid } from "./terrain/pyramid";
 import { attachTimeControls } from "./conditions/controls";
 import { createGridCache, fetchGrids, placeInWorld, type ConditionsGrid } from "./conditions/grid";
@@ -72,6 +74,14 @@ const PYRAMID_URLS = [
   `${import.meta.env.BASE_URL}tiles/alta-dev/`,
 ];
 
+/**
+ * The horizon files shadows are read from (ADR 015), through the same
+ * Worker: the skylines walked over the terrain `wasatch-2`. They are asked
+ * for only once the light is switched to the real sun, and only if the
+ * terrain on the page is the one they were walked over.
+ */
+const HORIZONS_URL = "https://facet-tiles.carsonbentley7.workers.dev/horizons/wasatch-2-1/";
+
 /** The first pyramid whose manifest loads. */
 async function loadFirstPyramid(urls: string[]): Promise<Pyramid> {
   let failure: unknown;
@@ -117,6 +127,13 @@ interface Terrain {
     easing: boolean;
     mending: boolean;
   };
+  /**
+   * Has the ground cast shadows from the next frame on, or stops it. The
+   * first time, the horizon files' manifest is fetched. Resolves to false
+   * if this terrain has no horizon files to read: the page is then lit as
+   * before, with no ground's shadow on other ground.
+   */
+  castShadows(on: boolean): Promise<boolean>;
   /** Shown in the corner: what is on screen and whose data it is. */
   caption: string;
   /** Gives every loaded tile its layers' pictures again, after what they are made from has arrived. */
@@ -124,14 +141,15 @@ interface Terrain {
 }
 
 /** "12 tiles, 1 m to 8 m between samples, 3 more loading. 41 tiles in memory, 86 MB of 384 MB". */
-function describe({ drawnByLevel, tiles, waiting, memory }: StreamedFrame): string {
+function describe({ drawnByLevel, tiles, waiting, memory, shadowsWaiting }: StreamedFrame): string {
   if (tiles.length === 0) return waiting > 0 ? "Loading terrain" : "No terrain could be loaded";
   const levels = drawnByLevel.flatMap((count, level) => (count > 0 ? [level] : []));
   const finest = 2 ** Math.min(...levels);
   const coarsest = 2 ** Math.max(...levels);
   const spacing = finest === coarsest ? `${finest} m` : `${finest} m to ${coarsest} m`;
   const count = tiles.length === 1 ? "1 tile" : `${tiles.length} tiles`;
-  const loading = waiting > 0 ? `, ${waiting} more loading` : "";
+  const shadows = shadowsWaiting > 0 ? `, shadows loading for ${shadowsWaiting}` : "";
+  const loading = (waiting > 0 ? `, ${waiting} more loading` : "") + shadows;
   const held = `${memory.tiles} in memory, ${formatMegabytes(memory.bytes)} of ${formatMegabytes(memory.budget)}`;
   return `${count}, ${spacing} between samples${loading}. ${held}`;
 }
@@ -155,6 +173,8 @@ async function loadTerrain(
     });
     const streamed = createStreamedTerrain(pyramid, renderer, onChange, { budget, paint });
     const { built, license } = pyramid.manifest;
+    // Asked for once, the first time shadows are wanted.
+    let horizons: Promise<HorizonSource | undefined> | undefined;
     return {
       opening: openingViewOf(pyramid),
       bounds: pyramid.bounds,
@@ -169,6 +189,19 @@ async function loadTerrain(
           easing: frame.easing,
           mending: frame.mending,
         };
+      },
+      async castShadows(on) {
+        if (!on) {
+          streamed.castShadows(undefined);
+          return false;
+        }
+        horizons ??= loadHorizonSource(HORIZONS_URL, pyramid).catch((error: unknown) => {
+          console.warn("Could not load the horizon files. The ground casts no shadows.", error);
+          return undefined;
+        });
+        const source = await horizons;
+        streamed.castShadows(source);
+        return source !== undefined;
       },
       caption: `${built.title ?? "Terrain"}. Bare-earth lidar from the USGS 3D Elevation Program. ${license}`,
       repaint: streamed.repaint,
@@ -191,6 +224,8 @@ async function loadTerrain(
       mapped: false,
       heightAt: (x, y) => heightAt(heightmap, x, y),
       frame: () => ({ tiles, status: "", easing: false, mending: false }),
+      // Made-up hills have no horizon files.
+      castShadows: () => Promise.resolve(false),
       caption: "Stand-in hills, not a real place. The terrain could not be loaded.",
       // Made-up hills have no runs.
       repaint() {},
@@ -277,6 +312,10 @@ async function start(): Promise<void> {
   const renderer = createTerrainRenderer(device, format, LAYERS);
   const maxSize = device.limits.maxTextureDimension2D;
   const sun = createDefaultSun();
+  // Which light the panel is on, and whether the ground casts shadows in
+  // it: only under the real sun, and only once the horizon files are found.
+  let light: Light = { real: false, moment: Date.now() };
+  let shadowsCast = false;
   let terrain: Terrain | undefined;
   let camera: OrbitCamera | undefined;
 
@@ -304,12 +343,24 @@ async function start(): Promise<void> {
         viewProjection: matrix,
         pixelsPerRadian,
       });
+      // Under the real sun the frame's one sun is the sun as it stands at
+      // the place the camera looks at, so a shadow in the middle of the
+      // view is exact (ADR 015). The map light is the same everywhere.
+      const { easting, northing } = terrain.worldOrigin;
+      const lit =
+        light.real && terrain.mapped
+          ? sunOnGrid(
+              light.moment,
+              placeOnGrid(easting + camera.target[0], northing + camera.target[1]),
+            )
+          : sun;
       renderer.render(
         targets.current(),
         {
           viewProjection: matrix,
-          sunDirection: sunDirection(sun),
-          sunLight: sunLight(sun),
+          sunDirection: sunDirection(lit),
+          sunLight: sunLight(lit),
+          shadow: shadowsCast && light.real ? lit : undefined,
           eye,
           // The same distance selection goes by, so the ground changes
           // shape exactly where the tiles change.
@@ -348,7 +399,21 @@ async function start(): Promise<void> {
   new ResizeObserver(requestFrame).observe(canvas);
   attachOrbitControls(canvas, camera, requestFrame);
   const sunPanel = document.querySelector<HTMLElement>("#sun");
-  if (sunPanel) attachSunControls(sunPanel, sun, requestFrame);
+  if (sunPanel) {
+    attachSunControls(sunPanel, sun, (now) => {
+      const switched = now.real !== light.real;
+      light = now;
+      if (switched) {
+        // The answer may come after the switch has been moved again.
+        void loaded.castShadows(now.real).then((cast) => {
+          if (light.real !== now.real) return;
+          shadowsCast = cast;
+          requestFrame();
+        });
+      }
+      requestFrame();
+    });
+  }
   const layersPanel = document.querySelector<HTMLElement>("#layers");
   // The sliders of the layers that change with time, each with its panel.
   // A layer is in `ready` once the conditions index has arrived and lists
