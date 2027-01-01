@@ -2,7 +2,7 @@
 
 Where the sun stands over the terrain for any date and time: its compass bearing and its height above the horizon. The code is `client/src/lighting/solar.ts`, about 200 lines with no library, and nothing in it knows about the page or the GPU. A moment and a place go in, two angles come out.
 
-The page asks for it when "Light from the real sun" is switched on ([the light on the page](#the-light-on-the-page)). Cast shadows follow.
+The page asks for it when "Light from the real sun" is switched on ([the light on the page](#the-light-on-the-page)). Under that light the ground also [casts shadows](shadows.md).
 
 ## Why it is written out and not a library
 
@@ -36,7 +36,7 @@ At the middle of the box that is −0.45 degrees: the grid's north points 0.45 d
 
 ## One sun for the whole box
 
-A frame is lit with one sun direction, a single uniform, and `sunOverBox` gives the sun as it stands at the middle of the box (40.8875 N, 111.6885 W, about 13 km north of the Salt Lake City airport). The box is 123 km from south to north, so the real sun differs a little from place to place. Measured every ten minutes of daylight through 2026:
+A frame is lit with one sun direction, a single uniform. `sunOverBox` gives the sun as it stands at the middle of the box (40.8875 N, 111.6885 W, about 13 km north of the Salt Lake City airport). The box is 123 km from south to north, so the real sun differs a little from place to place. Measured every ten minutes of daylight through 2026:
 
 | Place | Furthest the real sun is from the one used |
 | --- | --- |
@@ -45,7 +45,7 @@ A frame is lit with one sun direction, a single uniform, and `sunOverBox` gives 
 
 For shading a slope that is nothing: the brightness of a face changes by under 2% of full brightness for a degree. For a cast shadow it shows. With the sun 10 degrees up, a ridge 500 m above the valley throws a shadow 2.8 km long, and a third of a degree changes its length by 90 m. The times differ too: on 21 December the sun sets 6 minutes earlier at the north-east corner than at the south-west.
 
-So the module takes any place. `sunAt` and `sunTimes` can be asked for a tile's own middle or a grid sample's own position, and the decision on how shadows are cast says which of them the shadow code uses ([ADR 015](../../adr/015-shadows-from-horizon-maps.md)): a frame keeps one sun, taken at the place the camera looks at once shadows are drawn, and the hours of sun take each place's own. `sunOverBox` is what the page uses until then.
+So the module takes any place. `sunAt` and `sunTimes` can be asked for a tile's own middle or a grid sample's own position, and the decision on how shadows are cast says which of them the shadow code uses ([ADR 015](../../adr/015-shadows-from-horizon-maps.md)): a frame keeps one sun, taken at the place the camera looks at once shadows are drawn, and the hours of sun take each place's own. The page does that now: under the real sun it asks `sunOnGrid` for the sun at the point the camera orbits ([cast shadows](shadows.md#one-sun-taken-where-the-camera-looks)). `sunOverBox` is still what the panel's line of words and the made-up test hills use.
 
 ## The light on the page
 
@@ -55,15 +55,15 @@ The light panel has one switch and, behind it, a date and a time of day. The cod
 
 **The clock is the Wasatch's, wherever the reader is.** A date and a time are read as mountain time, as the snow and wind sliders show theirs ([ADR 014](../../adr/014-time-model.md)), and turned into the UTC moment the sun module takes. When the clocks change is taken from the browser's own time zone tables through `Intl.DateTimeFormat`, with no rule for daylight time written in the code to go out of date. The clock asks what the wall shows at a guessed moment and moves the guess by the difference, twice. Two hours of the year are odd, both at night with the sun down: the hour that happens twice in November is taken the first time round, and the hour that never happens in March is taken as the hour before it.
 
-**The words and the light use different norths.** The line of words gives the sun's bearing from true north, as a compass or any other sun table has it. The light itself is `sunOverBox`, the same sun turned 0.45 degrees onto the grid, and goes into the same uniform the map light uses.
+**The words and the light use different norths.** The line of words gives the sun's bearing from true north, as a compass or any other sun table has it. The light itself is the same sun turned about 0.45 degrees onto the grid, and goes into the same uniform the map light uses.
 
 **Under the horizon the sun is put out.** The shader lights a face by how squarely it faces the sun. A sun 6 degrees under the horizon is still above the plane of a west-facing slope steeper than 6 degrees, so that slope would be lit from below all through dusk. A second number beside the sun direction says how much of its light the sun gives: the share of its width that is above a level horizon, 1 by day and 0 by night. In between are the 3 or 4 minutes the sun takes to cross the horizon, so the light comes and goes without a jump, and it begins at the sunrise the panel names. With the sun out, the sky lights the ground alone: every slope by how much of the sky it sees, whichever way it faces.
 
-What this does not do yet: the sun does not redden or dim as it gets low, the sky gives the same light at midnight as at noon, and a ridge between the sun and a slope casts no shadow. The first two are looks. The third is the rest of this milestone.
+What this does not do yet: the sun does not redden or dim as it gets low, and the sky gives the same light at midnight as at noon. Both are looks. A ridge between the sun and a slope now [casts its shadow](shadows.md).
 
 ## What it does not know
 
-- **Mountains.** Sunrise and sunset are for a level horizon. In Little Cottonwood Canyon the sun clears the ridge long after the time given. Working that out from the terrain is what cast shadows are.
+- **Mountains.** Sunrise and sunset are for a level horizon. In Little Cottonwood Canyon the sun clears the ridge long after the time given. The [shadows on the page](shadows.md) know it; the panel's sunrise and sunset still do not.
 - **Thin air.** The bending of the air is for ordinary air at sea level. At 2,600 m the air is a quarter thinner and bends light a quarter less, which lowers the sun at the horizon by 0.15 degrees and changes nothing that can be seen once it is a few degrees up.
 - **Years far from now.** The formulas hold to about a hundredth of a degree between 1800 and 2100.
 

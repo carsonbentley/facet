@@ -15,6 +15,11 @@ struct Frame {
   // selection allows. A tile is fine enough from `spacing` times that
   // distance on. 0 turns morphing off: every point is then at 0 bands.
   inverse_full_detail_distance: f32,
+  // The sun that casts shadows (ADR 015). x: where its bearing falls among
+  // the directions of a horizon map, counted from the first, so 2.5 is
+  // halfway between the third and the fourth. y: its height above level,
+  // in degrees. z: 1 if cast shadows are drawn, 0 if not.
+  shadow: vec4f,
 }
 
 struct Tile {
@@ -56,6 +61,13 @@ struct Tile {
   // are edge samples of the tile across that corner. NO_DATA_HEIGHT where
   // there is no ground, or none is known. See `beyond_at`.
   beyond: array<vec4f, 5>,
+  // The part of the tile's horizon map that lies over the tile. x and y:
+  // where the tile's north-west sample is in the map, as shares of the
+  // map's side east and south of its north-west place. z: the tile's side
+  // as a share of the map's. A tile with a map of its own has 0, 0 and 1.
+  // A tile of 1 m samples reads a sixteenth of the map of the 4 m tile
+  // over it. See `sun_showing`.
+  horizon: vec4f,
 }
 
 // How many heights the tile knows past each of those corners: enough for
@@ -74,6 +86,11 @@ const WALL_INSIDE = 16u;
 // The tile's surface normals, worked out from its heights when it was
 // loaded (src/terrain/normals.ts): one picture for each level of detail.
 @group(1) @binding(2) var normals: texture_2d<f32>;
+// The tile's horizon map (ADR 015, src/terrain/fhz1.ts): how high the
+// skyline stands around each of a grid of places, in 23 directions. Four
+// directions to a layer, one in each byte of a texel. A tile that has been
+// given no map reads one place with a level skyline all round.
+@group(1) @binding(3) var horizons: texture_2d_array<f32>;
 
 // What a layer is told about the ground under a pixel (ADR 012). Height
 // and normal are the ones drawn here, with the level of detail already
@@ -548,6 +565,37 @@ fn to_srgb(linear: vec3f) -> vec3f {
   return select(high, low, linear <= vec3f(0.0031308));
 }
 
+// A horizon map's directions, and the degrees a stored 255 stands for.
+// Also in src/terrain/fhz1.ts, which refuses a file that says otherwise.
+const HORIZON_DIRECTIONS = 23;
+const HORIZON_DEGREES = 75.0;
+// The sun's width as seen from the ground, in degrees: 32 arc minutes.
+const SUN_WIDTH = 32.0 / 60.0;
+
+// The skyline at a point of the map toward one of its directions, in
+// degrees above level, blended between the four places around the point.
+fn skyline_at(place: vec2f, direction: i32) -> f32 {
+  let texel = textureSampleLevel(horizons, normal_sampler, place, direction / 4, 0.0);
+  return texel[direction % 4] * HORIZON_DEGREES;
+}
+
+// How much of the sun's width is above the skyline at a point of the tile,
+// from 0 in the shade of other ground to 1 in the open. The skyline toward
+// the sun is blended from the two stored directions either side of the
+// sun's bearing. The light comes in over the sun's own width, so the edge
+// of a shadow is as soft as the ridge that casts it is far. Over a level
+// skyline this is the same number as `frame.sun_light`.
+fn sun_showing(grid: vec2f) -> f32 {
+  let places = vec2f(textureDimensions(horizons));
+  let across = tile.horizon.xy + grid / f32(tile.size - 1u) * tile.horizon.z;
+  // A place is the middle of its texel.
+  let place = (across * (places - 1.0) + 0.5) / places;
+  let bearing = clamp(frame.shadow.x, 0.0, f32(HORIZON_DIRECTIONS - 1));
+  let before = min(i32(bearing), HORIZON_DIRECTIONS - 2);
+  let skyline = mix(skyline_at(place, before), skyline_at(place, before + 1), bearing - f32(before));
+  return clamp((frame.shadow.y - skyline) / SUN_WIDTH + 0.5, 0.0, 1.0);
+}
+
 @fragment
 fn fs(in: VertexOut) -> @location(0) vec4f {
   let size = i32(tile.size);
@@ -587,7 +635,14 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
   // Layers that color the ground itself, before it is lit.
   // LAYERS: ground
 
-  let sun = SUN_LIGHT * frame.sun_light * max(dot(normal, frame.sun_direction), 0.0);
+  // Ground in the shade of other ground gets the sky's light only. A
+  // skyline is never below level, so this never adds light to a sun that
+  // is going down.
+  var sunlit = frame.sun_light;
+  if (frame.shadow.z > 0.0) {
+    sunlit = min(sunlit, sun_showing(in.grid));
+  }
+  let sun = SUN_LIGHT * sunlit * max(dot(normal, frame.sun_direction), 0.0);
   let sky = SKY_LIGHT * (0.5 + 0.5 * normal.z);
   var color = ground * (sun + sky);
 

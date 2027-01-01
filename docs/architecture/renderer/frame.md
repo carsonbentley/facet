@@ -35,7 +35,7 @@ One pass, one pipeline, one draw call per tile.
 
 Data is grouped by how often it changes. That keeps per-frame work to one small buffer write, and it is the split that later milestones build on: what changes every frame in one group, what belongs to a tile in another.
 
-**Group 0, the frame.** One 96-byte buffer, written every frame.
+**Group 0, the frame.** One 112-byte buffer, written every frame.
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
@@ -44,12 +44,13 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 76 | `sun_light` | `f32` | How much of its light the sun gives: 1 by day, 0 under the horizon. It sits in the 4 bytes a `vec3f` leaves empty, so the buffer is no bigger |
 | 80 | `eye` | `vec3f` | The camera position in world space |
 | 92 | `inverse_full_detail_distance` | `f32` | One over the distance at which a 1 m cell is as wide as selection allows. 0 turns morphing off. See [changing level without a pop](streaming.md#changing-level-without-a-pop) |
+| 96 | `shadow` | `vec4f` | For [cast shadows](shadows.md): where the sun's bearing falls among the horizon map's 23 directions, the sun's height in degrees, and 1 if shadows are cast, 0 if not |
 
 **Group 0 also holds a sampler**, which blends the four normals around a pixel and clamps at the texture's edge.
 
 **Group 0 also holds the layers' block**: 80 bytes for each [layer](layers.md), its strength and 16 numbers of its own, written every frame.
 
-**Group 1, the tile.** One 128-byte buffer and two textures per tile, written when the tile is first drawn. Only `coarseness` and `beyond` are written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
+**Group 1, the tile.** One 144-byte buffer and three textures per tile, written when the tile is first drawn. Only `coarseness`, `beyond` and `horizon` are written again after that. A tile that stays off screen gives them up and gets them again when it is drawn again ([the memory budget](streaming.md#the-memory-budget)).
 
 | Offset | Field | Type | Meaning |
 | --- | --- | --- | --- |
@@ -64,10 +65,13 @@ Data is grouped by how often it changes. That keeps per-frame work to one small 
 | 40 | `floor` | `f32` | The height a vertex with no data stands at, and the foot of the [walls](streaming.md#walls-where-the-ground-ends) |
 | 44 | `walls` | `u32` | Bits 0 to 3: the north, east, south and west edge has no tile beside it, so its skirt is [the wall the coarser tile draws there](streaming.md#the-wall-on-a-tiles-open-edge). Bit 4: ground that ends inside the tile ends in a wall. 0 leaves the ground open |
 | 48 | `beyond` | `array<vec4f, 5>` | The ground past the tile's north-east and south-west corner, ten heights in meters each, for [a wall that ends at an inside corner of the built area](streaming.md#an-inside-corner-of-the-built-area). -100,000 where there is none |
+| 128 | `horizon` | `vec4f` | The part of a horizon map that lies over the tile: how far east and south it begins, and how big it is, each as a share of the map. See [cast shadows](shadows.md#one-map-a-tile-or-a-part-of-one) |
 
 The first texture is the heightmap itself: `r16uint`, the 16-bit number the tile's file holds for each sample ([ADR 010](../../adr/010-tile-addressing-and-encoding.md)), read with `textureLoad` so no sampler or filtering is involved. The shader turns one into meters as `base + stored × step`. A stored 65,535 means no data, which the shader reads as missing: the vertex stands on the floor.
 
 The second is the tile's normals: `rg8snorm`, the east and north parts of the unit normal at each sample, for each level of detail the tile can be drawn at. A 513-sample tile's is 770 by 520 texels. It is read through the sampler. See [changing level without a pop](streaming.md#changing-level-without-a-pop) for how it is laid out and [ADR 020](../../adr/020-normals-for-lighting.md) for why it exists.
+
+The third is the horizon map the tile reads its shade from: `rgba8unorm`, six layers, one byte for each of 23 directions. It belongs to the map store and not to the tile, since several tiles can read parts of one map, and it is a single level texel until shadows are cast ([cast shadows](shadows.md)). A layer's own picture comes after it, from binding 4 on.
 
 ## The draw call
 

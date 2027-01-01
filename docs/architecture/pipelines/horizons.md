@@ -1,11 +1,11 @@
 # Horizon files: the skyline around every place
 
-The step of the pipeline that makes shadows possible. For a grid of places on every terrain tile it works out how high the skyline stands in each direction the sun can be in, and publishes that as one small file a tile. The page will look the shade up in these files, and the scoring job will sum them into hours of sun. Why shadows are done this way and not by drawing the ground a second time is [ADR 015](../../adr/015-shadows-from-horizon-maps.md).
+The step of the pipeline that makes shadows possible. For a grid of places on every terrain tile it works out how high the skyline stands in each direction the sun can be in, and publishes that as one small file a tile. The page [looks the shade up in these files](../renderer/shadows.md), and the scoring job will sum them into hours of sun. Why shadows are done this way and not by drawing the ground a second time is [ADR 015](../../adr/015-shadows-from-horizon-maps.md).
 
 - **Code:** [`pipeline/horizons/`](../../../pipeline/horizons/README.md)
 - **Published by:** the "Publish horizons" workflow, [`.github/workflows/publish-horizons.yml`](../../../.github/workflows/publish-horizons.yml), started by hand
 - **First bake:** `wasatch-2-1`, baked on 2026-12-31 from terrain `wasatch-2`. Its [manifest and report](../../../pipeline/horizons/results/wasatch-2-1/manifest.json) are in the repository
-- **The page's part:** [issue 159](https://github.com/carsonbentley/facet/issues/159), which reads these files and draws the shade
+- **The page's part:** [cast shadows](../renderer/shadows.md), which reads these files and draws the shade. Its reader of the format is written from the table below and not from this code, so the packer and the unpacker here cannot share a mistake unnoticed
 
 ## In short
 
@@ -145,8 +145,6 @@ The real bake is checked by its own read-back, and against the test area: the ni
 
 ## What is not done here
 
-- **The page does not read them yet.** That is issue 159: fetch a tile's file when the light is the real sun, put it in a texture, and compare the sun with the skyline in the shader.
-- **A second reader of the format.** The terrain tile has a decoder written separately in JavaScript from the text of its ADR, so the pipeline's encoder and decoder cannot share a mistake unnoticed. The page's reader in issue 159 is that for this file, written from the table above.
 - **Ground exactly on the outer edge of the built range, looking exactly along the edge,** reads no ground and gets a level skyline. It is one row of places at the box's border, where no ground beyond the box casts a shadow either.
 - **Hours of sun.** The sum of these lookups over a day is [issue 161](https://github.com/carsonbentley/facet/issues/161).
-- **Nothing here has been drawn.** The files have been scored against exact shadows as numbers. Whether 16 m shows on the page is for issue 159 and the photograph of [issue 160](https://github.com/carsonbentley/facet/issues/160).
+- **Nothing here has been looked at by a person.** The files have been scored against exact shadows as numbers, and the page's tests draw them in software. Whether 16 m shows on the live page is for the photograph of [issue 160](https://github.com/carsonbentley/facet/issues/160).

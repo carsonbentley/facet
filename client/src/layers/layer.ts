@@ -90,8 +90,8 @@ export const LAYER_BLOCK_BYTES = 16 + LAYER_VALUES * 4;
 const DECLARATIONS = "// LAYERS: declarations";
 const STAGES = { ground: "// LAYERS: ground", ink: "// LAYERS: ink" } as const;
 
-/** Where the layers' pictures of a tile start among the tile's bindings. */
-export const FIRST_PICTURE_BINDING = 3;
+/** Where the layers' pictures of a tile start among the tile's bindings, after its horizon map. */
+export const FIRST_PICTURE_BINDING = 4;
 /** Where the layers' grids for the whole box start among the frame's bindings. */
 export const FIRST_GRID_BINDING = 3;
 

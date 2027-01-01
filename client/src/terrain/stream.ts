@@ -13,7 +13,14 @@ import { CORNERS, groundBeyond } from "./corners";
 import { bakeNormalsInWorker, loadTileInWorker, type NormalBaker } from "./decode-pool";
 import { coarsenessAfter, EASE_MS } from "./ease";
 import { EDGES, finestMendable } from "./edges";
+import type { SkylineLoader } from "./fhz1";
 import { heightAt, type Heightmap } from "./heightmap";
+import {
+  createHorizonMaps,
+  type HorizonMaps,
+  type HorizonSource,
+  type HorizonUse,
+} from "./horizons";
 import { normalBytes } from "./normals";
 import { tileKey, type Pyramid, type TileId, type TileLoader } from "./pyramid";
 import type { TerrainRenderer, TerrainTile } from "./renderer";
@@ -152,6 +159,12 @@ export interface StreamedFrame {
    * them back.
    */
   soon: TileId[];
+  /**
+   * Horizon maps this view's shadows still wait for. 0 when shadows are
+   * not cast. A tile whose map has not arrived is drawn with a coarser
+   * map's shadows or with none, and the page draws again when it lands.
+   */
+  shadowsWaiting: number;
   memory: TileMemory;
 }
 
@@ -159,10 +172,15 @@ export interface StreamedFrame {
 export interface TileMemory {
   /** Tiles held now. */
   tiles: number;
-  /** Their bytes, on the CPU and the GPU together. */
+  /** Their bytes, on the CPU and the GPU together, and the horizon maps' with them. */
   bytes: number;
-  /** Of those bytes, the ones of tiles the latest view used. */
+  /** Of those bytes, the ones of tiles the latest view used and of the horizon maps its tiles read. */
   inUseBytes: number;
+  /** Horizon maps held now, for cast shadows, and their bytes on the GPU, which are in `bytes`. */
+  horizonMaps: number;
+  horizonBytes: number;
+  /** Of those maps, how many a tile of the latest view read. */
+  horizonMapsInUse: number;
   /** Of the tiles held, how many have their textures on the GPU and can be drawn as they are. */
   textured: number;
   /** The most the tiles may take, in bytes. */
@@ -192,10 +210,20 @@ export interface StreamedTerrain {
    * dropped, the answer comes from a coarser one.
    */
   heightAt(x: number, y: number): number | undefined;
-  /** Resolves when no fetch is running or waiting. */
+  /** Resolves when no fetch is running or waiting, of tiles or of horizon maps. */
   idle(): Promise<void>;
-  /** The tiles that failed to load, with the reason. They are not asked for again. */
+  /** The tiles and horizon maps that failed to load, with the reason. They are not asked for again. */
   failures(): string[];
+  /**
+   * Casts shadows from the horizon files at `source` from the next frame
+   * on (ADR 015), or stops with `undefined`. No file is asked for until
+   * this is called: the maps are only for a page lit by the real sun.
+   * After a stop the maps held are kept for a while, in case the light is
+   * switched back, and count against the budget until they are freed.
+   */
+  castShadows(source: HorizonSource | undefined): void;
+  /** Every horizon file asked for since the start, as "level/column/row", in order. */
+  horizonsFetched(): string[];
   /**
    * Calls the `paint` option again with every tile that is loaded: for when
    * what a layer's pictures are made from arrives or changes after the tiles.
@@ -253,6 +281,8 @@ export interface StreamOptions {
    * layers' pictures (`paint` of TerrainTile). Left out, tiles have none.
    */
   paint?: (tile: TerrainTile) => void;
+  /** How one horizon file is fetched and decoded. The page's own fetch when left out. */
+  loadSkylines?: SkylineLoader;
 }
 
 /** A loaded tile, and what the budget needs to know about it. */
@@ -331,6 +361,7 @@ export function createStreamedTerrain(
     mendMsPerFrame = MEND_MS_PER_FRAME,
     tileMs,
     paint,
+    loadSkylines,
   }: StreamOptions = {},
 ): StreamedTerrain {
   const { manifest } = pyramid;
@@ -366,6 +397,14 @@ export function createStreamedTerrain(
   let nearestGround = Infinity;
   /** The share of its full length the camera's way is taken at. See LEAD_LESS_FROM. */
   let leadShare = 1;
+  /** The horizon maps, once shadows have been cast, and where their files are while they are. */
+  let maps: HorizonMaps | undefined;
+  let mapsFrom: HorizonSource | undefined;
+  let castFrom: HorizonSource | undefined;
+  /** Whether tiles may still be reading a map, and have to be told when shadows stop. */
+  let shaded = false;
+  /** What the maps cost after the latest frame. */
+  let horizons: HorizonUse = { maps: 0, bytes: 0, inUse: 0, inUseBytes: 0, waiting: 0 };
 
   /**
    * How far the camera will have moved by the time a tile asked for now
@@ -400,7 +439,7 @@ export function createStreamedTerrain(
   };
 
   const settleIfIdle = () => {
-    if (fetching.size > 0 || wanted.length > 0) return;
+    if (fetching.size > 0 || wanted.length > 0 || maps?.busy) return;
     for (const resolve of idleWaiters) resolve();
     idleWaiters = [];
   };
@@ -566,7 +605,16 @@ export function createStreamedTerrain(
       }
       total += bytesOf(held);
     }
+    total += horizons.bytes;
     if (total <= budget) return;
+    // A horizon map nothing on screen reads goes before any tile does: it
+    // is a seventh of a tile, and the browser has its file.
+    if (maps) {
+      total -= horizons.bytes;
+      horizons = maps.trim(total + horizons.bytes - budget);
+      total += horizons.bytes;
+      if (total <= budget) return;
+    }
     const idle = [...ready.entries()]
       .filter(([, held]) => held.lastUsed < frameNumber)
       .sort(([, a], [, b]) => a.lastUsed - b.lastUsed || a.id.level - b.id.level);
@@ -587,6 +635,37 @@ export function createStreamedTerrain(
         release(held, what);
         total += bytesOf(held);
       }
+    }
+  };
+
+  /**
+   * Gives the tiles a frame draws their horizon maps, before they are
+   * uploaded, and has the maps that are missing fetched. With shadows off
+   * the tiles are told once that they have none, and the maps held are
+   * left to age out.
+   */
+  const shade = (draw: readonly TileId[]) => {
+    if (castFrom && castFrom !== mapsFrom) {
+      maps?.clear();
+      mapsFrom = castFrom;
+      maps = createHorizonMaps(
+        renderer,
+        castFrom,
+        () => {
+          onChange();
+          settleIfIdle();
+        },
+        { load: loadSkylines },
+      );
+    }
+    if (!maps) return;
+    if (castFrom) {
+      horizons = maps.use(draw.map((id) => ({ id, tile: (ready.get(tileKey(id)) as Held).tile })));
+      shaded = true;
+    } else {
+      if (shaded) for (const { tile } of ready.values()) tile.shadeFrom(undefined);
+      shaded = false;
+      horizons = maps.use([]);
     }
   };
 
@@ -721,6 +800,7 @@ export function createStreamedTerrain(
       const uploadsStart = performance.now();
       const shown = new Map<string, Held>();
       let easing = false;
+      shade(selection.draw);
       for (const id of selection.draw) {
         const key = tileKey(id);
         const held = ready.get(key) as Held;
@@ -823,6 +903,8 @@ export function createStreamedTerrain(
         inUse++;
         inUseBytes += tileBytes;
       }
+      bytes += horizons.bytes;
+      inUseBytes += horizons.inUseBytes;
       if (inUseBytes > LEAD_LESS_FROM * budget) leadShare = Math.max(0, leadShare - LEAD_LESS_STEP);
       else if (inUseBytes < LEAD_MORE_BELOW * budget) {
         leadShare = Math.min(1, leadShare + LEAD_MORE_STEP);
@@ -836,10 +918,14 @@ export function createStreamedTerrain(
         easing,
         mending: mendingLeft,
         soon: selection.soon,
+        shadowsWaiting: horizons.waiting,
         memory: {
           tiles: ready.size,
           bytes,
           inUseBytes,
+          horizonMaps: horizons.maps,
+          horizonBytes: horizons.bytes,
+          horizonMapsInUse: horizons.inUse,
           textured,
           budget,
           inUse,
@@ -864,7 +950,14 @@ export function createStreamedTerrain(
         idleWaiters.push(resolve);
         settleIfIdle();
       }),
-    failures: () => [...failed].map(([key, reason]) => `${key}: ${reason}`),
+    failures: () => [
+      ...[...failed].map(([key, reason]) => `${key}: ${reason}`),
+      ...(maps?.failures() ?? []).map((failure) => `horizon map ${failure}`),
+    ],
+    castShadows(source) {
+      castFrom = source;
+    },
+    horizonsFetched: () => [...(maps?.fetched ?? [])],
     repaint() {
       if (!paint) return;
       for (const { tile } of ready.values()) paint(tile);

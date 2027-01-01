@@ -108,6 +108,16 @@ export async function renderFrame(
   };
 }
 
+/** Draws the test hills with a made-up horizon map. See `renderShadowed` in probe.ts. */
+export async function renderShadowed(page, cameraOverrides, width, height, shadowed) {
+  const frame = await callProbe(page, "renderShadowed", cameraOverrides, width, height, shadowed);
+  return {
+    ...frame,
+    rgba: Buffer.from(frame.rgba, "base64"),
+    depth: floatsFromBase64(frame.depth),
+  };
+}
+
 /** The heightmap the probe draws for `source`, with heights as floats. */
 export async function loadTerrain(page, source = "synthetic") {
   const terrain = await page.evaluate(async (from) => {

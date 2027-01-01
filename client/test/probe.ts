@@ -34,14 +34,16 @@ import {
 } from "../src/conditions/snapshots";
 import { DEPTH_FORMAT } from "../src/gpu/targets";
 import { mountainClock, mountainMoment, mountainWallTime } from "../src/lighting/clock";
-import { attachSunControls } from "../src/lighting/controls";
+import { attachSunControls, type Light } from "../src/lighting/controls";
 import {
   BOX_MIDDLE,
   declination,
   equationOfTime,
   gridConvergence,
+  placeOnGrid,
   refraction,
   sunAt,
+  sunOnGrid,
   sunOverBox,
   sunTimes,
   type Place,
@@ -60,6 +62,25 @@ import { coarsenessAfter, EASE_MS } from "../src/terrain/ease";
 import { EDGES, mendEdges, UNMENDED, type NormalStrip } from "../src/terrain/edges";
 import { decodeTile, unwrapTile } from "../src/terrain/fht1";
 import {
+  decodeSkylines,
+  HORIZON_BEARING_STEP,
+  HORIZON_DEGREES,
+  HORIZON_DIRECTIONS,
+  HORIZON_FIRST_BEARING,
+  horizonBytes,
+  horizonTexels,
+  fetchSkylines,
+  unreadable,
+  type Skylines,
+} from "../src/terrain/fhz1";
+import {
+  horizonSourceOf,
+  mapTileOf,
+  partOf,
+  type HorizonManifest,
+  type HorizonSource,
+} from "../src/terrain/horizons";
+import {
   createSyntheticHeightmap,
   heightAt,
   heightsInMeters,
@@ -72,6 +93,7 @@ import {
   createTerrainRenderer,
   tileGpuBytes,
   type LayerControls,
+  type HorizonPart,
   type TerrainRenderer,
   type TerrainTile,
 } from "../src/terrain/renderer";
@@ -393,6 +415,8 @@ export interface ProbeLight {
   light: number;
   /** How many times the panel has asked for a frame. */
   changes: number;
+  /** What it last said about which light it is on. */
+  told: Light | null;
 }
 
 /**
@@ -412,7 +436,16 @@ export async function workLightPanel(
 
   const sun = createDefaultSun();
   let changes = 0;
-  attachSunControls(panel, sun, () => changes++, now);
+  let light: Light | undefined;
+  attachSunControls(
+    panel,
+    sun,
+    (told) => {
+      changes++;
+      light = told;
+    },
+    now,
+  );
   const input = (id: string) => {
     const found = panel.querySelector<HTMLInputElement>(id);
     if (!found) throw new Error(`The light panel has no ${id}`);
@@ -434,6 +467,7 @@ export async function workLightPanel(
     direction: sunDirection(sun),
     light: sunLight(sun),
     changes,
+    told: light ? { ...light } : null,
   });
 
   const opened = look();
@@ -479,6 +513,8 @@ interface Shot {
   morph?: boolean;
   /** The renderer to draw with, if not the one made with the page's layers. */
   renderer?: TerrainRenderer;
+  /** The sun that casts shadows, if the ground casts any. */
+  shadow?: Sun;
 }
 
 /**
@@ -513,6 +549,7 @@ async function capture(
       viewProjection: matrix,
       sunDirection: towardSun,
       sunLight: sunLight(shot.sun),
+      shadow: shot.shadow,
       eye,
       morph: shot.morph ? { eye, fullDetailDistance: detail } : undefined,
     },
@@ -950,6 +987,13 @@ export interface PyramidShotOptions {
    * the page lays a snapshot.
    */
   snow?: string;
+  /**
+   * True has the ground cast shadows for the frame's sun, from the horizon
+   * files kept with the tests: the stream asks for the maps of the view's
+   * tiles and the frame is drawn once they are here. Left out, the stream
+   * is told to cast none.
+   */
+  shadows?: boolean;
 }
 
 /** What paints the runs layer's picture of a tile from `strokes`, as the page does it. */
@@ -1015,6 +1059,10 @@ export interface PyramidFrame extends ProbeFrame {
   live: string[];
   /** Every fetch the stream has started, in order. A tile fetched twice is listed twice. */
   fetched: string[];
+  /** Every horizon file the stream has asked for, in order, as "level/column/row". */
+  horizonsFetched: string[];
+  /** Horizon maps the view still waited for when it was drawn. */
+  shadowsWaiting: number;
 }
 
 /** A stream, and what the probe saw it ask of the loader and the renderer. */
@@ -1043,6 +1091,7 @@ function watchTiles(
 ): TerrainRenderer {
   return {
     render: renderer.render.bind(renderer),
+    createHorizonMap: renderer.createHorizonMap.bind(renderer),
     createTile(heightmap, tileOptions) {
       const tile = renderer.createTile(heightmap, tileOptions);
       const key = nameOf(heightmap);
@@ -1148,7 +1197,7 @@ async function settle(
 ) {
   let rounds = 0;
   let picked = stream.frame(view);
-  while (picked.waiting > 0 && rounds < maxRounds) {
+  while ((picked.waiting > 0 || picked.shadowsWaiting > 0) && rounds < maxRounds) {
     await stream.idle();
     rounds++;
     if (rounds > 40) throw new Error("The view kept asking for tiles and never settled");
@@ -1188,13 +1237,16 @@ export async function renderPyramid(
 ): Promise<PyramidFrame> {
   const pyramid = await getPyramid(name);
   const camera = { ...defaultViewOf(pyramid.extent), ...overrides };
+  const sun = { ...createDefaultSun(), ...options.sun };
   const shot = {
     camera,
-    sun: { ...createDefaultSun(), ...options.sun },
+    sun,
     width,
     height,
     morph: options.morph !== false,
+    shadow: options.shadows ? sun : undefined,
   };
+  let shadowsWaiting = 0;
   let drawn: string[] = [];
   let waiting = 0;
   let easing = false;
@@ -1221,6 +1273,7 @@ export async function renderPyramid(
     watched = watchedStream(name, pyramid, renderer, options);
     const { stream, lines } = watched;
     lastStream = stream;
+    stream.castShadows(options.shadows ? fixtureHorizons(pyramid) : undefined);
     watched.clock.now += options.waitMs ?? 0;
     if (options.landed) await stream.idle();
     const view = selectionViewOf(camera, width, height);
@@ -1239,6 +1292,7 @@ export async function renderPyramid(
     rounds = settled.rounds;
     drawn = picked.ids.map(tileKey);
     waiting = picked.waiting;
+    shadowsWaiting = picked.shadowsWaiting;
     easing = picked.easing;
     mending = picked.mending;
     soon = picked.soon.map(tileKey);
@@ -1266,6 +1320,8 @@ export async function renderPyramid(
     memory,
     live: [...watched.live],
     fetched: [...watched.fetched],
+    horizonsFetched: watched.stream.horizonsFetched(),
+    shadowsWaiting,
   };
 }
 
@@ -1423,6 +1479,12 @@ export interface FlightOptions {
    */
   tileMs?: number;
   frameMs?: number;
+  /**
+   * True flies with cast shadows on: every tile from 4 m samples up has a
+   * horizon file, made on the spot, and the maps are counted with the
+   * bytes the app's renderer gives one.
+   */
+  shadows?: boolean;
 }
 
 export interface FlightLog {
@@ -1430,12 +1492,18 @@ export interface FlightLog {
   steps: (TileMemory & { drawn: number; waiting: number })[];
   /** How many tiles were fetched over the whole flight. */
   fetched: number;
+  /** How many horizon files were asked for over the whole flight, and one map's bytes. */
+  horizonsFetched: number;
+  mapBytes: number;
   /** One tile's bytes when it has its textures, and when it has only its heights. */
   tileBytes: number;
   bareBytes: number;
   /** Faults found on the way. Empty for a sound flight. */
   faults: string[];
 }
+
+/** Places a side of the horizon maps `fly` makes up: a published file's. */
+const FLOWN_PLACES = 129;
 
 /** Made-up relief for `fly`: ridges 6 to 8 km apart, between 1,400 m and 3,400 m. */
 function madeUpHeight(x: number, y: number): number {
@@ -1474,6 +1542,15 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
       aheadMargin: options.aheadMargin,
       tileMs: options.tileMs ?? 0,
       now: () => clock,
+      // A level skyline at every place: only its bytes are counted.
+      loadSkylines: async () => ({
+        places: FLOWN_PLACES,
+        directions: HORIZON_DIRECTIONS,
+        firstBearing: HORIZON_FIRST_BEARING,
+        bearingStep: HORIZON_BEARING_STEP,
+        angleStep: HORIZON_DEGREES / 255,
+        stored: new Uint8Array(0),
+      }),
       bake:
         bakeFrames > 0 &&
         ((heightmap, signal) =>
@@ -1513,6 +1590,14 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
     },
   );
 
+  if (options.shadows) {
+    stream.castShadows({
+      firstLevel: 2,
+      topLevel: Math.max(...manifest.levels.map(({ level }) => level)),
+      has: (id) => id.level >= 2 && pyramid.has(id),
+      url: tileKey,
+    });
+  }
   const steps: FlightLog["steps"] = [];
   const bareBytes = tileSamples * tileSamples * Uint16Array.BYTES_PER_ELEMENT;
   const tileBytes = bareBytes + tileGpuBytes(tileSamples);
@@ -1535,7 +1620,7 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
     await landNormals();
     clock += options.frameMs ?? 0;
     let picked = stream.frame(view);
-    for (let round = 0; picked.waiting > 0; round++) {
+    for (let round = 0; picked.waiting > 0 || picked.shadowsWaiting > 0; round++) {
       if (options.roundsPerStep > 0 && round >= options.roundsPerStep) break;
       if (round > 60) throw new Error(`View ${step} kept asking for tiles and never settled`);
       await stream.idle();
@@ -1554,7 +1639,15 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
     }
     steps.push({ ...memory, drawn: picked.ids.length, waiting: picked.waiting });
   }
-  return { steps, fetched, tileBytes, bareBytes, faults };
+  return {
+    steps,
+    fetched,
+    horizonsFetched: stream.horizonsFetched().length,
+    mapBytes: horizonBytes(FLOWN_PLACES),
+    tileBytes,
+    bareBytes,
+    faults,
+  };
 }
 
 /**
@@ -1564,6 +1657,11 @@ export async function fly(manifest: PyramidManifest, options: FlightOptions): Pr
 function countingRenderer(): TerrainRenderer {
   return {
     render() {},
+    // A map has the bytes the app's renderer reports for it.
+    createHorizonMap: ({ places, directions }) => ({
+      bytes: horizonBytes(places, directions),
+      destroy() {},
+    }),
     createTile(heightmap) {
       const { size } = heightmap;
       let heights = false;
@@ -1591,6 +1689,7 @@ function countingRenderer(): TerrainRenderer {
         mendedFrom: [0, 0, 0, 0],
         mendEdges: () => true,
         paint() {},
+        shadeFrom() {},
         destroy() {},
       };
     },
@@ -2128,6 +2227,7 @@ export async function timePan(name: string, options: PanOptions): Promise<PanLog
   };
   const timedRenderer: TerrainRenderer = {
     render() {},
+    createHorizonMap: renderer.createHorizonMap.bind(renderer),
     createTile(heightmap, tileOptions) {
       arrived++;
       // Timed for the first tile's sake: it builds the index buffer all tiles share.
@@ -3019,4 +3119,172 @@ export function solarFacts(heights: number[] = [], places: Place[] = []) {
     convergenceAt: places.map((place) => gridConvergence(place)),
     refraction: heights.map(refraction),
   };
+}
+
+// Cast shadows (ADR 015).
+
+/** Where the horizon files kept with the tests are: the first bake's, for the tiles of the Alta test area. */
+const HORIZON_FIXTURES = "/test/fixtures/horizons/wasatch-2-1/";
+
+/**
+ * The horizon files kept with the tests, as the source of a pyramid's
+ * shadows. They were walked over the whole range's terrain, whose tiles
+ * have the addresses the test area's have.
+ */
+function fixtureHorizons(pyramid: Pyramid): HorizonSource {
+  let source = fixtureSources.get(pyramid);
+  if (!source) {
+    source = {
+      firstLevel: 2,
+      topLevel: Math.max(...pyramid.manifest.levels.map(({ level }) => level)),
+      has: (id) => id.level >= 2 && pyramid.has(id),
+      url: (id) => `${HORIZON_FIXTURES}${tileKey(id)}.bin`,
+    };
+    fixtureSources.set(pyramid, source);
+  }
+  return source;
+}
+const fixtureSources = new WeakMap<Pyramid, HorizonSource>();
+
+/** Skylines as a test can read them: the stored bytes as base64. */
+function skylinesForTest(skylines: Skylines) {
+  return {
+    ...skylines,
+    stored: toBase64(skylines.stored),
+    texels: toBase64(horizonTexels(skylines)),
+    gpuBytes: horizonBytes(skylines.places, skylines.directions),
+    unreadable: unreadable(skylines) ?? null,
+  };
+}
+
+/** What the app's reader makes of a horizon file's bytes, or the message it refuses them with. */
+export function skylinesOf(bytes: number[]) {
+  try {
+    return skylinesForTest(decodeSkylines(new Uint8Array(bytes)));
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/** A horizon file kept with the tests, "level/column/row", as the app fetches and reads it, and how long reading took. */
+export async function fixtureSkylines(key: string) {
+  const url = `${HORIZON_FIXTURES}${key}.bin`;
+  const skylines = await fetchSkylines(url);
+  // Read again from bytes already here, to time the reading alone.
+  const bytes = await unwrapTile(await (await fetch(url)).arrayBuffer());
+  const times: number[] = [];
+  for (let run = 0; run < 5; run++) {
+    const start = performance.now();
+    horizonTexels(decodeSkylines(bytes));
+    times.push(performance.now() - start);
+  }
+  return { ...skylinesForTest(skylines), fileBytes: bytes.byteLength, readMs: Math.min(...times) };
+}
+
+/** Which map a tile reads and which part of it, as the app works it out. */
+export function mapParts(ids: TileId[], firstLevel: number) {
+  return ids.map((id) => {
+    const map = mapTileOf(id, firstLevel);
+    return { map: tileKey(map), part: [...partOf(id, map)] };
+  });
+}
+
+/** What the app makes of a horizon manifest for a terrain: the addresses it gives, or the message it refuses with. */
+export function horizonSource(
+  manifest: HorizonManifest,
+  terrainManifest: PyramidManifest,
+  ids: TileId[],
+) {
+  try {
+    const source = horizonSourceOf(manifest, "horizons/", createPyramid(terrainManifest, "t/"));
+    return {
+      firstLevel: source.firstLevel,
+      topLevel: source.topLevel,
+      has: ids.map((id) => source.has(id)),
+      urls: ids.map((id) => source.url(id)),
+    };
+  } catch (error) {
+    return String(error);
+  }
+}
+
+/**
+ * The app's sun for a moment at each point of the map grid (easting,
+ * northing), with its bearing from the grid's north there, and the
+ * latitude and longitude the app took the point to be at.
+ */
+export function sunsOnGrid(moment: number, points: [number, number][]) {
+  return points.map(([easting, northing]) => {
+    const place = placeOnGrid(easting, northing);
+    return { place, sun: sunOnGrid(moment, place) };
+  });
+}
+
+export interface ShadowedShot {
+  /** The sun that lights the frame and casts its shadows: radians, bearing from the grid's north. */
+  sun: Sun;
+  /** A made-up horizon map for the test hills: places a side, and a byte for each direction at each place, a direction at a time. */
+  places: number;
+  stored: number[];
+  /** The part of the map the hills read. All of it when left out. */
+  part?: [number, number, number];
+  /** False gives the tile the map and draws the frame with no shadows cast. */
+  cast?: boolean;
+  /** False draws with shadows cast and gives the tile no map. */
+  mapped?: boolean;
+}
+
+/**
+ * Draws the test hills with a made-up horizon map, as the app draws a
+ * tile with a real one.
+ */
+export async function renderShadowed(
+  overrides: Partial<OrbitCamera>,
+  width: number,
+  height: number,
+  shadowed: ShadowedShot,
+): Promise<ProbeFrame & { mapBytes: number }> {
+  const scene = await getScene(SYNTHETIC);
+  let mapBytes = 0;
+  const made: { destroy(): void }[] = [];
+  const frame = await capture(
+    {
+      camera: { ...scene.camera, ...overrides },
+      sun: shadowed.sun,
+      width,
+      height,
+      shadow: shadowed.cast === false ? undefined : shadowed.sun,
+    },
+    async (renderer) => {
+      const tile = renderer.createTile(scene.heightmap);
+      const map = renderer.createHorizonMap({
+        places: shadowed.places,
+        directions: HORIZON_DIRECTIONS,
+        firstBearing: HORIZON_FIRST_BEARING,
+        bearingStep: HORIZON_BEARING_STEP,
+        angleStep: HORIZON_DEGREES / 255,
+        stored: new Uint8Array(shadowed.stored),
+      });
+      mapBytes = map.bytes;
+      if (shadowed.mapped !== false) tile.shadeFrom(map, shadowed.part as HorizonPart | undefined);
+      made.push(tile, map);
+      return [tile];
+    },
+  );
+  for (const each of made) each.destroy();
+  return { ...frame, mapBytes };
+}
+
+/** The message the app's renderer refuses a horizon map with, or null if it takes it. */
+export async function horizonMapError(skylines: Omit<Skylines, "stored">): Promise<string | null> {
+  const renderer = await getRenderer(await getDevice());
+  const { places, directions } = skylines;
+  try {
+    renderer
+      .createHorizonMap({ ...skylines, stored: new Uint8Array(places * places * directions) })
+      .destroy();
+    return null;
+  } catch (error) {
+    return String(error);
+  }
 }

@@ -181,6 +181,41 @@ export function sunOverBox(moment: Moment): Sun {
   return { azimuth: wrap360(azimuth / DEGREES) * DEGREES, elevation: sun.elevation };
 }
 
+/** The sun at a moment as it stands at `place`, with its bearing measured from the grid's north there. */
+export function sunOnGrid(moment: Moment, place: Place): Sun {
+  const sun = sunAt(moment, place);
+  const azimuth = sun.azimuth - gridConvergence(place);
+  return { azimuth: wrap360(azimuth / DEGREES) * DEGREES, elevation: sun.elevation };
+}
+
+/** The middle of the box on the map grid, in meters (UTM 12N). */
+const BOX_MIDDLE_ON_GRID = { easting: 442_000, northing: 4_526_500 };
+/** Meters to a degree of latitude at the middle of the box. */
+const METERS_PER_DEGREE_NORTH = 111_045;
+/** Meters on the ground for each meter on the grid, which UTM draws a little small near its meridian. */
+const GROUND_PER_GRID = 1 / 0.99964;
+
+/**
+ * The latitude and longitude of a point of the map grid in or near the
+ * box, for asking where the sun stands there. It is the flat map of a
+ * small piece of the earth round the middle of the box, turned by the
+ * grid's lean there, and not the full conversion: inside the box it is
+ * within 150 m, which moves the sun by a thousandth of a degree.
+ */
+export function placeOnGrid(easting: number, northing: number): Place {
+  const east = (easting - BOX_MIDDLE_ON_GRID.easting) * GROUND_PER_GRID;
+  const north = (northing - BOX_MIDDLE_ON_GRID.northing) * GROUND_PER_GRID;
+  // Grid north leans from true north by the convergence: turn back onto the earth's own east and north.
+  const lean = gridConvergence(BOX_MIDDLE);
+  const trueEast = east * Math.cos(lean) + north * Math.sin(lean);
+  const trueNorth = north * Math.cos(lean) - east * Math.sin(lean);
+  const latitude = BOX_MIDDLE.latitude + trueNorth / METERS_PER_DEGREE_NORTH;
+  const metersPerDegreeEast =
+    111_413 * Math.cos(((BOX_MIDDLE.latitude + latitude) / 2) * DEGREES) -
+    94 * Math.cos(3 * BOX_MIDDLE.latitude * DEGREES);
+  return { latitude, longitude: BOX_MIDDLE.longitude + trueEast / metersPerDegreeEast };
+}
+
 /** A day's three moments of the sun at a place, in milliseconds since 1970. */
 export interface SunTimes {
   /** The sun's upper edge clears a level horizon. Null if it does not that day. */

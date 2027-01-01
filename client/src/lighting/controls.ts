@@ -48,9 +48,15 @@ export function describeDay(date: string): string {
   return `Level-ground sunrise ${mountainHour(rise)}, sunset ${mountainHour(set)}.`;
 }
 
+/** Which light the panel is on: the real sun at `moment` (milliseconds since 1970), or the map light. */
+export interface Light {
+  real: boolean;
+  moment: number;
+}
+
 /**
  * Connects the light controls in `panel` to `sun` and shows the panel.
- * `onChange` is called after every change. The date and the time start at
+ * `onChange` is called after every change, with the light the panel is on. The date and the time start at
  * `now` (milliseconds since 1970) as the Wasatch's clock shows it, and the
  * switch starts on the map light, so the page opens looking the same at
  * any hour of the day or night.
@@ -58,7 +64,7 @@ export function describeDay(date: string): string {
 export function attachSunControls(
   panel: HTMLElement,
   sun: Sun,
-  onChange: () => void,
+  onChange: (light: Light) => void,
   now: number = Date.now(),
 ): void {
   const real = panel.querySelector<HTMLInputElement>("#sun-real");
@@ -97,7 +103,7 @@ export function attachSunControls(
     } else {
       Object.assign(sun, createDefaultSun());
     }
-    onChange();
+    onChange({ real: real.checked, moment });
   };
   real.addEventListener("change", update);
   date.addEventListener("input", update);
