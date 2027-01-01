@@ -15,6 +15,16 @@ import {
 import shaderSource from "../shaders/terrain.wgsl?raw";
 import { BEYOND_COUNT, CORNERS } from "./corners";
 import { EDGES, mendEdges, UNMENDED, type Beside } from "./edges";
+import {
+  HORIZON_BEARING_STEP,
+  HORIZON_DIRECTIONS,
+  HORIZON_FIRST_BEARING,
+  horizonBytes,
+  horizonLayers,
+  horizonTexels,
+  unreadable,
+  type Skylines,
+} from "./fhz1";
 import { heightsInMeters, type Heightmap } from "./heightmap";
 import { bakeNormals, normalBytes, normalLayout, NORMAL_TEXEL_BYTES } from "./normals";
 
@@ -35,6 +45,14 @@ export interface FrameView {
    * is no `morph` either.
    */
   eye?: readonly [number, number, number];
+  /**
+   * The sun that casts shadows (ADR 015): its bearing clockwise from the
+   * grid's north and its height above level, both in radians. Ground
+   * whose horizon map has the skyline above it gets the sky's light only.
+   * A tile that was given no map (`shadeFrom`) is lit as if nothing stood
+   * round it. Left out, nothing casts a shadow.
+   */
+  shadow?: { azimuth: number; elevation: number };
   /**
    * Draws ground far from the camera in the shape of coarser levels, so
    * that swapping a tile for finer or coarser ones changes nothing on
@@ -80,6 +98,26 @@ export interface TileOptions {
  * this tile at all, which costs the tile no memory.
  */
 export type Painter = () => OffscreenCanvas | HTMLCanvasElement | ImageBitmap | undefined;
+
+/**
+ * A horizon map on the GPU (ADR 015): the skylines of one terrain tile of
+ * 4 m samples or coarser, which that tile reads, and so do the finer tiles
+ * under it if it is a 4 m one.
+ */
+export interface HorizonMap {
+  /** Bytes it holds on the GPU. */
+  readonly bytes: number;
+  /** Frees it. No tile that still reads it may be drawn again before it is given another. */
+  destroy(): void;
+}
+
+/**
+ * The part of a horizon map that lies over a tile: where the tile's
+ * north-west sample is in the map, as shares of the map's side east and
+ * south of its north-west place, and the tile's side as a share of the
+ * map's. [0, 0, 1] for a tile with a map of its own.
+ */
+export type HorizonPart = readonly [east: number, south: number, scale: number];
 
 /** Bytes of one texel of a layer's picture. */
 export const PICTURE_TEXEL_BYTES = 4;
@@ -165,6 +203,14 @@ export interface TerrainTile {
    * now has it from its next frame.
    */
   paint(layer: string, painter: Painter | undefined): void;
+  /**
+   * Gives the tile the horizon map its shadows are read from, and which
+   * part of the map lies over it, or takes the map away with `undefined`.
+   * Kept until it is set again, also through `release`. The map is not the
+   * tile's own: many tiles read one, and whoever made it frees it. A tile
+   * with no map has no ground's shadow on it.
+   */
+  shadeFrom(map: HorizonMap | undefined, part?: HorizonPart): void;
   /** Frees everything. The tile must not be drawn again. */
   destroy(): void;
 }
@@ -172,6 +218,11 @@ export interface TerrainTile {
 export interface TerrainRenderer {
   /** Takes a heightmap. Nothing is uploaded until the tile is first drawn. */
   createTile(heightmap: Heightmap, options?: TileOptions): TerrainTile;
+  /**
+   * Puts the skylines of a horizon file on the GPU. Throws if they are not
+   * the directions and steps the shader is written for.
+   */
+  createHorizonMap(skylines: Skylines): HorizonMap;
   /** Draws one frame of the given tiles into the target. */
   render(target: FrameTarget, view: FrameView, tiles: readonly TerrainTile[]): void;
 }
@@ -242,7 +293,7 @@ function gridTexture(numbers: number): { format: GPUTextureFormat; channels: num
   return { format: "rgba16uint", channels: 4 };
 }
 /** Bytes in the per-frame uniform block. See `Frame` in terrain.wgsl. */
-const FRAME_UNIFORM_SIZE = 96;
+const FRAME_UNIFORM_SIZE = 112;
 /** Where the sun direction starts in that block, after the mat4x4f. */
 const SUN_DIRECTION_OFFSET = 64;
 /** Where the share of the sun's light is: in the padding after the sun direction. */
@@ -250,12 +301,19 @@ const SUN_LIGHT_OFFSET = 76;
 /** Where the camera position starts. The distance that follows it fills the vec3f's padding. */
 const EYE_OFFSET = 80;
 const INVERSE_FULL_DETAIL_DISTANCE_OFFSET = 92;
+/** Where the sun that casts shadows starts: its place among a map's directions, its height in degrees, and whether shadows are drawn. */
+const SHADOW_OFFSET = 96;
+const DEGREES = Math.PI / 180;
 /** Where the heights past a tile's corners start in the per-tile uniform block. */
 const BEYOND_OFFSET = 48;
 /** How many of those heights there are. */
 const BEYOND_HEIGHTS = CORNERS.length * BEYOND_COUNT;
+/** Where the part of the horizon map that lies over the tile starts, after those heights. */
+const HORIZON_OFFSET = BEYOND_OFFSET + BEYOND_HEIGHTS * Float32Array.BYTES_PER_ELEMENT;
 /** Bytes in the per-tile uniform block. See `Tile` in terrain.wgsl. */
-const TILE_UNIFORM_SIZE = BEYOND_OFFSET + BEYOND_HEIGHTS * Float32Array.BYTES_PER_ELEMENT;
+const TILE_UNIFORM_SIZE = HORIZON_OFFSET + 4 * Float32Array.BYTES_PER_ELEMENT;
+/** A tile with a horizon map of its own reads all of it. */
+const WHOLE_MAP: HorizonPart = [0, 0, 1];
 /** The height the shader reads as "no ground here". NO_DATA_HEIGHT in terrain.wgsl. */
 const NO_DATA_HEIGHT = -100000;
 /** Where a tile's coarseness is in that block. It is the one part that changes after the tile is made. */
@@ -506,7 +564,24 @@ export function createTerrainRenderer(
     painters: Map<string, Painter>;
     /** The pictures that are on the GPU now, by the layer's id. */
     pictures: Map<string, GPUTexture>;
+    /** What `shadeFrom` was last told. */
+    horizon: HeldMap | undefined;
+    horizonPart: HorizonPart;
   }
+
+  /** A horizon map as the renderer holds it. */
+  interface HeldMap extends HorizonMap {
+    view: GPUTextureView;
+  }
+  // What a tile with no horizon map reads: one place with a level skyline
+  // in every direction, in as many layers as a map has.
+  const noHorizon = device.createTexture({
+    label: "no horizon",
+    size: [1, 1, horizonLayers(HORIZON_DIRECTIONS)],
+    format: "rgba8unorm",
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  });
+  const noHorizonView = noHorizon.createView({ dimension: "2d-array" });
 
   // What a tile shows of a layer it has no picture for: one clear texel.
   const noPicture = device.createTexture({
@@ -607,6 +682,7 @@ export function createTerrainRenderer(
     options: TileOptions,
     coarseness: number,
     beyond: Float32Array | undefined,
+    horizonPart: HorizonPart,
   ): GPUBuffer => {
     const [low, high] = options.colorRange ?? [heightmap.minHeight, heightmap.maxHeight];
     const data = new DataView(new ArrayBuffer(TILE_UNIFORM_SIZE));
@@ -630,6 +706,7 @@ export function createTerrainRenderer(
     }
     data.setUint32(44, walls, true);
     new Float32Array(data.buffer, BEYOND_OFFSET).set(beyondForShader(beyond));
+    new Float32Array(data.buffer, HORIZON_OFFSET).set(horizonPart);
     const uniforms = device.createBuffer({
       label: "tile uniforms",
       size: TILE_UNIFORM_SIZE,
@@ -706,6 +783,32 @@ export function createTerrainRenderer(
       for (const held of boxGrids.values()) bytes += held.bytes;
       return bytes;
     },
+    createHorizonMap(skylines) {
+      const why = unreadable(skylines);
+      if (why) throw new Error(`The shader cannot read a horizon map with ${why}`);
+      const { places } = skylines;
+      const layers = horizonLayers(skylines.directions);
+      const texture = device.createTexture({
+        label: "horizon map",
+        size: [places, places, layers],
+        // The file's own bytes, four directions to a texel, which the GPU
+        // blends between places.
+        format: "rgba8unorm",
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      device.queue.writeTexture(
+        { texture },
+        horizonTexels(skylines),
+        { bytesPerRow: places * 4, rowsPerImage: places },
+        [places, places, layers],
+      );
+      const map: HeldMap = {
+        bytes: horizonBytes(places, skylines.directions),
+        view: texture.createView({ dimension: "2d-array" }),
+        destroy: () => texture.destroy(),
+      };
+      return map;
+    },
     createTile(heightmap, options = {}) {
       const { size } = heightmap;
       const tile: DrawnTile = {
@@ -720,6 +823,8 @@ export function createTerrainRenderer(
         mendedFrom: EDGES.map(() => UNMENDED),
         painters: new Map(),
         pictures: new Map(),
+        horizon: undefined,
+        horizonPart: WHOLE_MAP,
         get gpuBytes() {
           return (
             (tile.heights ? size * size * HEIGHT_TEXEL_BYTES : 0) +
@@ -733,7 +838,13 @@ export function createTerrainRenderer(
           tile.normals ??= uploadNormals(heightmap);
           if (what === "normals") return;
           tile.heights ??= uploadHeights(heightmap);
-          tile.uniforms ??= uploadUniforms(heightmap, options, tile.coarseness, tile.beyond);
+          tile.uniforms ??= uploadUniforms(
+            heightmap,
+            options,
+            tile.coarseness,
+            tile.beyond,
+            tile.horizonPart,
+          );
           for (const [id, painter] of tile.painters) {
             if (tile.pictures.has(id)) continue;
             const picture = uploadPicture(id, painter);
@@ -746,6 +857,7 @@ export function createTerrainRenderer(
               { binding: 0, resource: { buffer: tile.uniforms } },
               { binding: 1, resource: tile.heights.createView() },
               { binding: 2, resource: tile.normals.createView() },
+              { binding: 3, resource: tile.horizon?.view ?? noHorizonView },
               ...shader.pictures.map(({ id, binding }) => ({
                 binding,
                 resource: tile.pictures.get(id)?.createView() ?? noPictureView,
@@ -810,6 +922,19 @@ export function createTerrainRenderer(
           // by the `upload` of its next frame. Its heights stay where they are.
           tile.bindGroup = undefined;
         },
+        shadeFrom(map, part = WHOLE_MAP) {
+          const held = map as HeldMap | undefined;
+          if (held !== tile.horizon) {
+            tile.horizon = held;
+            // Bound again, with the other map, by the `upload` of its next frame.
+            tile.bindGroup = undefined;
+          }
+          if (part.every((value, at) => value === tile.horizonPart[at])) return;
+          tile.horizonPart = part;
+          // A tile with no uniform block yet is given the part when it gets one.
+          if (!tile.uniforms) return;
+          device.queue.writeBuffer(tile.uniforms, HORIZON_OFFSET, new Float32Array(part));
+        },
         destroy() {
           tile.release("all");
         },
@@ -829,6 +954,15 @@ export function createTerrainRenderer(
       frameData[INVERSE_FULL_DETAIL_DISTANCE_OFFSET / Float32Array.BYTES_PER_ELEMENT] = view.morph
         ? 1 / view.morph.fullDetailDistance
         : 0;
+      const shadow = SHADOW_OFFSET / Float32Array.BYTES_PER_ELEMENT;
+      if (view.shadow) {
+        const bearing = (((view.shadow.azimuth / DEGREES) % 360) + 360) % 360;
+        frameData[shadow] = (bearing - HORIZON_FIRST_BEARING) / HORIZON_BEARING_STEP;
+        frameData[shadow + 1] = view.shadow.elevation / DEGREES;
+        frameData[shadow + 2] = 1;
+      } else {
+        frameData.fill(0, shadow, shadow + 3);
+      }
       device.queue.writeBuffer(frameUniforms, 0, frameData);
       if (layers.length > 0) {
         layers.forEach((layer, index) => {

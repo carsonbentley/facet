@@ -126,7 +126,10 @@ export function colorDistance(a, b) {
  * each compared pixel was, and what both sides said its brightness is.
  * `colorRange` holds the `minHeight` and `maxHeight` the ground color runs
  * between: the heightmap's own for one heightmap, and the whole pyramid's
- * for tiles drawn together.
+ * for tiles drawn together. `lightAt` says how much of its light the sun
+ * gives at a point, for a frame with cast shadows: it is given the
+ * heightmap that was hit, the point, and the hits of the pixel's center
+ * and corners.
  */
 export function compareShading(
   frame,
@@ -134,6 +137,7 @@ export function compareShading(
   colorRange = heightmaps[0],
   slopeAt = (heightmap, point) => gradientAt(heightmap, point[0], point[1]),
   layers = {},
+  lightAt = () => frame.sunLight,
 ) {
   const errors = [];
   const drawnBrightness = [];
@@ -180,14 +184,12 @@ export function compareShading(
       // answers null for a pixel it cannot say: one an arrow's edge crosses.
       const laid = typeof layers === "function" ? layers(center, hits) : layers;
       if (laid === null) continue;
-      const expected = shade(
-        colorRange,
-        center[2],
-        gradient,
-        frame.sunDirection,
-        laid,
-        frame.sunLight,
-      );
+      // How much of its light the sun gives at this pixel: the frame's, or
+      // less in the shade of other ground. Null for a pixel that cannot be
+      // said, such as one a shadow's edge crosses.
+      const sunLight = lightAt(found[0].heightmap, center, found);
+      if (sunLight === null) continue;
+      const expected = shade(colorRange, center[2], gradient, frame.sunDirection, laid, sunLight);
       const drawn = pixelAt(frame, column, row).slice(0, 3);
       errors.push({
         column,
@@ -197,6 +199,8 @@ export function compareShading(
         off: colorDistance(drawn, expected),
         height: center[2],
         gradient,
+        sunLight,
+        point: center,
       });
       drawnBrightness.push(drawn[0] + drawn[1] + drawn[2]);
       expectedBrightness.push(expected[0] + expected[1] + expected[2]);
