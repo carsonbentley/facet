@@ -81,7 +81,7 @@ flowchart LR
 - **Renderer core:** WebGPU device and surface, frame graph, camera, and the unsupported-browser screen.
 - **Terrain streaming:** quadtree level of detail, tile selection by screen-space error, culling, a GPU tile cache, and tile decode in workers.
 - **Layer system:** slope, aspect, elevation, snow, wind, sun, runs and scores are each a plug-in. A layer declares the files it needs, the GPU resources it owns and the shader chunk it contributes. The contract is [ADR 012](../adr/012-layer-plug-in-contract.md): one pipeline put together from the layers when the page starts, so the ground is drawn once however many are on.
-- **Sun and shadow:** sun position for any date and time ([built](renderer/sun.md), not yet on the page), shadows over terrain, and the sun-exposure total that the scoring engine also needs.
+- **Sun and shadow:** sun position for any date and time ([built](renderer/sun.md)), [shadows over terrain](renderer/shadows.md) read from skylines the pipeline publishes, and the sun-exposure total that the scoring engine also needs.
 - **Picking:** a GPU picking pass that maps a pixel to a run segment or a terrain point.
 - **App shell:** mode switch, layer controls, time slider, run detail panel with the factor breakdown, attribution and disclaimers.
 
@@ -125,7 +125,9 @@ The shading model is small on purpose:
 
 The sun direction is a per-frame uniform next to the camera matrix, and how much light the sun gives is another beside it. The page opens with the light in the north-west at 45 degrees, the convention for shaded relief on maps. A switch changes it for the real sun at a date and a time of day in mountain time, worked out by the [sun module](renderer/sun.md) and fed through the same two numbers ([the light on the page](renderer/sun.md#the-light-on-the-page)).
 
-Two things this model does not do. Ground does not cast shadows on other ground, which is the next piece of M7: a slope that faces the sun is lit even when a ridge stands between them. The pipeline's half of that is built: [the skyline around every place](pipelines/horizons.md) is worked out and published, and the page does not read it yet. And at the outer edge of the built area there is no ground beyond to measure a slope with, so normals there are measured one-sided.
+Under the real sun, ground also stands in the shade of other ground: `sun light` is lowered to the share of the sun that shows above [the skyline the pipeline worked out for that place](pipelines/horizons.md), read from a texture ([cast shadows](renderer/shadows.md)). The map light casts no shadows.
+
+One thing this model does not do: at the outer edge of the built area there is no ground beyond to measure a slope with, so normals there are measured one-sided.
 
 Lighting is as fine as the heights. A tile is drawn where its cells are between 1 and 2 pixels wide, and every sample has its own normal. Sharper lighting would need finer heights, which is the next level down.
 

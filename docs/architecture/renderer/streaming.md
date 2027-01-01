@@ -270,7 +270,7 @@ Selection asks the stream about exactly these tiles and no others, so each quest
 
 ## Drawing many tiles
 
-The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns its heightmap texture, its normal texture and a 128-byte uniform block, from the frame before it is first drawn and for [as long as it stays near the screen](#the-memory-budget). See [Frame](frame.md) for the layout.
+The renderer (`renderer.ts`) draws a list of tiles in one pass, with one pipeline. Every tile is the same grid, so all of them share one index buffer. A tile owns its heightmap texture, its normal texture and a 144-byte uniform block, from the frame before it is first drawn and for [as long as it stays near the screen](#the-memory-budget). See [Frame](frame.md) for the layout.
 
 **One color scale.** The height tint runs over the whole pyramid's height range, from the manifest, and not each tile's own. A height is the same color in every tile, so colors meet at the seams.
 
